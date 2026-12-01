@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 
@@ -67,10 +67,17 @@ export function CareersUnderDevelopmentPage() {
             direct mentorship from our core engineering and leadership team.
           </p>
 
-          <div className="pt-6">
+          <div className="pt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/internship-apply"
+              className="inline-flex items-center gap-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors"
+            >
+              <span>Apply for Internship</span>
+              <span>&rarr;</span>
+            </Link>
             <a
               href="/intern"
-              className="inline-flex items-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-xs transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-50 px-5 py-2.5 text-xs sm:text-sm font-semibold text-neutral-800 shadow-xs transition-colors"
             >
               <span>Existing Intern? Access Intern Dashboard</span>
               <span>&rarr;</span>

@@ -436,32 +436,32 @@ function ProfilePage() {
             </div>
 
             {/* Quick Actions */}
-            <div className="flex flex-wrap items-center gap-3 pt-2 md:pt-0">
+            <div className="flex flex-wrap items-center gap-2 pt-2 md:pt-0">
               {isElevatedAdmin && (
                 <Link
                   to="/admin"
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-md hover:from-indigo-500 hover:to-violet-500 transition-all hover:scale-[1.02] active:scale-95"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white shadow-xs transition-all hover:bg-neutral-800 active:scale-[0.98]"
                 >
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  <span>Enter Admin Panel</span>
+                  <ShieldAlert className="h-3.5 w-3.5 text-neutral-300" />
+                  <span>Admin Panel</span>
                 </Link>
               )}
               {(isIntern || isElevatedAdmin) && (
                 <Link
                   to="/intern"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#E63946] hover:bg-[#d62839] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-sm transition-all hover:scale-[1.02] active:scale-95"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 shadow-xs transition-all hover:bg-neutral-50 hover:border-neutral-400 active:scale-[0.98]"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Open Intern Workspace →</span>
+                  <Sparkles className="h-3.5 w-3.5 text-neutral-600" />
+                  <span>Intern Workspace</span>
                 </Link>
               )}
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="inline-flex items-center gap-2 border border-ink/20 bg-paper px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-ink transition-colors hover:bg-red-50 hover:border-red-400 hover:text-red-600"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-transparent px-3 py-1.5 text-xs font-medium text-neutral-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 active:scale-[0.98]"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                Sign Out
+                <span>Sign Out</span>
               </button>
             </div>
           </div>

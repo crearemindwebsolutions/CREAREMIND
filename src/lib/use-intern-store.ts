@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import type { User } from "@supabase/supabase-js";
 import type { ManagedUser } from "./admin-users";
+import { supabasePublic } from "./supabase-public";
 import {
   InternProfile,
   InternTask,
@@ -10,7 +11,6 @@ import {
   ActivityItem,
   AttendanceDay,
   ResourceItem,
-  INITIAL_INTERN_PROFILE,
   INITIAL_TASKS,
   INITIAL_PROJECTS,
   INITIAL_SCHEDULE,
@@ -20,6 +20,13 @@ import {
   INITIAL_RESOURCES,
   createInitialProfile,
 } from "./intern-data";
+import {
+  fetchInternWorkspaceSnapshot,
+  saveCloudInternTask,
+  saveCloudAttendance,
+  DEFAULT_INTERN_PANEL_CONFIG,
+  type InternPanelConfig,
+} from "./intern-cloud";
 
 interface UseInternStoreOptions {
   user?: User | null;
@@ -29,9 +36,10 @@ interface UseInternStoreOptions {
 export function useInternStore(options?: UseInternStoreOptions) {
   const user = options?.user ?? null;
   const managedUser = options?.managedUser ?? null;
+  const currentEmail = (user?.email || managedUser?.email || "").trim().toLowerCase();
 
-  const storagePrefix = user?.email
-    ? `creare_intern_${user.email.trim().toLowerCase().replace(/[^a-z0-9]/g, "_")}_`
+  const storagePrefix = currentEmail
+    ? `creare_intern_${currentEmail.replace(/[^a-z0-9]/g, "_")}_`
     : "creare_intern_default_";
 
   function getFromStorage<T>(key: string, fallback: T): T {
@@ -67,7 +75,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     getFromStorage("profile", initialProfile)
   );
 
-  // Update profile when user/managedUser props change
+  // Update profile when user/managedUser props change (keep admin-assigned internDetails fresh)
   useEffect(() => {
     if (user?.email || managedUser?.email) {
       const updated = createInitialProfile(
@@ -79,12 +87,22 @@ export function useInternStore(options?: UseInternStoreOptions) {
         managedUser?.company
       );
       setProfileState((prev) => {
-        const merged = { ...updated, ...prev, email: updated.email, id: updated.id };
+        const merged = {
+          ...prev,
+          ...updated,
+          bio: prev.bio || updated.bio,
+          githubUrl: prev.githubUrl || updated.githubUrl,
+          linkedinUrl: prev.linkedinUrl || updated.linkedinUrl,
+          portfolioUrl: prev.portfolioUrl || updated.portfolioUrl,
+          skills: prev.skills?.length ? prev.skills : updated.skills,
+          email: updated.email,
+          id: updated.id,
+        };
         saveToStorage("profile", merged);
         return merged;
       });
     }
-  }, [user?.email, managedUser?.id, managedUser?.role, managedUser?.internDetails]);
+  }, [user?.email, managedUser?.id, managedUser?.role, managedUser?.internDetails, managedUser?.name, managedUser?.phone]);
 
   const [tasks, setTasksState] = useState<InternTask[]>(() =>
     getFromStorage("tasks", INITIAL_TASKS)
@@ -110,7 +128,108 @@ export function useInternStore(options?: UseInternStoreOptions) {
     getFromStorage("attendance", INITIAL_ATTENDANCE)
   );
 
-  const [resources] = useState<ResourceItem[]>(INITIAL_RESOURCES);
+  const [resources, setResourcesState] = useState<ResourceItem[]>(() =>
+    getFromStorage("resources", INITIAL_RESOURCES)
+  );
+
+  const [panelConfig, setPanelConfig] = useState<InternPanelConfig>(() =>
+    getFromStorage("panel_config", DEFAULT_INTERN_PANEL_CONFIG)
+  );
+
+  const [isCloudSyncing, setIsCloudSyncing] = useState(false);
+
+  // Sync all intern workspace data from Supabase cloud
+  const refreshFromCloud = useCallback(async () => {
+    if (!currentEmail) return;
+    setIsCloudSyncing(true);
+    try {
+      const snap = await fetchInternWorkspaceSnapshot();
+      const isAdminViewing = managedUser?.role === "Super Admin" || managedUser?.role === "Admin";
+
+      // Tasks: filter to this intern (or show all if Admin previewing, or assignedTo === "all")
+      const myTasks = snap.tasks.filter(
+        (t) =>
+          t.assignedTo === currentEmail ||
+          t.assignedTo === "all" ||
+          (isAdminViewing && !snap.tasks.some((x) => x.assignedTo === currentEmail))
+      );
+      setTasksState(myTasks);
+      saveToStorage("tasks", myTasks);
+
+      // Projects: assigned to this intern or ALL
+      const myProjects = snap.projects.filter(
+        (p) =>
+          !p.assignedEmails?.length ||
+          p.assignedEmails.includes("all") ||
+          p.assignedEmails.includes(currentEmail) ||
+          isAdminViewing
+      );
+      setProjectsState(myProjects);
+      saveToStorage("projects", myProjects);
+
+      // Schedule: assigned to ALL or this intern
+      const mySchedule = snap.schedule.filter(
+        (s) => s.assignedTo === "ALL" || s.assignedTo === "all" || s.assignedTo === currentEmail
+      );
+      setScheduleState(mySchedule);
+      saveToStorage("schedule", mySchedule);
+
+      // Announcements: preserve local read state
+      setAnnouncementsState((prev) => {
+        const readSet = new Set(prev.filter((a) => !a.unread).map((a) => a.id));
+        const merged = snap.announcements.map((a) => ({
+          ...a,
+          unread: readSet.has(a.id) ? false : a.unread,
+        }));
+        saveToStorage("announcements", merged);
+        return merged;
+      });
+
+      // Attendance: filter to this intern
+      const myAttendance = snap.attendance
+        .filter((a) => a.email === currentEmail)
+        .sort((a, b) => b.date.localeCompare(a.date));
+      setAttendanceState(myAttendance);
+      saveToStorage("attendance", myAttendance);
+
+      // Resources & Panel Config
+      setResourcesState(snap.resources);
+      saveToStorage("resources", snap.resources);
+
+      setPanelConfig(snap.panelConfig);
+      saveToStorage("panel_config", snap.panelConfig);
+    } catch (err) {
+      console.warn("Failed to refresh intern workspace from cloud:", err);
+    } finally {
+      setIsCloudSyncing(false);
+    }
+  }, [currentEmail, managedUser?.role]);
+
+  useEffect(() => {
+    if (!currentEmail) return;
+    refreshFromCloud();
+
+    // Real-time WebSocket subscription for instant updates from Admin Panel
+    const channel = supabasePublic
+      .channel(`intern_workspace_sync_${currentEmail.replace(/[^a-z0-9]/g, "_")}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "media" },
+        (payload) => {
+          const rec = payload.new as { resource_type?: string } | undefined;
+          if (rec?.resource_type?.startsWith("intern_")) {
+            refreshFromCloud();
+          }
+        }
+      )
+      .subscribe();
+
+    const interval = setInterval(refreshFromCloud, 20000);
+    return () => {
+      clearInterval(interval);
+      supabasePublic.removeChannel(channel);
+    };
+  }, [currentEmail, refreshFromCloud]);
 
   // Derive check-in state from today's attendance record
   const todayIso = new Date().toISOString().split("T")[0];
@@ -133,6 +252,18 @@ export function useInternStore(options?: UseInternStoreOptions) {
     return getFromStorage("checkOutTime", "");
   });
 
+  // Sync derived check-in state whenever cloud attendance updates
+  useEffect(() => {
+    if (todayRecord) {
+      const active = Boolean(todayRecord.checkIn && (!todayRecord.checkOut || todayRecord.checkOut === "Pending"));
+      setIsCheckedIn(active);
+      if (todayRecord.checkIn) setCheckInTime(todayRecord.checkIn);
+      if (todayRecord.checkOut && todayRecord.checkOut !== "Pending") {
+        setCheckOutTime(todayRecord.checkOut);
+      }
+    }
+  }, [todayRecord?.checkIn, todayRecord?.checkOut]);
+
   const updateProfile = (updated: Partial<InternProfile>) => {
     setProfileState((prev) => {
       const next = { ...prev, ...updated };
@@ -141,9 +272,27 @@ export function useInternStore(options?: UseInternStoreOptions) {
     });
   };
 
+  const addActivity = (act: ActivityItem) => {
+    setActivitiesState((prev) => {
+      const next = [act, ...prev.slice(0, 19)];
+      saveToStorage("activities", next);
+      return next;
+    });
+  };
+
   const updateTaskStatus = (taskId: string, newStatus: InternTask["status"]) => {
     setTasksState((prev) => {
-      const next = prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t));
+      const next = prev.map((t) => {
+        if (t.id === taskId) {
+          const updatedTask = { ...t, status: newStatus };
+          saveCloudInternTask({
+            ...updatedTask,
+            assignedTo: (updatedTask as any).assignedTo || currentEmail,
+          }).catch(() => {});
+          return updatedTask;
+        }
+        return t;
+      });
       saveToStorage("tasks", next);
       return next;
     });
@@ -161,7 +310,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     setTasksState((prev) => {
       const next = prev.map((t) => {
         if (t.id === taskId) {
-          return {
+          const updatedTask: InternTask = {
             ...t,
             status: "Under Review" as const,
             submission: {
@@ -177,6 +326,11 @@ export function useInternStore(options?: UseInternStoreOptions) {
               fileCount: submissionData.fileCount || 1,
             },
           };
+          saveCloudInternTask({
+            ...updatedTask,
+            assignedTo: (updatedTask as any).assignedTo || currentEmail,
+          }).catch(() => {});
+          return updatedTask;
         }
         return t;
       });
@@ -201,38 +355,30 @@ export function useInternStore(options?: UseInternStoreOptions) {
     });
   };
 
-  const addActivity = (act: ActivityItem) => {
-    setActivitiesState((prev) => {
-      const next = [act, ...prev.slice(0, 19)];
-      saveToStorage("activities", next);
-      return next;
-    });
-  };
-
   const toggleCheckIn = () => {
     const nowStr = new Date().toLocaleTimeString("en-US", {
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
     });
-    const currentToday = new Date().toISOString().split("T")[0];
+    const currentToday = new Date().toISOString().split("T")[0] || todayIso || "";
 
     if (isCheckedIn) {
-      // Check Out
       setIsCheckedIn(false);
       setCheckOutTime(nowStr);
       saveToStorage("isCheckedIn", false);
       saveToStorage("checkOutTime", nowStr);
 
+      const updatedRow: AttendanceDay = {
+        date: currentToday,
+        status: "present",
+        checkIn: checkInTime || "09:00 AM",
+        checkOut: nowStr,
+        totalHours: "Shift Completed",
+      };
+
       setAttendanceState((prev) => {
         const existingIndex = prev.findIndex((a) => a.date === currentToday);
-        const updatedRow: AttendanceDay = {
-          date: currentToday,
-          status: "present",
-          checkIn: checkInTime || "09:00 AM",
-          checkOut: nowStr,
-          totalHours: "Shift Completed",
-        };
         const next =
           existingIndex >= 0
             ? prev.map((row, idx) => (idx === existingIndex ? updatedRow : row))
@@ -240,6 +386,10 @@ export function useInternStore(options?: UseInternStoreOptions) {
         saveToStorage("attendance", next);
         return next;
       });
+
+      if (currentEmail) {
+        saveCloudAttendance({ ...updatedRow, email: currentEmail }).catch(() => {});
+      }
 
       addActivity({
         id: "ACT-" + Date.now(),
@@ -249,7 +399,6 @@ export function useInternStore(options?: UseInternStoreOptions) {
         detail: `Shift concluded at ${nowStr}.`,
       });
     } else {
-      // Check In
       setIsCheckedIn(true);
       setCheckInTime(nowStr);
       setCheckOutTime("");
@@ -257,15 +406,16 @@ export function useInternStore(options?: UseInternStoreOptions) {
       saveToStorage("checkInTime", nowStr);
       saveToStorage("checkOutTime", "");
 
+      const updatedRow: AttendanceDay = {
+        date: currentToday,
+        status: "present",
+        checkIn: nowStr,
+        checkOut: "Pending",
+        totalHours: "Active",
+      };
+
       setAttendanceState((prev) => {
         const existingIndex = prev.findIndex((a) => a.date === currentToday);
-        const updatedRow: AttendanceDay = {
-          date: currentToday,
-          status: "present",
-          checkIn: nowStr,
-          checkOut: "Pending",
-          totalHours: "Active",
-        };
         const next =
           existingIndex >= 0
             ? prev.map((row, idx) => (idx === existingIndex ? updatedRow : row))
@@ -273,6 +423,10 @@ export function useInternStore(options?: UseInternStoreOptions) {
         saveToStorage("attendance", next);
         return next;
       });
+
+      if (currentEmail) {
+        saveCloudAttendance({ ...updatedRow, email: currentEmail }).catch(() => {});
+      }
 
       addActivity({
         id: "ACT-" + Date.now(),
@@ -297,6 +451,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
     activities,
     attendance,
     resources,
+    panelConfig,
+    isCloudSyncing,
+    refreshFromCloud,
     isCheckedIn,
     checkInTime,
     checkOutTime,

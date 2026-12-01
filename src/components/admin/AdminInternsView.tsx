@@ -1,0 +1,1721 @@
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  Users,
+  ListTodo,
+  FolderKanban,
+  Calendar,
+  Megaphone,
+  Clock,
+  Sliders,
+  Plus,
+  Search,
+  RefreshCw,
+  CheckCircle2,
+  Star,
+  Trash2,
+  ExternalLink,
+  Copy,
+  PauseCircle,
+  PlayCircle,
+  Edit3,
+  X,
+  BookOpen,
+  Sparkles,
+  AlertTriangle,
+  MessageSquare,
+} from "lucide-react";
+import { toast } from "sonner";
+import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
+import { recordAdminLog } from "@/lib/admin-logs";
+import { supabasePublic } from "@/lib/supabase-public";
+import {
+  fetchInternWorkspaceSnapshot,
+  saveCloudInternTask,
+  deleteCloudInternTask,
+  saveCloudInternProject,
+  deleteCloudInternProject,
+  saveCloudScheduleItem,
+  deleteCloudScheduleItem,
+  saveCloudAnnouncement,
+  deleteCloudAnnouncement,
+  saveCloudAttendance,
+  saveCloudResource,
+  deleteCloudResource,
+  saveInternPanelConfig,
+  DEFAULT_INTERN_PANEL_CONFIG,
+  type CloudInternTask,
+  type CloudInternProject,
+  type CloudScheduleItem,
+  type CloudAnnouncementItem,
+  type CloudAttendanceDay,
+  type CloudResourceItem,
+  type InternPanelConfig,
+} from "@/lib/intern-cloud";
+
+type SubTab =
+  | "roster"
+  | "tasks"
+  | "projects"
+  | "schedule"
+  | "announcements"
+  | "attendance"
+  | "panel";
+
+interface AdminInternsViewProps {
+  usersList: ManagedUser[];
+  adminEmail: string;
+  adminName?: string;
+  onUpdateUser: (updated: ManagedUser) => void;
+}
+
+const TASK_TEMPLATES = [
+  {
+    label: "Frontend UI Feature",
+    title: "Build Responsive UI Component",
+    project: "Creare Mind Web Platform",
+    priority: "High" as const,
+    description: "Implement the assigned UI section with responsive Tailwind CSS, accessible controls, and clean state handling.",
+    deliverables: ["Responsive desktop & mobile layout", "TypeScript types with zero warnings", "PR or preview link"],
+  },
+  {
+    label: "API & Cloud Sync",
+    title: "Integrate Supabase Data Endpoint",
+    project: "Core Backend Services",
+    priority: "High" as const,
+    description: "Connect frontend state with Supabase table queries, error handling, and optimistic UI updates.",
+    deliverables: ["Working CRUD operations", "Error fallback handling", "Verified live sync"],
+  },
+  {
+    label: "Bug Triage & QA",
+    title: "Resolve UI & Functional Bug List",
+    project: "Production QA Sprint",
+    priority: "Medium" as const,
+    description: "Reproduce, isolate, and fix reported edge-case bugs across desktop and mobile viewports.",
+    deliverables: ["Root cause summary", "Verified fix", "Regression check"],
+  },
+  {
+    label: "Weekly Demo Prep",
+    title: "Prepare Weekly Sprint Walkthrough",
+    project: "Engineering Review",
+    priority: "Low" as const,
+    description: "Document completed work, blockers, and key metrics for Friday's mentor demo.",
+    deliverables: ["Short demo recording or live link", "Changelog summary"],
+  },
+];
+
+const PANEL_TAB_OPTIONS = [
+  { id: "work", label: "My Work (Tasks)" },
+  { id: "projects", label: "My Projects" },
+  { id: "calendar", label: "Calendar" },
+  { id: "attendance", label: "Attendance" },
+];
+
+export function AdminInternsView({
+  usersList,
+  adminEmail,
+  adminName = "Gowthaman PR",
+  onUpdateUser,
+}: AdminInternsViewProps) {
+  const interns = usersList.filter((u) => u.role === "Intern");
+
+  const [subTab, setSubTab] = useState<SubTab>("tasks");
+  const [loading, setLoading] = useState(true);
+  const [tasks, setTasks] = useState<CloudInternTask[]>([]);
+  const [projects, setProjects] = useState<CloudInternProject[]>([]);
+  const [schedule, setSchedule] = useState<CloudScheduleItem[]>([]);
+  const [announcements, setAnnouncements] = useState<CloudAnnouncementItem[]>([]);
+  const [attendance, setAttendance] = useState<CloudAttendanceDay[]>([]);
+  const [resources, setResources] = useState<CloudResourceItem[]>([]);
+  const [panelConfig, setPanelConfig] = useState<InternPanelConfig>(DEFAULT_INTERN_PANEL_CONFIG);
+
+  // Filters
+  const [taskSearch, setTaskSearch] = useState("");
+  const [taskInternFilter, setTaskInternFilter] = useState("ALL");
+  const [taskStatusFilter, setTaskStatusFilter] = useState("ALL");
+
+  // Modals
+  const [showTaskModal, setShowTaskModal] = useState(false);
+  const [reviewingTask, setReviewingTask] = useState<CloudInternTask | null>(null);
+  const [editingIntern, setEditingIntern] = useState<ManagedUser | null>(null);
+  const [showProjectModal, setShowProjectModal] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [showAnnouncementModal, setShowAnnouncementModal] = useState(false);
+  const [showResourceModal, setShowResourceModal] = useState(false);
+  const [showAttendanceModal, setShowAttendanceModal] = useState(false);
+
+  // Task Form State
+  const [taskTargets, setTaskTargets] = useState<string[]>([]);
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskProject, setTaskProject] = useState("Creare Mind Studio");
+  const [taskPriority, setTaskPriority] = useState<"High" | "Medium" | "Low">("Medium");
+  const [taskDueDate, setTaskDueDate] = useState(() => {
+    const d = new Date(Date.now() + 3 * 86400000);
+    return d.toISOString().split("T")[0] || "";
+  });
+  const [taskDesc, setTaskDesc] = useState("");
+  const [taskDeliverables, setTaskDeliverables] = useState("");
+
+  // Review Form State
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+
+  // Intern Profile Edit State
+  const [internRoleTitle, setInternRoleTitle] = useState("");
+  const [internCollege, setInternCollege] = useState("");
+  const [internDept, setInternDept] = useState("");
+  const [internMentor, setInternMentor] = useState("");
+  const [internStart, setInternStart] = useState("");
+  const [internEnd, setInternEnd] = useState("");
+
+  // Project Form State
+  const [projName, setProjName] = useState("");
+  const [projDesc, setProjDesc] = useState("");
+  const [projDeadline, setProjDeadline] = useState("");
+  const [projStatus, setProjStatus] = useState<CloudInternProject["status"]>("In Progress");
+  const [projProgress, setProjProgress] = useState(25);
+  const [projTargets, setProjTargets] = useState<string[]>(["all"]);
+  const [projRepoUrl, setProjRepoUrl] = useState("");
+  const [projFigmaUrl, setProjFigmaUrl] = useState("");
+
+  // Schedule Form State
+  const [schedTitle, setSchedTitle] = useState("");
+  const [schedType, setSchedType] = useState<CloudScheduleItem["type"]>("Meeting");
+  const [schedTime, setSchedTime] = useState("10:30 AM");
+  const [schedDuration, setSchedDuration] = useState("30 mins");
+  const [schedLocation, setSchedLocation] = useState("Google Meet");
+  const [schedTarget, setSchedTarget] = useState("ALL");
+
+  // Announcement Form State
+  const [annTitle, setAnnTitle] = useState("");
+  const [annCategory, setAnnCategory] = useState<CloudAnnouncementItem["category"]>("Engineering");
+  const [annPriority, setAnnPriority] = useState<"Normal" | "Urgent">("Normal");
+  const [annContent, setAnnContent] = useState("");
+
+  // Resource Form State
+  const [resTitle, setResTitle] = useState("");
+  const [resCat, setResCat] = useState<CloudResourceItem["category"]>("Engineering");
+  const [resFormat, setResFormat] = useState<CloudResourceItem["format"]>("Doc");
+  const [resUrl, setResUrl] = useState("");
+  const [resDesc, setResDesc] = useState("");
+  const [resSize, setResSize] = useState("Guide");
+
+  // Attendance Override Form State
+  const [attEmail, setAttEmail] = useState("");
+  const [attDate, setAttDate] = useState(() => new Date().toISOString().split("T")[0] || "");
+  const [attStatus, setAttStatus] = useState<CloudAttendanceDay["status"]>("present");
+  const [attCheckIn, setAttCheckIn] = useState("09:30 AM");
+  const [attCheckOut, setAttCheckOut] = useState("06:00 PM");
+
+  const loadSnapshot = useCallback(async () => {
+    setLoading(true);
+    try {
+      const snap = await fetchInternWorkspaceSnapshot();
+      setTasks(snap.tasks);
+      setProjects(snap.projects);
+      setSchedule(snap.schedule);
+      setAnnouncements(snap.announcements);
+      setAttendance(snap.attendance);
+      setResources(snap.resources);
+      setPanelConfig(snap.panelConfig);
+    } catch {
+      toast.error("Failed to load intern workspace data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSnapshot();
+    const channel = supabasePublic
+      .channel("admin_intern_sync_channel")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "media" },
+        (payload) => {
+          const rec = payload.new as { resource_type?: string } | undefined;
+          if (rec?.resource_type?.startsWith("intern_")) {
+            loadSnapshot();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabasePublic.removeChannel(channel);
+    };
+  }, [loadSnapshot]);
+
+  const todayIso = new Date().toISOString().split("T")[0] || "";
+  const checkedInTodayCount = attendance.filter(
+    (a) => a.date === todayIso && a.status === "present"
+  ).length;
+  const pendingReviewCount = tasks.filter((t) => t.status === "Under Review").length;
+  const activeTaskCount = tasks.filter((t) => t.status !== "Completed").length;
+
+  const getInternName = (email: string) => {
+    if (email === "ALL" || email === "all") return "All Interns";
+    const found = interns.find((i) => i.email.toLowerCase() === email.toLowerCase());
+    return found?.name || email;
+  };
+
+  const openAssignTaskFor = (emails: string[]) => {
+    setTaskTargets(emails);
+    setTaskTitle("");
+    setTaskProject("Creare Mind Studio");
+    setTaskPriority("Medium");
+    setTaskDesc("");
+    setTaskDeliverables("");
+    setShowTaskModal(true);
+  };
+
+  const handleAssignTasks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targets = taskTargets.length > 0 ? taskTargets : interns.map((i) => i.email.toLowerCase());
+    if (targets.length === 0) {
+      toast.error("Please select at least one intern (or appoint an intern first).");
+      return;
+    }
+    if (!taskTitle.trim()) {
+      toast.error("Task title is required.");
+      return;
+    }
+
+    const deliverablesList = taskDeliverables
+      .split(/\n|,/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const assignedDate = new Date().toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+
+    const created: CloudInternTask[] = [];
+    for (const email of targets) {
+      const id = `TSK-${Date.now().toString().slice(-5)}-${Math.floor(100 + Math.random() * 900)}`;
+      const newTask: CloudInternTask = {
+        id,
+        title: taskTitle.trim(),
+        project: taskProject.trim() || "Creare Mind Studio",
+        assignedDate,
+        dueDate: taskDueDate || "This Week",
+        priority: taskPriority,
+        status: "Not Started",
+        description: taskDesc.trim() || "Complete the assigned deliverable and submit repository/preview link.",
+        deliverables: deliverablesList.length > 0 ? deliverablesList : ["Completed implementation", "Submission notes"],
+        attachments: [],
+        assignedTo: email.trim().toLowerCase(),
+        assignedBy: adminEmail,
+      };
+      created.push(newTask);
+      await saveCloudInternTask(newTask);
+    }
+
+    setTasks((prev) => [...created, ...prev]);
+    setShowTaskModal(false);
+    recordAdminLog(
+      adminEmail,
+      "Assigned Intern Task",
+      "Interns",
+      `Assigned "${taskTitle.trim()}" to ${targets.length} intern(s)`
+    );
+    toast.success(`Assigned "${taskTitle.trim()}" to ${targets.length} intern(s)!`);
+  };
+
+  const handleReviewSubmit = async (newStatus: "Completed" | "In Progress") => {
+    if (!reviewingTask) return;
+    const updated: CloudInternTask = {
+      ...reviewingTask,
+      status: newStatus,
+      feedback: {
+        mentorName: adminName,
+        rating: reviewRating,
+        comment: reviewComment.trim() || (newStatus === "Completed" ? "Great work! Approved." : "Please address feedback and resubmit."),
+        date: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
+      },
+    };
+    await saveCloudInternTask(updated);
+    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    setReviewingTask(null);
+    setReviewComment("");
+    recordAdminLog(adminEmail, "Reviewed Task", "Interns", `Marked ${updated.id} as ${newStatus} (${reviewRating}/5)`);
+    toast.success(`Task marked as ${newStatus} with ${reviewRating}★ feedback!`);
+  };
+
+  const handleDeleteTask = async (task: CloudInternTask) => {
+    await deleteCloudInternTask(task.id, task.assignedTo);
+    setTasks((prev) => prev.filter((t) => t.id !== task.id));
+    toast.success(`Task ${task.id} removed`);
+  };
+
+  const openEditIntern = (intern: ManagedUser) => {
+    setEditingIntern(intern);
+    setInternRoleTitle(intern.internDetails?.roleTitle || "Engineering Intern");
+    setInternCollege(intern.internDetails?.college || "");
+    setInternDept(intern.internDetails?.department || "Creare Mind Engineering");
+    setInternMentor(intern.internDetails?.mentorName || adminName);
+    setInternStart(intern.internDetails?.startDate || "");
+    setInternEnd(intern.internDetails?.endDate || "");
+  };
+
+  const handleSaveInternProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingIntern) return;
+    const updatedUser: ManagedUser = {
+      ...editingIntern,
+      internDetails: {
+        roleTitle: internRoleTitle.trim() || "Engineering Intern",
+        college: internCollege.trim() || "—",
+        department: internDept.trim() || "Creare Mind Engineering",
+        mentorName: internMentor.trim() || adminName,
+        startDate: internStart.trim() || "—",
+        endDate: internEnd.trim() || "—",
+      },
+    };
+    await saveUserToCloud(updatedUser);
+    onUpdateUser(updatedUser);
+    setEditingIntern(null);
+    recordAdminLog(adminEmail, "Updated Intern Profile", "Interns", `Updated profile details for ${updatedUser.email}`);
+    toast.success(`Updated intern profile for ${updatedUser.name}`);
+  };
+
+  const handleToggleSuspendIntern = async (email: string) => {
+    const clean = email.trim().toLowerCase();
+    const isSuspended = panelConfig.suspendedEmails.includes(clean);
+    const nextConfig: InternPanelConfig = {
+      ...panelConfig,
+      suspendedEmails: isSuspended
+        ? panelConfig.suspendedEmails.filter((e) => e !== clean)
+        : [...panelConfig.suspendedEmails, clean],
+      updatedAt: Date.now(),
+    };
+    setPanelConfig(nextConfig);
+    await saveInternPanelConfig(nextConfig);
+    toast.success(isSuspended ? `Restored workspace access for ${clean}` : `Paused workspace access for ${clean}`);
+  };
+
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!projName.trim()) return;
+    const id = `PRJ-${Date.now().toString().slice(-5)}`;
+    const resourcesList: CloudInternProject["resources"] = [];
+    if (projRepoUrl.trim()) resourcesList.push({ name: "GitHub Repository", url: projRepoUrl.trim(), type: "GitHub" });
+    if (projFigmaUrl.trim()) resourcesList.push({ name: "Figma Design", url: projFigmaUrl.trim(), type: "Figma" });
+
+    const newProj: CloudInternProject = {
+      id,
+      name: projName.trim(),
+      description: projDesc.trim() || "Active engineering studio project.",
+      mentor: adminName,
+      progress: projProgress,
+      deadline: projDeadline.trim() || "End of Sprint",
+      status: projStatus,
+      teamMembers: interns
+        .filter((i) => projTargets.includes("all") || projTargets.includes(i.email.toLowerCase()))
+        .map((i) => ({ name: i.name, role: i.internDetails?.roleTitle || "Intern" })),
+      milestones: [
+        { title: "Architecture & Setup", completed: true, dueDate: "Week 1" },
+        { title: "Core Implementation", completed: projProgress >= 50, dueDate: "Week 2" },
+        { title: "QA & Production Release", completed: projProgress >= 100, dueDate: projDeadline || "Final" },
+      ],
+      resources: resourcesList,
+      assignedEmails: projTargets.length > 0 ? projTargets : ["all"],
+    };
+
+    await saveCloudInternProject(newProj);
+    setProjects((prev) => [newProj, ...prev]);
+    setShowProjectModal(false);
+    setProjName("");
+    setProjDesc("");
+    toast.success(`Project "${newProj.name}" synced to Intern Workspace`);
+  };
+
+  const handleCreateSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!schedTitle.trim()) return;
+    const item: CloudScheduleItem = {
+      id: `SCH-${Date.now().toString().slice(-5)}`,
+      title: schedTitle.trim(),
+      type: schedType,
+      time: schedTime.trim() || "10:30 AM",
+      duration: schedDuration.trim() || "30 mins",
+      location: schedLocation.trim() || "Google Meet",
+      mentor: adminName,
+      assignedTo: schedTarget,
+    };
+    await saveCloudScheduleItem(item);
+    setSchedule((prev) => [item, ...prev]);
+    setShowScheduleModal(false);
+    setSchedTitle("");
+    toast.success("Schedule event pushed to Intern Calendar");
+  };
+
+  const handleCreateAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!annTitle.trim() || !annContent.trim()) return;
+    const item: CloudAnnouncementItem = {
+      id: `ANN-${Date.now().toString().slice(-5)}`,
+      title: annTitle.trim(),
+      category: annCategory,
+      priority: annPriority,
+      content: annContent.trim(),
+      timestamp: new Date().toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }),
+      author: adminName,
+      authorRole: "Admin & Lead Mentor",
+      unread: true,
+    };
+    await saveCloudAnnouncement(item);
+    setAnnouncements((prev) => [item, ...prev]);
+    setShowAnnouncementModal(false);
+    setAnnTitle("");
+    setAnnContent("");
+    toast.success("Announcement broadcast to all Interns!");
+  };
+
+  const handleCreateResource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resTitle.trim()) return;
+    const item: CloudResourceItem = {
+      id: `RES-${Date.now().toString().slice(-5)}`,
+      title: resTitle.trim(),
+      category: resCat,
+      format: resFormat,
+      sizeOrDuration: resSize.trim() || "Guide",
+      description: resDesc.trim() || "Studio reference material.",
+      url: resUrl.trim() || "#",
+    };
+    await saveCloudResource(item);
+    setResources((prev) => [item, ...prev]);
+    setShowResourceModal(false);
+    setResTitle("");
+    setResUrl("");
+    setResDesc("");
+    toast.success("Resource added to Intern Library");
+  };
+
+  const handleSaveAttendance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!attEmail) {
+      toast.error("Select an intern");
+      return;
+    }
+    const day: CloudAttendanceDay = {
+      email: attEmail.toLowerCase(),
+      date: attDate,
+      status: attStatus,
+      checkIn: attStatus === "present" ? attCheckIn : undefined,
+      checkOut: attStatus === "present" ? attCheckOut : undefined,
+      totalHours: attStatus === "present" ? "Admin Logged" : attStatus.toUpperCase(),
+    };
+    await saveCloudAttendance(day);
+    setAttendance((prev) => [day, ...prev.filter((a) => !(a.email === day.email && a.date === day.date))]);
+    setShowAttendanceModal(false);
+    toast.success(`Attendance updated for ${getInternName(attEmail)}`);
+  };
+
+  const handleSavePanelConfig = async (next: InternPanelConfig) => {
+    setPanelConfig(next);
+    await saveInternPanelConfig(next);
+    toast.success("Intern Workspace panel configuration saved!");
+  };
+
+  const filteredTasks = tasks.filter((t) => {
+    if (taskInternFilter !== "ALL" && t.assignedTo !== taskInternFilter) return false;
+    if (taskStatusFilter !== "ALL" && t.status !== taskStatusFilter) return false;
+    if (taskSearch.trim()) {
+      const q = taskSearch.toLowerCase();
+      return (
+        t.title.toLowerCase().includes(q) ||
+        t.project.toLowerCase().includes(q) ||
+        t.assignedTo.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-mono font-semibold text-emerald-700 mb-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            INTERN OPERATIONS &amp; TASK ENGINE
+          </div>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900">
+            Interns, Tasks &amp; Workspace Control
+          </h2>
+          <p className="text-xs text-neutral-500 mt-0.5">
+            Assign tasks, review deliverables, manage projects, schedules, attendance, and control the live /intern portal.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={loadSnapshot}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Sync
+          </button>
+          <button
+            type="button"
+            onClick={() => openAssignTaskFor(interns.map((i) => i.email.toLowerCase()))}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 transition-colors cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Assign Task
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-xl border border-neutral-200/80 bg-white p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">Appointed Interns</p>
+          <p className="text-2xl font-bold text-neutral-900 mt-1">{interns.length}</p>
+        </div>
+        <div className="rounded-xl border border-neutral-200/80 bg-white p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">Active Tasks</p>
+          <p className="text-2xl font-bold text-neutral-900 mt-1">{activeTaskCount}</p>
+        </div>
+        <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-amber-700">Pending Review</p>
+          <p className="text-2xl font-bold text-amber-700 mt-1">{pendingReviewCount}</p>
+        </div>
+        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-emerald-700">Checked-In Today</p>
+          <p className="text-2xl font-bold text-emerald-700 mt-1">{checkedInTodayCount}</p>
+        </div>
+      </div>
+
+      {/* Sub-navigation Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-neutral-200 pb-3">
+        {[
+          { id: "tasks" as const, label: "Tasks & Reviews", icon: ListTodo, count: tasks.length },
+          { id: "roster" as const, label: "Intern Roster", icon: Users, count: interns.length },
+          { id: "projects" as const, label: "Projects", icon: FolderKanban, count: projects.length },
+          { id: "schedule" as const, label: "Schedule", icon: Calendar, count: schedule.length },
+          { id: "announcements" as const, label: "Announcements", icon: Megaphone, count: announcements.length },
+          { id: "attendance" as const, label: "Attendance", icon: Clock, count: attendance.length },
+          { id: "panel" as const, label: "Resources & Panel", icon: Sliders },
+        ].map((t) => {
+          const Icon = t.icon;
+          const active = subTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+                active
+                  ? "bg-neutral-900 text-white shadow-xs"
+                  : "bg-white border border-neutral-200 text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{t.label}</span>
+              {typeof t.count === "number" && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
+                    active ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"
+                  }`}
+                >
+                  {t.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* SUBTAB 1: TASKS & REVIEWS */}
+      {subTab === "tasks" && (
+        <div className="space-y-4">
+          {/* Quick 1-Click Templates */}
+          <div className="rounded-xl border border-neutral-200 bg-white p-4">
+            <div className="flex items-center justify-between mb-2.5">
+              <p className="text-xs font-semibold text-neutral-900 flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                Quick 1-Click Task Templates
+              </p>
+              <span className="text-[11px] text-neutral-400">Prefills task modal</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {TASK_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.label}
+                  type="button"
+                  onClick={() => {
+                    setTaskTargets(interns.map((i) => i.email.toLowerCase()));
+                    setTaskTitle(tpl.title);
+                    setTaskProject(tpl.project);
+                    setTaskPriority(tpl.priority);
+                    setTaskDesc(tpl.description);
+                    setTaskDeliverables(tpl.deliverables.join("\n"));
+                    setShowTaskModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 hover:border-neutral-300 transition-colors cursor-pointer"
+                >
+                  <Plus className="h-3 w-3" />
+                  {tpl.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Search & Filters */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+              <input
+                type="text"
+                value={taskSearch}
+                onChange={(e) => setTaskSearch(e.target.value)}
+                placeholder="Search tasks by title, project, or intern email..."
+                className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+              />
+            </div>
+            <select
+              value={taskInternFilter}
+              onChange={(e) => setTaskInternFilter(e.target.value)}
+              className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+            >
+              <option value="ALL">All Interns</option>
+              {interns.map((i) => (
+                <option key={i.email} value={i.email.toLowerCase()}>
+                  {i.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={taskStatusFilter}
+              onChange={(e) => setTaskStatusFilter(e.target.value)}
+              className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="Not Started">Not Started</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Under Review">Under Review</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+
+          {/* Task List */}
+          {filteredTasks.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center">
+              <ListTodo className="h-8 w-8 text-neutral-300 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-neutral-800">No intern tasks found</p>
+              <p className="text-xs text-neutral-500 mt-1">
+                Click "Assign Task" or pick a template above to assign work to your interns.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredTasks.map((task) => (
+                <div
+                  key={task.id}
+                  className="rounded-xl border border-neutral-200 bg-white p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-neutral-300 transition-colors"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[10px] font-semibold text-neutral-400">{task.id}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          task.priority === "High"
+                            ? "bg-red-50 text-red-700 border border-red-200"
+                            : task.priority === "Medium"
+                            ? "bg-amber-50 text-amber-700 border border-amber-200"
+                            : "bg-neutral-100 text-neutral-600"
+                        }`}
+                      >
+                        {task.priority}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          task.status === "Completed"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : task.status === "Under Review"
+                            ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                            : task.status === "In Progress"
+                            ? "bg-sky-50 text-sky-700 border border-sky-200"
+                            : "bg-neutral-100 text-neutral-600"
+                        }`}
+                      >
+                        {task.status}
+                      </span>
+                      <span className="text-[11px] font-medium text-neutral-500">
+                        → {getInternName(task.assignedTo)}
+                      </span>
+                    </div>
+                    <h4 className="text-sm font-semibold text-neutral-900 truncate">{task.title}</h4>
+                    <p className="text-xs text-neutral-500 line-clamp-1">
+                      {task.project} · Due: {task.dueDate}
+                    </p>
+                    {task.submission && (
+                      <div className="mt-1.5 inline-flex items-center gap-2 rounded-lg bg-indigo-50/70 border border-indigo-200/80 px-2.5 py-1 text-[11px] text-indigo-800">
+                        <CheckCircle2 className="h-3 w-3 shrink-0" />
+                        <span className="truncate max-w-xs">{task.submission.notes}</span>
+                        {task.submission.link && (
+                          <a
+                            href={task.submission.link}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-0.5 font-semibold underline"
+                          >
+                            Link <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                    {task.feedback && (
+                      <p className="text-[11px] text-emerald-700 font-medium">
+                        ★ {task.feedback.rating}/5 — "{task.feedback.comment}"
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReviewingTask(task);
+                        setReviewRating(task.feedback?.rating || 5);
+                        setReviewComment(task.feedback?.comment || "");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-50 cursor-pointer"
+                    >
+                      <Star className="h-3.5 w-3.5 text-amber-500" />
+                      Review / Grade
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTask(task)}
+                      className="inline-flex items-center justify-center rounded-lg border border-neutral-200 p-1.5 text-neutral-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                      title="Delete task"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 2: INTERN ROSTER */}
+      {subTab === "roster" && (
+        <div className="space-y-4">
+          {interns.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center">
+              <Users className="h-8 w-8 text-neutral-300 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-neutral-800">No Appointed Interns Yet</p>
+              <p className="text-xs text-neutral-500 mt-1">
+                Go to User Management and click "+ Appoint Intern" on any user to add them here.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {interns.map((intern) => {
+                const emailLower = intern.email.toLowerCase();
+                const isSuspended = panelConfig.suspendedEmails.includes(emailLower);
+                const internTasks = tasks.filter((t) => t.assignedTo === emailLower);
+                const completedCount = internTasks.filter((t) => t.status === "Completed").length;
+                const todayAtt = attendance.find((a) => a.email === emailLower && a.date === todayIso);
+
+                return (
+                  <div
+                    key={intern.id}
+                    className={`rounded-xl border bg-white p-4 space-y-3 ${
+                      isSuspended ? "border-amber-300 bg-amber-50/20" : "border-neutral-200"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-sm font-bold text-neutral-900">{intern.name}</h4>
+                          <span className="font-mono text-[10px] rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600">
+                            {intern.id}
+                          </span>
+                          {isSuspended && (
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                              Paused
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-neutral-500">{intern.email}</p>
+                        <p className="text-[11px] text-neutral-600 mt-1">
+                          {intern.internDetails?.roleTitle || "Engineering Intern"} ·{" "}
+                          {intern.internDetails?.department || "Creare Mind Engineering"}
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          todayAtt?.status === "present"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-neutral-100 text-neutral-500"
+                        }`}
+                      >
+                        {todayAtt?.status === "present" ? `In: ${todayAtt.checkIn}` : "Not Checked In"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-neutral-50 p-2.5 text-center border border-neutral-100">
+                      <div>
+                        <p className="text-[10px] text-neutral-400 uppercase">Tasks</p>
+                        <p className="text-xs font-bold text-neutral-900">{internTasks.length}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-neutral-400 uppercase">Done</p>
+                        <p className="text-xs font-bold text-emerald-700">{completedCount}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-neutral-400 uppercase">Mentor</p>
+                        <p className="text-xs font-semibold text-neutral-800 truncate">
+                          {intern.internDetails?.mentorName || adminName}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => openAssignTaskFor([emailLower])}
+                        className="inline-flex items-center gap-1 rounded-lg bg-neutral-900 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800 cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Assign Task
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditIntern(intern)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                      >
+                        <Edit3 className="h-3 w-3" />
+                        Edit Details
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSuspendIntern(emailLower)}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium cursor-pointer ${
+                          isSuspended
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                        }`}
+                      >
+                        {isSuspended ? <PlayCircle className="h-3 w-3" /> : <PauseCircle className="h-3 w-3" />}
+                        {isSuspended ? "Restore" : "Pause Access"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(
+                            `https://crearemind.in/auth?redirect=/intern`
+                          );
+                          toast.success("Copied Intern Workspace login link!");
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-neutral-600 hover:bg-neutral-50 cursor-pointer"
+                      >
+                        <Copy className="h-3 w-3" />
+                        Link
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 3: PROJECTS */}
+      {subTab === "projects" && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowProjectModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Intern Project
+            </button>
+          </div>
+          {projects.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-xs text-neutral-500">
+              No projects assigned to interns yet.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {projects.map((p) => (
+                <div key={p.id} className="rounded-xl border border-neutral-200 bg-white p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-[10px] text-neutral-400">{p.id}</span>
+                      <h4 className="text-sm font-bold text-neutral-900">{p.name}</h4>
+                      <p className="text-xs text-neutral-500 mt-0.5">{p.description}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await deleteCloudInternProject(p.id);
+                        setProjects((prev) => prev.filter((x) => x.id !== p.id));
+                        toast.success("Project removed");
+                      }}
+                      className="text-neutral-400 hover:text-red-600 p-1 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px] font-medium">
+                      <span className="text-neutral-600">{p.status} · Due {p.deadline}</span>
+                      <span className="text-neutral-900">{p.progress}%</span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-neutral-100 overflow-hidden">
+                      <div className="h-full bg-neutral-900 rounded-full" style={{ width: `${p.progress}%` }} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 4: SCHEDULE */}
+      {subTab === "schedule" && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowScheduleModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Calendar Event
+            </button>
+          </div>
+          {schedule.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-xs text-neutral-500">
+              No scheduled meetings or reviews yet.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {schedule.map((s) => (
+                <div
+                  key={s.id}
+                  className="rounded-xl border border-neutral-200 bg-white p-3.5 flex items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-700">
+                        {s.type}
+                      </span>
+                      <span className="text-xs font-bold text-neutral-900">{s.title}</span>
+                    </div>
+                    <p className="text-[11px] text-neutral-500 mt-1">
+                      {s.time} ({s.duration}) · {s.location} · For: {getInternName(s.assignedTo)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteCloudScheduleItem(s.id);
+                      setSchedule((prev) => prev.filter((x) => x.id !== s.id));
+                      toast.success("Schedule item deleted");
+                    }}
+                    className="text-neutral-400 hover:text-red-600 p-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 5: ANNOUNCEMENTS */}
+      {subTab === "announcements" && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setShowAnnouncementModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 cursor-pointer"
+            >
+              <Megaphone className="h-3.5 w-3.5" />
+              Post Announcement
+            </button>
+          </div>
+          {announcements.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-xs text-neutral-500">
+              No announcements posted to Intern Workspace.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {announcements.map((a) => (
+                <div
+                  key={a.id}
+                  className="rounded-xl border border-neutral-200 bg-white p-4 flex items-start justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-700">
+                        {a.category}
+                      </span>
+                      {a.priority === "Urgent" && (
+                        <span className="rounded bg-red-50 border border-red-200 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                          Urgent
+                        </span>
+                      )}
+                      <span className="text-[11px] text-neutral-400">{a.timestamp}</span>
+                    </div>
+                    <h4 className="text-sm font-bold text-neutral-900">{a.title}</h4>
+                    <p className="text-xs text-neutral-600">{a.content}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteCloudAnnouncement(a.id);
+                      setAnnouncements((prev) => prev.filter((x) => x.id !== a.id));
+                      toast.success("Announcement removed");
+                    }}
+                    className="text-neutral-400 hover:text-red-600 p-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 6: ATTENDANCE */}
+      {subTab === "attendance" && (
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setAttEmail(interns[0]?.email || "");
+                setShowAttendanceModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Log / Override Attendance
+            </button>
+          </div>
+          {attendance.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-xs text-neutral-500">
+              No attendance logs recorded yet. Logs appear automatically when interns check in.
+            </div>
+          ) : (
+            <div className="rounded-xl border border-neutral-200 bg-white overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-neutral-50 border-b border-neutral-200 text-[10px] font-mono uppercase text-neutral-500">
+                  <tr>
+                    <th className="px-4 py-2.5">Intern</th>
+                    <th className="px-4 py-2.5">Date</th>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5">Check In</th>
+                    <th className="px-4 py-2.5">Check Out</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100">
+                  {attendance.map((row) => (
+                    <tr key={`${row.email}_${row.date}`}>
+                      <td className="px-4 py-2.5 font-medium text-neutral-900">
+                        {getInternName(row.email)}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-neutral-600">{row.date}</td>
+                      <td className="px-4 py-2.5">
+                        <span className="rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5 text-[10px] font-semibold uppercase">
+                          {row.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-neutral-600">{row.checkIn || "—"}</td>
+                      <td className="px-4 py-2.5 text-neutral-600">{row.checkOut || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUBTAB 7: RESOURCES & PANEL SETTINGS */}
+      {subTab === "panel" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Panel Controls */}
+          <div className="rounded-xl border border-neutral-200 bg-white p-5 space-y-4">
+            <h3 className="text-sm font-bold text-neutral-900 flex items-center gap-2">
+              <Sliders className="h-4 w-4" />
+              /intern Workspace Controls
+            </h3>
+
+            <label className="flex items-center justify-between rounded-lg border border-neutral-200 p-3 cursor-pointer">
+              <div>
+                <p className="text-xs font-semibold text-neutral-900">Maintenance Mode</p>
+                <p className="text-[11px] text-neutral-500">Temporarily lock /intern for all interns</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={panelConfig.maintenanceMode}
+                onChange={(e) =>
+                  handleSavePanelConfig({ ...panelConfig, maintenanceMode: e.target.checked })
+                }
+                className="h-4 w-4 accent-neutral-900"
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-neutral-700">Global Notice Banner</label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={panelConfig.noticeBanner}
+                  onChange={(e) => setPanelConfig({ ...panelConfig, noticeBanner: e.target.value })}
+                  placeholder="Optional top banner shown to all interns..."
+                  className="flex-1 rounded-lg border border-neutral-200 px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleSavePanelConfig(panelConfig)}
+                  className="rounded-lg bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 cursor-pointer"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-neutral-700">Visible Sidebar Modules</p>
+              <div className="grid grid-cols-2 gap-2">
+                {PANEL_TAB_OPTIONS.map((opt) => {
+                  const enabled = !panelConfig.disabledTabs.includes(opt.id);
+                  return (
+                    <label
+                      key={opt.id}
+                      className="flex items-center gap-2 rounded-lg border border-neutral-200 px-2.5 py-2 text-xs cursor-pointer hover:bg-neutral-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={() => {
+                          const nextDisabled = enabled
+                            ? [...panelConfig.disabledTabs, opt.id]
+                            : panelConfig.disabledTabs.filter((x) => x !== opt.id);
+                          handleSavePanelConfig({ ...panelConfig, disabledTabs: nextDisabled });
+                        }}
+                        className="h-3.5 w-3.5 accent-neutral-900"
+                      />
+                      <span>{opt.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Resources Manager */}
+          <div className="rounded-xl border border-neutral-200 bg-white p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-neutral-900 flex items-center gap-2">
+                <BookOpen className="h-4 w-4" />
+                Intern Learning Resources ({resources.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowResourceModal(true)}
+                className="inline-flex items-center gap-1 rounded-lg bg-neutral-900 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800 cursor-pointer"
+              >
+                <Plus className="h-3 w-3" />
+                Add Resource
+              </button>
+            </div>
+            <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+              {resources.map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 p-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-neutral-900 truncate">{r.title}</p>
+                    <p className="text-[10px] text-neutral-500">
+                      {r.category} · {r.format} · {r.sizeOrDuration}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await deleteCloudResource(r.id);
+                      setResources((prev) => prev.filter((x) => x.id !== r.id));
+                      toast.success("Resource removed");
+                    }}
+                    className="text-neutral-400 hover:text-red-600 p-1 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: ASSIGN TASK */}
+      {showTaskModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <form
+            onSubmit={handleAssignTasks}
+            className="w-full max-w-lg rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-neutral-900">Assign Task to Intern(s)</h3>
+              <button type="button" onClick={() => setShowTaskModal(false)} className="text-neutral-400 hover:text-neutral-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-neutral-700">Target Interns</label>
+              {interns.length === 0 ? (
+                <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200 flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  No interns appointed yet. Appoint an intern in User Management first.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {interns.map((i) => {
+                    const em = i.email.toLowerCase();
+                    const selected = taskTargets.includes(em);
+                    return (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() =>
+                          setTaskTargets((prev) =>
+                            selected ? prev.filter((x) => x !== em) : [...prev, em]
+                          )
+                        }
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
+                          selected
+                            ? "bg-neutral-900 text-white border-neutral-900"
+                            : "bg-white text-neutral-700 border-neutral-200"
+                        }`}
+                      >
+                        {i.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-neutral-700">Task Title *</label>
+              <input
+                required
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+                placeholder="e.g., Build Client Analytics Chart"
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-700">Project</label>
+                <input
+                  value={taskProject}
+                  onChange={(e) => setTaskProject(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-200 px-2.5 py-2 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-700">Priority</label>
+                <select
+                  value={taskPriority}
+                  onChange={(e) => setTaskPriority(e.target.value as any)}
+                  className="w-full rounded-lg border border-neutral-200 px-2.5 py-2 text-xs"
+                >
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-700">Due Date</label>
+                <input
+                  type="date"
+                  value={taskDueDate}
+                  onChange={(e) => setTaskDueDate(e.target.value)}
+                  className="w-full rounded-lg border border-neutral-200 px-2.5 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-neutral-700">Description &amp; Instructions</label>
+              <textarea
+                rows={3}
+                value={taskDesc}
+                onChange={(e) => setTaskDesc(e.target.value)}
+                placeholder="Detailed scope, acceptance criteria, or API notes..."
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-neutral-700">Deliverables (one per line)</label>
+              <textarea
+                rows={2}
+                value={taskDeliverables}
+                onChange={(e) => setTaskDeliverables(e.target.value)}
+                placeholder="Working React component&#10;GitHub PR link"
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowTaskModal(false)}
+                className="rounded-lg border border-neutral-200 px-3.5 py-2 text-xs font-medium text-neutral-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800 cursor-pointer"
+              >
+                Assign Task
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: REVIEW & GRADE TASK */}
+      {reviewingTask && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-neutral-900">Review &amp; Mentor Feedback</h3>
+              <button type="button" onClick={() => setReviewingTask(null)} className="text-neutral-400">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-lg bg-neutral-50 border border-neutral-200 p-3 space-y-1 text-xs">
+              <p className="font-bold text-neutral-900">{reviewingTask.title}</p>
+              <p className="text-neutral-500">Intern: {getInternName(reviewingTask.assignedTo)}</p>
+              {reviewingTask.submission ? (
+                <div className="pt-1.5 border-t border-neutral-200 mt-1.5 space-y-1">
+                  <p className="font-semibold text-indigo-700">Submission Notes:</p>
+                  <p className="text-neutral-700">{reviewingTask.submission.notes}</p>
+                  {reviewingTask.submission.link && (
+                    <a
+                      href={reviewingTask.submission.link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-indigo-600 underline font-medium"
+                    >
+                      Open Deliverable Link <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <p className="text-neutral-400 italic pt-1">No deliverable submitted by intern yet.</p>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-neutral-700">Rating (1–5 Stars)</label>
+              <div className="flex gap-1.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setReviewRating(n)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold border cursor-pointer ${
+                      reviewRating >= n
+                        ? "bg-amber-50 border-amber-300 text-amber-700"
+                        : "bg-white border-neutral-200 text-neutral-400"
+                    }`}
+                  >
+                    {n}★
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-neutral-700">Mentor Feedback</label>
+              <textarea
+                rows={3}
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                placeholder="Write constructive feedback for the intern..."
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => handleReviewSubmit("In Progress")}
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+              >
+                Request Changes
+              </button>
+              <button
+                type="button"
+                onClick={() => handleReviewSubmit("Completed")}
+                className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+              >
+                Approve &amp; Complete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: EDIT INTERN PROFILE */}
+      {editingIntern && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <form
+            onSubmit={handleSaveInternProfile}
+            className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-neutral-900">Edit Intern Details ({editingIntern.name})</h3>
+              <button type="button" onClick={() => setEditingIntern(null)} className="text-neutral-400">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <input
+              value={internRoleTitle}
+              onChange={(e) => setInternRoleTitle(e.target.value)}
+              placeholder="Role Title (e.g. Frontend Intern)"
+              className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+            />
+            <input
+              value={internDept}
+              onChange={(e) => setInternDept(e.target.value)}
+              placeholder="Department"
+              className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+            />
+            <input
+              value={internCollege}
+              onChange={(e) => setInternCollege(e.target.value)}
+              placeholder="College / University"
+              className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+            />
+            <input
+              value={internMentor}
+              onChange={(e) => setInternMentor(e.target.value)}
+              placeholder="Assigned Mentor"
+              className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={internStart}
+                onChange={(e) => setInternStart(e.target.value)}
+                placeholder="Start Date (e.g. 01 Dec 2026)"
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+              />
+              <input
+                value={internEnd}
+                onChange={(e) => setInternEnd(e.target.value)}
+                placeholder="End Date (e.g. 01 Mar 2027)"
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditingIntern(null)} className="rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+                Cancel
+              </button>
+              <button type="submit" className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white cursor-pointer">
+                Save Details
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: NEW PROJECT */}
+      {showProjectModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <form
+            onSubmit={handleCreateProject}
+            className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-neutral-900">Create Intern Project</h3>
+              <button type="button" onClick={() => setShowProjectModal(false)} className="text-neutral-400">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <input required value={projName} onChange={(e) => setProjName(e.target.value)} placeholder="Project Name" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <textarea rows={2} value={projDesc} onChange={(e) => setProjDesc(e.target.value)} placeholder="Project description..." className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <div className="grid grid-cols-2 gap-2">
+              <input value={projDeadline} onChange={(e) => setProjDeadline(e.target.value)} placeholder="Deadline (e.g. 20 Dec)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+              <input type="number" min={0} max={100} value={projProgress} onChange={(e) => setProjProgress(Number(e.target.value))} placeholder="Progress %" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            </div>
+            <select value={projStatus} onChange={(e) => setProjStatus(e.target.value as any)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+              <option value="In Progress">In Progress</option>
+              <option value="Testing">Testing</option>
+              <option value="Review">Review</option>
+              <option value="Completed">Completed</option>
+            </select>
+            <input value={projRepoUrl} onChange={(e) => setProjRepoUrl(e.target.value)} placeholder="GitHub Repo URL (optional)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <input value={projFigmaUrl} onChange={(e) => setProjFigmaUrl(e.target.value)} placeholder="Figma URL (optional)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowProjectModal(false)} className="rounded-lg border border-neutral-200 px-3 py-2 text-xs">Cancel</button>
+              <button type="submit" className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white cursor-pointer">Create Project</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: NEW SCHEDULE */}
+      {showScheduleModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <form onSubmit={handleCreateSchedule} className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-neutral-900">Add Intern Schedule Event</h3>
+              <button type="button" onClick={() => setShowScheduleModal(false)} className="text-neutral-400"><X className="h-4 w-4" /></button>
+            </div>
+            <input required value={schedTitle} onChange={(e) => setSchedTitle(e.target.value)} placeholder="Event Title (e.g. Daily Standup)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={schedType} onChange={(e) => setSchedType(e.target.value as any)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+                <option value="Meeting">Meeting</option>
+                <option value="Review">Review</option>
+                <option value="Deadline">Deadline</option>
+                <option value="Discussion">Discussion</option>
+              </select>
+              <select value={schedTarget} onChange={(e) => setSchedTarget(e.target.value)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+                <option value="ALL">All Interns</option>
+                {interns.map((i) => <option key={i.email} value={i.email.toLowerCase()}>{i.name}</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input value={schedTime} onChange={(e) => setSchedTime(e.target.value)} placeholder="Time (10:30 AM)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+              <input value={schedDuration} onChange={(e) => setSchedDuration(e.target.value)} placeholder="Duration (30 mins)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            </div>
+            <input value={schedLocation} onChange={(e) => setSchedLocation(e.target.value)} placeholder="Location / Meet Link" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowScheduleModal(false)} className="rounded-lg border border-neutral-200 px-3 py-2 text-xs">Cancel</button>
+              <button type="submit" className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white cursor-pointer">Push to Calendar</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: NEW ANNOUNCEMENT */}
+      {showAnnouncementModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <form onSubmit={handleCreateAnnouncement} className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-neutral-900">Broadcast Announcement</h3>
+              <button type="button" onClick={() => setShowAnnouncementModal(false)} className="text-neutral-400"><X className="h-4 w-4" /></button>
+            </div>
+            <input required value={annTitle} onChange={(e) => setAnnTitle(e.target.value)} placeholder="Announcement Title" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={annCategory} onChange={(e) => setAnnCategory(e.target.value as any)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+                <option value="Engineering">Engineering</option>
+                <option value="Company">Company</option>
+                <option value="Mentor">Mentor</option>
+                <option value="Event">Event</option>
+              </select>
+              <select value={annPriority} onChange={(e) => setAnnPriority(e.target.value as any)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+                <option value="Normal">Normal</option>
+                <option value="Urgent">Urgent</option>
+              </select>
+            </div>
+            <textarea required rows={3} value={annContent} onChange={(e) => setAnnContent(e.target.value)} placeholder="Announcement message..." className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowAnnouncementModal(false)} className="rounded-lg border border-neutral-200 px-3 py-2 text-xs">Cancel</button>
+              <button type="submit" className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white cursor-pointer">Broadcast</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: NEW RESOURCE */}
+      {showResourceModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <form onSubmit={handleCreateResource} className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-neutral-900">Add Learning Resource</h3>
+              <button type="button" onClick={() => setShowResourceModal(false)} className="text-neutral-400"><X className="h-4 w-4" /></button>
+            </div>
+            <input required value={resTitle} onChange={(e) => setResTitle(e.target.value)} placeholder="Resource Title" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={resCat} onChange={(e) => setResCat(e.target.value as any)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+                <option value="Engineering">Engineering</option>
+                <option value="Guidelines">Guidelines</option>
+                <option value="Design">Design</option>
+                <option value="Videos">Videos</option>
+              </select>
+              <select value={resFormat} onChange={(e) => setResFormat(e.target.value as any)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+                <option value="Doc">Doc</option>
+                <option value="PDF">PDF</option>
+                <option value="Figma">Figma</option>
+                <option value="Video">Video</option>
+                <option value="Repo">Repo</option>
+              </select>
+            </div>
+            <input value={resUrl} onChange={(e) => setResUrl(e.target.value)} placeholder="URL (Google Drive, Figma, GitHub...)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <input value={resSize} onChange={(e) => setResSize(e.target.value)} placeholder="Duration / Size (e.g. 15 min / PDF)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <textarea rows={2} value={resDesc} onChange={(e) => setResDesc(e.target.value)} placeholder="Short description..." className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowResourceModal(false)} className="rounded-lg border border-neutral-200 px-3 py-2 text-xs">Cancel</button>
+              <button type="submit" className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white cursor-pointer">Add Resource</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: LOG ATTENDANCE */}
+      {showAttendanceModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <form onSubmit={handleSaveAttendance} className="w-full max-w-sm rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-neutral-900">Log Intern Attendance</h3>
+              <button type="button" onClick={() => setShowAttendanceModal(false)} className="text-neutral-400"><X className="h-4 w-4" /></button>
+            </div>
+            <select required value={attEmail} onChange={(e) => setAttEmail(e.target.value)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+              <option value="">Select Intern...</option>
+              {interns.map((i) => <option key={i.email} value={i.email.toLowerCase()}>{i.name}</option>)}
+            </select>
+            <input type="date" required value={attDate} onChange={(e) => setAttDate(e.target.value)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+            <select value={attStatus} onChange={(e) => setAttStatus(e.target.value as any)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+              <option value="present">Present</option>
+              <option value="absent">Absent</option>
+              <option value="leave">Leave</option>
+              <option value="holiday">Holiday</option>
+            </select>
+            {attStatus === "present" && (
+              <div className="grid grid-cols-2 gap-2">
+                <input value={attCheckIn} onChange={(e) => setAttCheckIn(e.target.value)} placeholder="Check In" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+                <input value={attCheckOut} onChange={(e) => setAttCheckOut(e.target.value)} placeholder="Check Out" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowAttendanceModal(false)} className="rounded-lg border border-neutral-200 px-3 py-2 text-xs">Cancel</button>
+              <button type="submit" className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white cursor-pointer">Save Attendance</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

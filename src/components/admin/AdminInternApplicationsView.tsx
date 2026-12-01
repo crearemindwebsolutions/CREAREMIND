@@ -1,0 +1,432 @@
+import React, { useState } from "react";
+import {
+  FileSpreadsheet,
+  Search,
+  RefreshCw,
+  CheckCircle2,
+  UserPlus,
+  Trash2,
+  Eye,
+  X,
+  GraduationCap,
+  Phone,
+  Mail,
+  Globe,
+  Download,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  fetchApplicationsFromCloud,
+  updateApplicationInCloud,
+  deleteApplicationFromCloud,
+  type InternshipApplication,
+  type ApplicationStatus,
+} from "@/lib/intern-applications";
+import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
+import { format8DigitUserId } from "@/lib/user-id";
+import { recordAdminLog } from "@/lib/admin-logs";
+
+interface AdminInternApplicationsViewProps {
+  applications: InternshipApplication[];
+  onApplicationsChange: (next: InternshipApplication[]) => void;
+  onAppointInternUser: (user: ManagedUser) => void;
+  adminEmail: string;
+}
+
+export function AdminInternApplicationsView({
+  applications,
+  onApplicationsChange,
+  onAppointInternUser,
+  adminEmail,
+}: AdminInternApplicationsViewProps) {
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | ApplicationStatus>("ALL");
+  const [refreshing, setRefreshing] = useState(false);
+  const [selectedApp, setSelectedApp] = useState<InternshipApplication | null>(null);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const live = await fetchApplicationsFromCloud();
+      onApplicationsChange(live);
+      toast.success(`Synced ${live.length} internship application(s)`);
+    } catch {
+      toast.error("Failed to sync applications");
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleStatusChange = async (app: InternshipApplication, status: ApplicationStatus) => {
+    const updated = { ...app, status };
+    onApplicationsChange(applications.map((a) => (a.id === app.id ? updated : a)));
+    if (selectedApp?.id === app.id) setSelectedApp(updated);
+    await updateApplicationInCloud(updated);
+    recordAdminLog(adminEmail, "Updated Application", "Intern Applications", `${app.id} marked as ${status}`);
+    toast.success(`Application ${app.id} marked as ${status}`);
+  };
+
+  const handleApproveAndAppoint = async (app: InternshipApplication) => {
+    const emailLower = app.email.trim().toLowerCase();
+    const newIntern: ManagedUser = {
+      id: format8DigitUserId(emailLower),
+      name: app.fullName,
+      email: emailLower,
+      phone: app.contactNumber || "—",
+      provider: "Google OAuth",
+      role: "Intern",
+      joinedDate: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
+      company: "Creare Mind Intern",
+      internDetails: {
+        roleTitle: `${app.domain} Intern`,
+        college: app.collegeName,
+        department: app.domain,
+        mentorName: "Gowthaman PR",
+      },
+    };
+
+    await saveUserToCloud(newIntern);
+    onAppointInternUser(newIntern);
+    await handleStatusChange(app, "Approved as Intern");
+    toast.success(`${app.fullName} approved & appointed as Intern with /intern access!`);
+  };
+
+  const handleDelete = async (app: InternshipApplication) => {
+    if (!confirm(`Delete internship application from ${app.fullName} (${app.id})?`)) return;
+    onApplicationsChange(applications.filter((a) => a.id !== app.id));
+    if (selectedApp?.id === app.id) setSelectedApp(null);
+    await deleteApplicationFromCloud(app.id);
+    toast.success(`Deleted application ${app.id}`);
+  };
+
+  const handleExportCsv = () => {
+    if (applications.length === 0) return;
+    const headers = [
+      "ID",
+      "Full Name",
+      "Email",
+      "Gender",
+      "Contact",
+      "Country",
+      "College",
+      "Qualification",
+      "Year",
+      "Domain",
+      "Source",
+      "LinkedIn",
+      "WhatsApp",
+      "Status",
+      "Submitted",
+    ];
+    const rows = applications.map((a) => [
+      a.id,
+      a.fullName,
+      a.email,
+      a.gender,
+      a.contactNumber,
+      a.country,
+      a.collegeName,
+      a.qualification,
+      a.currentYear,
+      a.domain,
+      a.referralSource,
+      a.followedLinkedIn,
+      a.joinedWhatsApp,
+      a.status,
+      a.createdAt,
+    ].map((v) => `"${String(v || "").replace(/"/g, '""')}"`).join(","));
+
+    const csv = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
+    const link = document.createElement("a");
+    link.href = encodeURI(csv);
+    link.download = `creare-mind-internship-applications-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Exported internship applications to CSV");
+  };
+
+  const filtered = applications.filter((a) => {
+    if (statusFilter !== "ALL" && a.status !== statusFilter) return false;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return (
+        a.fullName.toLowerCase().includes(q) ||
+        a.email.toLowerCase().includes(q) ||
+        a.collegeName.toLowerCase().includes(q) ||
+        a.domain.toLowerCase().includes(q) ||
+        a.id.toLowerCase().includes(q) ||
+        a.contactNumber.includes(q)
+      );
+    }
+    return true;
+  });
+
+  const pendingCount = applications.filter((a) => a.status === "Pending Review").length;
+  const shortlistedCount = applications.filter((a) => a.status === "Shortlisted" || a.status === "Offer Sent").length;
+  const approvedCount = applications.filter((a) => a.status === "Approved as Intern").length;
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-[10px] font-mono font-semibold text-red-700 mb-1.5">
+            <GraduationCap className="h-3 w-3" />
+            CAREERS INTAKE · LIVE APPLICATIONS
+          </div>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900">
+            Internship Applications
+          </h2>
+          <p className="text-xs text-neutral-500 mt-0.5">
+            Applications submitted from the /careers registration form. Approve candidates in 1 click to grant /intern access.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={applications.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-50 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">Total Applications</p>
+          <p className="text-2xl font-bold text-neutral-900 mt-1">{applications.length}</p>
+        </div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-amber-700">Pending Review</p>
+          <p className="text-2xl font-bold text-amber-700 mt-1">{pendingCount}</p>
+        </div>
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-indigo-700">Shortlisted / Offer</p>
+          <p className="text-2xl font-bold text-indigo-700 mt-1">{shortlistedCount}</p>
+        </div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-emerald-700">Approved Interns</p>
+          <p className="text-2xl font-bold text-emerald-700 mt-1">{approvedCount}</p>
+        </div>
+      </div>
+
+      {/* Search & Filter */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by applicant name, email, college, domain, or ID..."
+            className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as any)}
+          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="Pending Review">Pending Review</option>
+          <option value="Shortlisted">Shortlisted</option>
+          <option value="Offer Sent">Offer Sent</option>
+          <option value="Approved as Intern">Approved as Intern</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+      </div>
+
+      {/* Applications List */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-12 text-center">
+          <FileSpreadsheet className="h-9 w-9 text-neutral-300 mx-auto mb-2.5" />
+          <p className="text-sm font-semibold text-neutral-800">No internship applications found</p>
+          <p className="text-xs text-neutral-500 mt-1">
+            When students submit the "Apply for Internship" form on /careers, their full application will appear here live.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((app) => (
+            <div
+              key={app.id}
+              className="rounded-xl border border-neutral-200 bg-white p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:border-neutral-300 transition-colors"
+            >
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[10px] font-semibold text-neutral-400">{app.id}</span>
+                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-700">
+                    {app.domain}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      app.status === "Approved as Intern"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : app.status === "Shortlisted" || app.status === "Offer Sent"
+                        ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                        : app.status === "Rejected"
+                        ? "bg-red-50 text-red-700 border border-red-200"
+                        : "bg-amber-50 text-amber-700 border border-amber-200"
+                    }`}
+                  >
+                    {app.status}
+                  </span>
+                  <span className="text-[11px] text-neutral-400">{app.createdAt}</span>
+                </div>
+
+                <h4 className="text-sm font-bold text-neutral-900">
+                  {app.fullName} <span className="font-normal text-neutral-500">({app.gender})</span>
+                </h4>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-600">
+                  <span className="inline-flex items-center gap-1">
+                    <Mail className="h-3 w-3 text-neutral-400" />
+                    {app.email}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="h-3 w-3 text-neutral-400" />
+                    {app.contactNumber}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <GraduationCap className="h-3 w-3 text-neutral-400" />
+                    {app.collegeName} · {app.qualification} ({app.currentYear})
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectedApp(app)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  View Details
+                </button>
+                {app.status !== "Approved as Intern" && (
+                  <button
+                    type="button"
+                    onClick={() => handleApproveAndAppoint(app)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Approve as Intern
+                  </button>
+                )}
+                <select
+                  value={app.status}
+                  onChange={(e) => handleStatusChange(app, e.target.value as ApplicationStatus)}
+                  className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700"
+                >
+                  <option value="Pending Review">Pending Review</option>
+                  <option value="Shortlisted">Shortlisted</option>
+                  <option value="Offer Sent">Offer Sent</option>
+                  <option value="Approved as Intern">Approved as Intern</option>
+                  <option value="Rejected">Rejected</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(app)}
+                  className="rounded-lg border border-neutral-200 p-1.5 text-neutral-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                  title="Delete Application"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Full Application Detail Modal */}
+      {selectedApp && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="font-mono text-[10px] text-neutral-400">{selectedApp.id}</span>
+                <h3 className="text-lg font-bold text-neutral-900">{selectedApp.fullName}</h3>
+              </div>
+              <button type="button" onClick={() => setSelectedApp(null)} className="text-neutral-400 hover:text-neutral-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-lg bg-neutral-50 p-3 border border-neutral-100">
+                <p className="text-neutral-400 text-[10px] uppercase">Email ID</p>
+                <p className="font-semibold text-neutral-900 break-all">{selectedApp.email}</p>
+              </div>
+              <div className="rounded-lg bg-neutral-50 p-3 border border-neutral-100">
+                <p className="text-neutral-400 text-[10px] uppercase">WhatsApp / Contact</p>
+                <p className="font-semibold text-neutral-900">{selectedApp.contactNumber}</p>
+              </div>
+              <div className="rounded-lg bg-neutral-50 p-3 border border-neutral-100">
+                <p className="text-neutral-400 text-[10px] uppercase">Gender &amp; Country</p>
+                <p className="font-semibold text-neutral-900">{selectedApp.gender} · {selectedApp.country}</p>
+              </div>
+              <div className="rounded-lg bg-neutral-50 p-3 border border-neutral-100">
+                <p className="text-neutral-400 text-[10px] uppercase">Internship Domain</p>
+                <p className="font-semibold text-neutral-900">{selectedApp.domain}</p>
+              </div>
+              <div className="rounded-lg bg-neutral-50 p-3 border border-neutral-100 sm:col-span-2">
+                <p className="text-neutral-400 text-[10px] uppercase">College / University</p>
+                <p className="font-semibold text-neutral-900">{selectedApp.collegeName}</p>
+              </div>
+              <div className="rounded-lg bg-neutral-50 p-3 border border-neutral-100">
+                <p className="text-neutral-400 text-[10px] uppercase">Qualification &amp; Year</p>
+                <p className="font-semibold text-neutral-900">{selectedApp.qualification} · {selectedApp.currentYear}</p>
+              </div>
+              <div className="rounded-lg bg-neutral-50 p-3 border border-neutral-100">
+                <p className="text-neutral-400 text-[10px] uppercase">Referral Source</p>
+                <p className="font-semibold text-neutral-900">{selectedApp.referralSource}</p>
+              </div>
+              <div className="rounded-lg bg-neutral-50 p-3 border border-neutral-100">
+                <p className="text-neutral-400 text-[10px] uppercase">LinkedIn Followed</p>
+                <p className="font-semibold text-neutral-900">{selectedApp.followedLinkedIn}</p>
+              </div>
+              <div className="rounded-lg bg-neutral-50 p-3 border border-neutral-100">
+                <p className="text-neutral-400 text-[10px] uppercase">WhatsApp Joined</p>
+                <p className="font-semibold text-neutral-900">{selectedApp.joinedWhatsApp}</p>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              {selectedApp.status !== "Approved as Intern" && (
+                <button
+                  type="button"
+                  onClick={() => handleApproveAndAppoint(selectedApp)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Approve &amp; Appoint as Intern
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedApp(null)}
+                className="rounded-lg border border-neutral-200 px-4 py-2 text-xs font-medium text-neutral-700 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

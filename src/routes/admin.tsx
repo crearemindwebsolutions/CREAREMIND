@@ -119,6 +119,13 @@ import { AdminInvoicesView } from "@/components/admin/AdminInvoicesView";
 import { AdminCommsView } from "@/components/admin/AdminCommsView";
 import { AdminSeoView } from "@/components/admin/AdminSeoView";
 import { AdminLogsView } from "@/components/admin/AdminLogsView";
+import { AdminInternsView } from "@/components/admin/AdminInternsView";
+import { AdminInternApplicationsView } from "@/components/admin/AdminInternApplicationsView";
+import {
+  getStoredApplications,
+  fetchApplicationsFromCloud,
+  type InternshipApplication,
+} from "@/lib/intern-applications";
 import { AdminSkeleton } from "@/components/ui/SiteSkeletons";
 
 export const Route = createFileRoute("/admin")({
@@ -174,6 +181,8 @@ type AdminTab =
   | "analytics"
   | "inquiries"
   | "projects"
+  | "interns"
+  | "internApplications"
   | "invoices"
   | "comms"
   | "seo"
@@ -203,6 +212,7 @@ function AdminPage() {
   // Client Inquiries state (Intake from Contact form + Direct email to crearemindwebsolutions@gmail.com)
   const [inquiriesList, setInquiriesList] = useState<ClientInquiry[]>(() => getStoredInquiries());
   const [projectsList, setProjectsList] = useState<AdminProject[]>(() => getStoredProjects());
+  const [applicationsList, setApplicationsList] = useState<InternshipApplication[]>(() => getStoredApplications());
   const [invoicesList, setInvoicesList] = useState<AdminInvoice[]>(() => getStoredInvoices());
   const [inquirySearch, setInquirySearch] = useState("");
   const [inquiryStatusFilter, setInquiryStatusFilter] = useState<"All" | ClientInquiry["status"]>("All");
@@ -249,6 +259,7 @@ function AdminPage() {
     fetchInquiriesFromCloud().then((i) => setInquiriesList(i)).catch(() => {});
     fetchProjectsFromCloud().then((p) => setProjectsList(p)).catch(() => {});
     fetchInvoicesFromCloud().then((inv) => setInvoicesList(inv)).catch(() => {});
+    fetchApplicationsFromCloud().then((apps) => setApplicationsList(apps)).catch(() => {});
 
     // 2. Realtime WebSocket listener on public.media table
     const realtimeChannel = supabasePublic
@@ -282,6 +293,21 @@ function AdminPage() {
               if (parsed && parsed.id) {
                 setInquiriesList((prev) => [parsed, ...prev.filter((q) => q.id !== parsed.id)]);
                 toast.info(`New Client Inquiry: #${parsed.id} (${parsed.name})`);
+              }
+            } catch {}
+          }
+
+          // When a student submits an internship application from /careers
+          if (record.resource_type === "internship_application" && record.url) {
+            try {
+              const parsed = JSON.parse(record.url);
+              if (parsed && parsed.id) {
+                if (parsed.isDeleted) {
+                  setApplicationsList((prev) => prev.filter((a) => a.id !== parsed.id));
+                } else {
+                  setApplicationsList((prev) => [parsed, ...prev.filter((a) => a.id !== parsed.id)]);
+                  toast.info(`New Internship Application: ${parsed.fullName} (${parsed.domain})`);
+                }
               }
             } catch {}
           }
@@ -1143,6 +1169,8 @@ function AdminPage() {
                 { id: "analytics", label: "Executive Analytics", icon: TrendingUp },
                 { id: "inquiries", label: "Client Inquiries", icon: Inbox, count: inquiriesList.length },
                 { id: "projects", label: "Projects & Milestones", icon: Briefcase, count: projectsList.length },
+                { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern").length },
+                { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
                 { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
                 { id: "comms", label: "WhatsApp Desk", icon: MessageSquare },
               ].map((tab) => {
@@ -1289,6 +1317,41 @@ function AdminPage() {
             <AdminProjectsView
               projects={projectsList}
               onProjectsChange={(updated) => setProjectsList(updated)}
+              adminEmail={user?.email || "admin@crearemind.in"}
+            />
+          )}
+
+          {activeTab === "interns" && (
+            <AdminInternsView
+              usersList={usersList}
+              adminEmail={user?.email || "admin@crearemind.in"}
+              adminName={
+                (user?.user_metadata?.full_name as string) ||
+                (user?.user_metadata?.name as string) ||
+                "Gowthaman PR"
+              }
+              onUpdateUser={(updatedUser) => {
+                const nextList = sanitizeAndDedupeUsers(
+                  usersList.map((u) =>
+                    u.email.toLowerCase() === updatedUser.email.toLowerCase() ? updatedUser : u
+                  )
+                );
+                saveUsersList(nextList);
+              }}
+            />
+          )}
+
+          {activeTab === "internApplications" && (
+            <AdminInternApplicationsView
+              applications={applicationsList}
+              onApplicationsChange={(next) => setApplicationsList(next)}
+              onAppointInternUser={(newIntern) => {
+                const nextList = sanitizeAndDedupeUsers([
+                  newIntern,
+                  ...usersList.filter((u) => u.email.toLowerCase() !== newIntern.email.toLowerCase()),
+                ]);
+                saveUsersList(nextList);
+              }}
               adminEmail={user?.email || "admin@crearemind.in"}
             />
           )}

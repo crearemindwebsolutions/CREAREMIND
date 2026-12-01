@@ -198,8 +198,8 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isHome = pathname === "/";
-  const isAdminRoute = pathname.startsWith("/admin");
-  const isInternRoute = pathname.startsWith("/intern");
+  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isInternRoute = pathname === "/intern" || pathname.startsWith("/intern/");
   const isStandaloneApp = isAdminRoute || isInternRoute;
 
   // Manage light vs dark theme for standalone portals (Admin & Intern Dashboard in Creare Mind #F8F7F4)

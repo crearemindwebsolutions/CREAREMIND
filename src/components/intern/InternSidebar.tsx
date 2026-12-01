@@ -41,6 +41,7 @@ interface InternSidebarProps {
   profile: InternProfile;
   searchPageQuery: string;
   onSearchPageChange: (q: string) => void;
+  disabledTabs?: string[];
 }
 
 export function InternSidebar({
@@ -51,25 +52,26 @@ export function InternSidebar({
   profile,
   searchPageQuery,
   onSearchPageChange,
+  disabledTabs = [],
 }: InternSidebarProps) {
+  const disabledSet = new Set(disabledTabs);
+  const q = searchPageQuery.trim().toLowerCase();
+  const matchesFilter = (id: string, label: string) =>
+    !disabledSet.has(id) && (!q || label.toLowerCase().includes(q));
+
   const topNavItems = [
-    { id: "community" as const, label: "Community", icon: MessageSquare },
     { id: "home" as const, label: "Home", icon: Home, isHome: true },
-    { id: "feed" as const, label: "My Feed", icon: Newspaper },
-    { id: "reels" as const, label: "Reels", icon: Film },
   ];
 
   const workNavItems = [
     { id: "work" as const, label: "My Work", icon: ListTodo },
     { id: "calendar" as const, label: "Calendar", icon: Calendar },
-    { id: "planner" as const, label: "Daily Planner", icon: SunMedium },
     { id: "projects" as const, label: "My Projects", icon: FolderKanban },
-  ];
+  ].filter((item) => matchesFilter(item.id, item.label));
 
   const timeNavItems = [
     { id: "attendance" as const, label: "Attendance", icon: Clock },
-    { id: "leave" as const, label: "Leave & Time Off", icon: Flag },
-  ];
+  ].filter((item) => matchesFilter(item.id, item.label));
 
   return (
     <>

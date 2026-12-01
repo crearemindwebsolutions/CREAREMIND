@@ -233,6 +233,41 @@ function InternWorkspacePage({ user, managedUser }: InternWorkspacePageProps) {
     }
   }, [searchQuery, currentTab]);
 
+  const isAdminUser = managedUser?.role === "Super Admin" || managedUser?.role === "Admin";
+  const isSuspended =
+    !isAdminUser &&
+    Boolean(user?.email && store.panelConfig.suspendedEmails.includes(user.email.trim().toLowerCase()));
+  const isMaintenanceBlocked = !isAdminUser && store.panelConfig.maintenanceMode;
+
+  if (isSuspended || isMaintenanceBlocked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8F7F4] px-4 py-12">
+        <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-7 text-center shadow-xs space-y-5">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
+            <Lock className="h-6 w-6" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-bold text-neutral-900">
+              {isSuspended ? "Workspace Access Paused" : "Intern Workspace Maintenance"}
+            </h1>
+            <p className="text-xs text-neutral-500 leading-relaxed">
+              {isSuspended
+                ? "Your intern workspace access has been temporarily paused by an administrator. Please contact your mentor for assistance."
+                : store.panelConfig.noticeBanner || "The Intern Workspace is currently undergoing scheduled maintenance. Please check back shortly."}
+            </p>
+          </div>
+          <Link
+            to="/profile"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800 transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Profile
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen bg-[#F8F7F4] text-[#111111] font-sans antialiased selection:bg-neutral-900 selection:text-white">
       {/* 1. Persistent Left Sidebar */}
@@ -247,6 +282,7 @@ function InternWorkspacePage({ user, managedUser }: InternWorkspacePageProps) {
         profile={store.profile}
         searchPageQuery={searchPageQuery}
         onSearchPageChange={setSearchPageQuery}
+        disabledTabs={store.panelConfig.disabledTabs}
       />
 
       {/* 2. Main Content Wrapper */}
@@ -265,6 +301,12 @@ function InternWorkspacePage({ user, managedUser }: InternWorkspacePageProps) {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
         />
+
+        {store.panelConfig.noticeBanner && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs font-medium text-amber-900 text-center">
+            {store.panelConfig.noticeBanner}
+          </div>
+        )}
 
         {/* Scrollable Page Content Area with Bottom Padding for Utility Bar */}
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto pb-20">
