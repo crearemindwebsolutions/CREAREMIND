@@ -10,6 +10,7 @@ import {
   ExternalLink,
   ArrowRight,
   AlertCircle,
+  Wallet,
 } from "lucide-react";
 import {
   AreaChart,
@@ -140,6 +141,13 @@ export function AdminAnalyticsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => onNavigateTab("wallet")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 px-3.5 py-2 text-xs font-semibold text-emerald-800 shadow-xs cursor-pointer transition-colors"
+          >
+            <Wallet className="h-3.5 w-3.5 text-emerald-700" />
+            Company Wallet (30%)
+          </button>
           <button
             onClick={() => onNavigateTab("invoices")}
             className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 px-3.5 py-2 text-xs font-semibold text-neutral-700 shadow-xs cursor-pointer transition-colors"
@@ -302,15 +310,15 @@ export function AdminAnalyticsView({
                   <YAxis tick={{ fontSize: 12, fill: "#6B7280" }} stroke="#E5E7EB" />
                   <Tooltip
                     content={({ active, payload }) => {
-                      if (active && payload && payload.length) {
+                      if (active && payload && payload.length && payload[0]?.payload) {
                         return (
                           <div className="rounded-xl border border-neutral-200 bg-white p-3 shadow-lg text-xs">
                             <p className="font-bold text-neutral-900">{payload[0].payload.month}</p>
                             <p className="text-emerald-600 font-semibold mt-1">
-                              Revenue: ₹{payload[0].payload.revenue.toLocaleString("en-IN")}
+                              Revenue: ₹{payload[0].payload.revenue?.toLocaleString("en-IN") || "0"}
                             </p>
                             <p className="text-neutral-500">
-                              Inquiries: {payload[0].payload.inquiries} leads
+                              Inquiries: {payload[0].payload.inquiries ?? 0} leads
                             </p>
                           </div>
                         );

@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-session";
-import { syncSessionUserToCloud, getUserRoleAsync } from "@/lib/admin-users";
+import { syncSessionUserToCloud, getUserRoleAsync, isUserAccountRevoked } from "@/lib/admin-users";
 import { ProfileSkeleton } from "@/components/ui/SiteSkeletons";
 import {
   User,
@@ -93,14 +93,22 @@ function ProfilePage() {
   const [currentUserRole, setCurrentUserRole] = useState<"Super Admin" | "Admin" | "Intern" | "Customer">("Customer");
   const [, setRoleLoading] = useState(true);
 
-  // Authoritatively load user's appointed role directly from database
+  // Authoritatively load user's appointed role directly from database & check revocation
   useEffect(() => {
     if (!user?.email) return;
-    getUserRoleAsync(user.email).then((role) => {
-      setCurrentUserRole(role);
-      setRoleLoading(false);
+    isUserAccountRevoked(user.email).then(async (revoked) => {
+      if (revoked) {
+        await supabase.auth.signOut().catch(() => {});
+        localStorage.removeItem("creare_dev_session");
+        navigate({ to: "/auth" });
+        return;
+      }
+      getUserRoleAsync(user.email!).then((role) => {
+        setCurrentUserRole(role);
+        setRoleLoading(false);
+      });
     });
-  }, [user?.email]);
+  }, [user?.email, navigate]);
 
   const isIntern = currentUserRole === "Intern";
   const isElevatedAdmin = userIsAdmin || currentUserRole === "Super Admin" || currentUserRole === "Admin";
@@ -629,7 +637,7 @@ function ProfilePage() {
               </Link>
 
               <a
-                href="https://wa.me/918072719603?text=Hello%20Creare%20Mind,%20I'd%20like%20to%20discuss%20a%20project."
+                href="https://wa.me/916382068495?text=Hello%20Creare%20Mind,%20I'd%20like%20to%20discuss%20a%20project."
                 target="_blank"
                 rel="noopener noreferrer"
                 className="group rounded-2xl border border-ink/15 bg-paper p-6 transition-all hover:border-ink hover:shadow-md"
@@ -651,7 +659,7 @@ function ProfilePage() {
         )}
 
         {/* Tab: Admin Portal */}
-        {activeTab === "admin" && userIsAdmin && (
+        {activeTab === "admin" && isElevatedAdmin && (
           <div className="rounded-2xl border border-indigo-500/25 bg-paper p-6 md:p-8 animate-in fade-in duration-300 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-ink/10 pb-6">
               <div>
@@ -784,7 +792,7 @@ function ProfilePage() {
                 </label>
                 <input
                   type="tel"
-                  placeholder="+91 80727 19603"
+                  placeholder="+91 63820 68495"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className={inputClass}
@@ -1108,7 +1116,7 @@ function ProfilePage() {
                     Get in touch with your assigned developer or manager directly for instant changes and feature requests.
                   </p>
                   <a
-                    href="https://wa.me/918072719603?text=Hello%20Creare%20Mind%20team,%20I%20have%20an%20inquiry%20regarding%20my%20account."
+                    href="https://wa.me/916382068495?text=Hello%20Creare%20Mind%20team,%20I%20have%20an%20inquiry%20regarding%20my%20account."
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 hover:underline"

@@ -104,25 +104,40 @@ export function useInternStore(options?: UseInternStoreOptions) {
     }
   }, [user?.email, managedUser?.id, managedUser?.role, managedUser?.internDetails, managedUser?.name, managedUser?.phone]);
 
-  const [tasks, setTasksState] = useState<InternTask[]>(() =>
-    getFromStorage("tasks", INITIAL_TASKS)
-  );
+  const [tasks, setTasksState] = useState<InternTask[]>(() => {
+    const loaded = getFromStorage("tasks", INITIAL_TASKS);
+    return Array.isArray(loaded)
+      ? loaded.filter((t) => !["TSK-01", "TSK-02", "TSK-03", "TSK-04"].includes(t.id))
+      : [];
+  });
 
-  const [projects, setProjectsState] = useState<InternProject[]>(() =>
-    getFromStorage("projects", INITIAL_PROJECTS)
-  );
+  const [projects, setProjectsState] = useState<InternProject[]>(() => {
+    const loaded = getFromStorage("projects", INITIAL_PROJECTS);
+    return Array.isArray(loaded)
+      ? loaded.filter((p) => !["PRJ-01", "PRJ-02", "PRJ-03"].includes(p.id))
+      : [];
+  });
 
-  const [schedule, setScheduleState] = useState<ScheduleItem[]>(() =>
-    getFromStorage("schedule", INITIAL_SCHEDULE)
-  );
+  const [schedule, setScheduleState] = useState<ScheduleItem[]>(() => {
+    const loaded = getFromStorage("schedule", INITIAL_SCHEDULE);
+    return Array.isArray(loaded)
+      ? loaded.filter((s) => !["SCH-01", "SCH-02", "SCH-03"].includes(s.id))
+      : [];
+  });
 
-  const [announcements, setAnnouncementsState] = useState<AnnouncementItem[]>(() =>
-    getFromStorage("announcements", INITIAL_ANNOUNCEMENTS)
-  );
+  const [announcements, setAnnouncementsState] = useState<AnnouncementItem[]>(() => {
+    const loaded = getFromStorage("announcements", INITIAL_ANNOUNCEMENTS);
+    return Array.isArray(loaded)
+      ? loaded.filter((a) => !["ANN-01", "ANN-02", "ANN-03"].includes(a.id))
+      : [];
+  });
 
-  const [activities, setActivitiesState] = useState<ActivityItem[]>(() =>
-    getFromStorage("activities", INITIAL_ACTIVITIES)
-  );
+  const [activities, setActivitiesState] = useState<ActivityItem[]>(() => {
+    const loaded = getFromStorage("activities", INITIAL_ACTIVITIES);
+    return Array.isArray(loaded)
+      ? loaded.filter((a) => !["ACT-01", "ACT-02", "ACT-03"].includes(a.id))
+      : [];
+  });
 
   const [attendance, setAttendanceState] = useState<AttendanceDay[]>(() =>
     getFromStorage("attendance", INITIAL_ATTENDANCE)
@@ -347,6 +362,47 @@ export function useInternStore(options?: UseInternStoreOptions) {
     });
   };
 
+  const addTask = (taskData: {
+    title: string;
+    project?: string;
+    dueDate?: string;
+    priority?: "High" | "Medium" | "Low";
+    description?: string;
+  }) => {
+    const newTask: InternTask = {
+      id: "TSK-" + Math.floor(1000 + Math.random() * 9000),
+      title: taskData.title.trim(),
+      project: taskData.project || (projects[0]?.name || "Core Engineering"),
+      assignedDate: new Date().toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }),
+      dueDate: taskData.dueDate || "Next Sprint",
+      priority: taskData.priority || "Medium",
+      status: "Not Started",
+      description: taskData.description || "Task assigned via intern daily planner.",
+      deliverables: ["Complete implementation & submit review link"],
+      attachments: [],
+    };
+
+    setTasksState((prev) => {
+      const next = [newTask, ...prev];
+      saveToStorage("tasks", next);
+      return next;
+    });
+
+    addActivity({
+      id: "ACT-" + Date.now(),
+      title: `Task Added: ${newTask.title}`,
+      type: "task_assigned",
+      timestamp: "Just now",
+      detail: `New task assigned in ${newTask.project}.`,
+    });
+
+    return newTask;
+  };
+
   const markAnnouncementRead = (id: string) => {
     setAnnouncementsState((prev) => {
       const next = prev.map((a) => (a.id === id ? { ...a, unread: false } : a));
@@ -442,6 +498,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     profile,
     updateProfile,
     tasks,
+    addTask,
     updateTaskStatus,
     submitTaskWork,
     projects,
