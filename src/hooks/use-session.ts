@@ -9,23 +9,10 @@ export function useSession() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const getDevSession = (): Session | null => {
-      if (typeof window !== "undefined" && import.meta.env.DEV) {
-        const mock = localStorage.getItem("creare_dev_session");
-        if (mock) {
-          try {
-            return JSON.parse(mock) as Session;
-          } catch {
-            return null;
-          }
-        }
-      }
-      return null;
-    };
+    let active = true;
 
     const handleUserSync = (sess: Session | null) => {
       if (sess?.user && sess.user.email) {
-        // Automatically sync registered user to Supabase cloud directory in background
         setTimeout(() => {
           syncSessionUserToCloud(sess.user).catch((e) => {
             console.warn("Auto-sync user to cloud failed:", e);
@@ -34,22 +21,33 @@ export function useSession() {
       }
     };
 
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => {
-      const active = s ?? getDevSession();
-      setSession(active);
-      handleUserSync(active);
-    });
-
-    supabase.auth.getSession().then(({ data: sessionData }) => {
-      const active = sessionData.session ?? getDevSession();
-      setSession(active);
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return;
+      setSession(nextSession ?? null);
       setReady(true);
-      handleUserSync(active);
+      handleUserSync(nextSession ?? null);
     });
 
-    return () => data.subscription.unsubscribe();
+    supabase.auth
+      .getSession()
+      .then(({ data: sessionData }) => {
+        if (!active) return;
+        const nextSession = sessionData.session ?? null;
+        setSession(nextSession);
+        setReady(true);
+        handleUserSync(nextSession);
+      })
+      .catch(() => {
+        if (!active) return;
+        setSession(null);
+        setReady(true);
+      });
+
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
   }, []);
 
   return { session, user: session?.user ?? null, ready };
 }
-

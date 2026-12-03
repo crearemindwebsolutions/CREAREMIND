@@ -7,11 +7,9 @@ import { footerCols } from "./data";
 import { useCurrency, CURRENCIES, type CurrencyCode } from "@/hooks/use-currency";
 import { FooterBackgroundGradient } from "@/components/ui/hover-footer";
 import { useSiteContent } from "@/lib/site-content";
-import { useSiteTheme } from "@/hooks/use-site-theme";
 
 export function Footer() {
   const { content } = useSiteContent();
-  const { isLight } = useSiteTheme();
   const branding = content.branding || {};
   const phone = branding.phone || "+91 63820 68495";
   const email = branding.email || "crearemindwebsolutions@gmail.com";
@@ -35,11 +33,11 @@ export function Footer() {
   return (
     <footer className="relative overflow-hidden border-t bg-background px-5 pb-10 pt-16 md:px-12 md:pt-20">
       {/* Footer Atmospheric Gradient */}
-      <FooterBackgroundGradient className={isLight ? "opacity-10" : "opacity-80"} />
+      <FooterBackgroundGradient className="opacity-80" />
 
       <div className="relative z-10 mx-auto grid max-w-[1440px] gap-10 md:gap-14 lg:grid-cols-[1fr_2.2fr]">
         <div>
-          <Link to="/" aria-label="Creare Mind home"><Logo variant={isLight ? "black" : "white"} /></Link>
+          <Link to="/" aria-label="Creare Mind home"><Logo variant="white" /></Link>
           <p className="mt-5 sm:mt-6 text-2xl sm:text-3xl font-medium tracking-tight">
             Software that powers modern businesses
           </p>

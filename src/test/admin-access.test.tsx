@@ -57,12 +57,21 @@ import { Route as AdminRoute } from "@/routes/admin";
 import { Logo, LogoMark } from "@/components/site/Logo";
 import { AdminInvoicesView } from "@/components/admin/AdminInvoicesView";
 import type { AdminInvoice } from "@/lib/admin-invoices";
-import { InternWorkspacePage } from "@/routes/intern";
-import { SiteThemeProvider } from "@/hooks/use-site-theme";
-import { Header } from "@/components/site/Header";
-import { Footer } from "@/components/site/Footer";
 import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView";
-import { buildOfferLetterGmailUrl, type OfferLetterRecord } from "@/lib/offer-letters";
+import {
+  buildOfferLetterGmailUrl,
+  fetchOfferLettersForIntern,
+  generateUniqueOfferId,
+  saveStoredOfferLetters,
+  type OfferLetterRecord,
+} from "@/lib/offer-letters";
+import { OfferLetterDocument } from "@/components/admin/OfferLetterDocument";
+import {
+  formatOfferIssueDate,
+  formatOfferPeriodDate,
+  sanitizeOfferFilename,
+  suggestEndDateIso,
+} from "@/lib/offer-letter.utils";
 import { handleSendOfferLetterRequest } from "@/lib/server-email";
 
 function makeUser(overrides: Partial<User>): User {
@@ -111,7 +120,7 @@ describe("Admin access & role resolution", () => {
     expect(isAdmin(makeUser({ email: "admin@crearemind.in" }))).toBe(true);
     expect(
       isAdmin(makeUser({ email: "custom@crearemind.in", user_metadata: { role: "super_admin" } }))
-    ).toBe(true);
+    ).toBe(false);
     expect(
       isAdmin(makeUser({ email: "custom@crearemind.in", app_metadata: { role: "Admin" } }))
     ).toBe(true);
@@ -334,108 +343,6 @@ describe("Admin access & role resolution", () => {
     printSpy.mockRestore();
   });
 
-  it("toggles intern workspace between light mode and dark mode cleanly and persists theme", () => {
-    const internUser = makeUser({ email: "intern@crearemind.in" });
-
-    const { container, unmount } = render(
-      <InternWorkspacePage user={internUser} managedUser={null} />
-    );
-
-    const rootEl = container.firstElementChild as HTMLElement;
-    expect(rootEl.classList.contains("intern-dark")).toBe(false);
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-    expect(localStorage.getItem("creare_intern_theme")).toBe("light");
-    expect(container.querySelector("aside img")?.getAttribute("src")).toBe("/logo-black.png");
-
-    const toDarkBtn = screen.getByRole("button", { name: "Switch to dark mode" });
-    fireEvent.click(toDarkBtn);
-
-    expect(rootEl.classList.contains("intern-dark")).toBe(true);
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(localStorage.getItem("creare_intern_theme")).toBe("dark");
-    expect(container.querySelector("aside img")?.getAttribute("src")).toBe("/logo-white.png");
-    expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeTruthy();
-
-    // Unmount and remount to confirm dark preference persists and toggles back to light
-    unmount();
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-
-    const remounted = render(<InternWorkspacePage user={internUser} managedUser={null} />);
-    const remountedRoot = remounted.container.firstElementChild as HTMLElement;
-    expect(remountedRoot.classList.contains("intern-dark")).toBe(true);
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(remounted.container.querySelector("aside img")?.getAttribute("src")).toBe(
-      "/logo-white.png"
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Switch to light mode" }));
-    expect(remountedRoot.classList.contains("intern-dark")).toBe(false);
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-    expect(localStorage.getItem("creare_intern_theme")).toBe("light");
-    expect(remounted.container.querySelector("aside img")?.getAttribute("src")).toBe(
-      "/logo-black.png"
-    );
-  });
-
-  it("shows and toggles Dark Mode / Light Mode inside Admin Console", async () => {
-    mockSession.user = makeUser({
-      id: "admin-1",
-      email: "gowthamandharshan4@gmail.com",
-      user_metadata: { full_name: "Gowtham" },
-    });
-
-    const AdminComponent = (AdminRoute as any).options.component;
-    const { container } = render(<AdminComponent />);
-
-    const toggleToDark = await screen.findByRole("button", { name: "Switch to dark mode" });
-    expect(toggleToDark).toBeTruthy();
-    expect(toggleToDark.textContent).toContain("Dark Mode");
-    expect(localStorage.getItem("creare_admin_theme")).toBe("light");
-    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-black.png");
-
-    fireEvent.click(toggleToDark);
-
-    const toggleToLight = screen.getByRole("button", { name: "Switch to light mode" });
-    expect(toggleToLight.textContent).toContain("Light Mode");
-    expect((container.firstElementChild as HTMLElement).classList.contains("portal-dark")).toBe(true);
-    expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(localStorage.getItem("creare_admin_theme")).toBe("dark");
-    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-white.png");
-
-    fireEvent.click(toggleToLight);
-    expect((container.firstElementChild as HTMLElement).classList.contains("portal-dark")).toBe(false);
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-    expect(localStorage.getItem("creare_admin_theme")).toBe("light");
-    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-black.png");
-  });
-
-  it("shows Dark / Light toggle in Main Website Header navbar and switches logos & storage", () => {
-    const { container } = render(
-      <SiteThemeProvider>
-        <Header />
-        <Footer />
-      </SiteThemeProvider>
-    );
-
-    const toLightBtn = screen.getByRole("button", { name: "Switch to light mode" });
-    expect(toLightBtn).toBeTruthy();
-    expect(localStorage.getItem("creare_site_theme")).toBe("dark");
-    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-white.png");
-    expect(container.querySelector("footer img")?.getAttribute("src")).toBe("/logo-white.png");
-
-    fireEvent.click(toLightBtn);
-
-    const toDarkBtn = screen.getByRole("button", { name: "Switch to dark mode" });
-    expect(toDarkBtn).toBeTruthy();
-    expect(localStorage.getItem("creare_site_theme")).toBe("light");
-    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-black.png");
-    expect(container.querySelector("footer img")?.getAttribute("src")).toBe("/logo-black.png");
-
-    fireEvent.click(toDarkBtn);
-    expect(localStorage.getItem("creare_site_theme")).toBe("dark");
-    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-white.png");
-  });
-
   it("does not fake Email Dispatched and opens Gmail compose when server mailer is unconfigured", async () => {
     const sampleOffer: OfferLetterRecord = {
       id: "CM-OFR-90001",
@@ -499,7 +406,7 @@ describe("Admin access & role resolution", () => {
     openSpy.mockRestore();
   });
 
-  it("handles /api/send-offer-letter server dispatch via Resend when RESEND_API_KEY is present", async () => {
+  it("enforces admin JWT auth on /api/send-offer-letter and dispatches via Resend when RESEND_API_KEY is present", async () => {
     const reqPayload = {
       id: "CM-OFR-90002",
       candidateName: "Priya R",
@@ -514,8 +421,8 @@ describe("Admin access & role resolution", () => {
       offerUrl: "https://crearemind.in/offer-letter?id=CM-OFR-90002",
     };
 
-    // Without API key -> honest { sent: false }
-    const noKeyRes = await handleSendOfferLetterRequest(
+    // Unauthenticated -> 401
+    const unauthRes = await handleSendOfferLetterRequest(
       new Request("https://crearemind.in/api/send-offer-letter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -523,21 +430,74 @@ describe("Admin access & role resolution", () => {
       }),
       {}
     );
-    const noKeyData = (await noKeyRes.json()) as { sent: boolean; reason?: string };
-    expect(noKeyData.sent).toBe(false);
-    expect(noKeyData.reason).toContain("RESEND_API_KEY");
+    expect(unauthRes.status).toBe(401);
 
-    // With API key -> posts to api.resend.com/emails
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      new Response(JSON.stringify({ id: "re_12345" }), {
+    // Non-admin user -> 403
+    const nonAdminFetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "u-cust", email: "cust@example.com" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       })
     );
+    const forbiddenRes = await handleSendOfferLetterRequest(
+      new Request("https://crearemind.in/api/send-offer-letter", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer customer_jwt",
+        },
+        body: JSON.stringify(reqPayload),
+      }),
+      {}
+    );
+    expect(forbiddenRes.status).toBe(403);
+    nonAdminFetch.mockRestore();
+
+    // Admin without RESEND_API_KEY -> honest { sent: false }
+    const adminNoKeyFetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "u-adm", email: "gowthamandharshan4@gmail.com" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    const noKeyRes = await handleSendOfferLetterRequest(
+      new Request("https://crearemind.in/api/send-offer-letter", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer admin_jwt",
+        },
+        body: JSON.stringify(reqPayload),
+      }),
+      {}
+    );
+    const noKeyData = (await noKeyRes.json()) as { sent: boolean; reason?: string };
+    expect(noKeyData.sent).toBe(false);
+    expect(noKeyData.reason).toContain("RESEND_API_KEY");
+    adminNoKeyFetch.mockRestore();
+
+    // Admin with API key -> posts to api.resend.com/emails
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "u-adm", email: "gowthamandharshan4@gmail.com" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "re_12345" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      );
     const withKeyRes = await handleSendOfferLetterRequest(
       new Request("https://crearemind.in/api/send-offer-letter", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer admin_jwt",
+        },
         body: JSON.stringify(reqPayload),
       }),
       { RESEND_API_KEY: "re_test_key" }
@@ -545,5 +505,71 @@ describe("Admin access & role resolution", () => {
     const withKeyData = (await withKeyRes.json()) as { sent: boolean; provider?: string; id?: string };
     expect(withKeyData).toEqual({ sent: true, provider: "resend", id: "re_12345" });
     fetchMock.mockRestore();
+  });
+
+  it("generates unique Offer IDs across consecutive interns", async () => {
+    const ids = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      const id = await generateUniqueOfferId();
+      expect(id).toMatch(/^CM-OFR-[0-9A-F]{6}$/);
+      expect(ids.has(id)).toBe(false);
+      ids.add(id);
+    }
+  });
+
+  it("calculates calendar-month durations, formats dates, and sanitizes export filenames", () => {
+    expect(suggestEndDateIso("2026-01-31", "1 Month")).toBe("2026-02-28");
+    expect(suggestEndDateIso("2026-11-01", "1 Month")).toBe("2026-12-01");
+    expect(suggestEndDateIso("2026-11-01", "15 Days")).toBe("2026-11-16");
+    expect(suggestEndDateIso("2026-11-01", "3 Months")).toBe("2027-02-01");
+    expect(formatOfferIssueDate("03 Dec 2026")).toBe("2026-12-03");
+    expect(formatOfferPeriodDate("2026-11-01")).toBe("01-Nov-2026");
+    expect(sanitizeOfferFilename("Bhuvanesh V", "pdf")).toBe(
+      "CREARE_MIND_Offer_Letter_Bhuvanesh_V.pdf"
+    );
+    expect(sanitizeOfferFilename("A. K. / Test*Name", "png")).toBe(
+      "CREARE_MIND_Offer_Letter_A_K_Test_Name.png"
+    );
+  });
+
+  it("renders OfferLetterDocument with dynamic intern details and filters intern access", async () => {
+    const issuedRec: OfferLetterRecord = {
+      id: "CM-OFR-A7B291",
+      candidateName: "Ananya Subramanian",
+      candidateEmail: "ananya@example.com",
+      candidatePhone: "+91 98765 00001",
+      collegeName: "PSG Tech",
+      domain: "Fullstack Development",
+      roleTitle: "Fullstack Development Intern",
+      duration: "2 Months",
+      startDate: "2026-12-01",
+      endDate: "2027-02-01",
+      stipend: "₹8,000 / month",
+      workMode: "Virtual",
+      mentorName: "Gowthaman PR",
+      issuedDate: "2026-12-01",
+      emailStatus: "Sent",
+      status: "issued",
+      timestamp: Date.now(),
+    };
+
+    const { container } = render(<OfferLetterDocument record={issuedRec} />);
+    expect(container.textContent).toContain("Dear Ananya Subramanian,");
+    expect(container.textContent).toContain("CM-OFR-A7B291");
+    expect(container.textContent).toContain("01-Dec-2026");
+    expect(container.textContent).toContain("01-Feb-2027");
+    expect(container.textContent).toContain("₹8,000 / month");
+    expect(container.textContent).not.toContain("Bhuvanesh V");
+
+    const records: OfferLetterRecord[] = [
+      issuedRec,
+      { ...issuedRec, id: "CM-OFR-DRAFT1", status: "draft" },
+      { ...issuedRec, id: "CM-OFR-REVOKED1", status: "revoked" },
+      { ...issuedRec, id: "CM-OFR-OTHER1", candidateEmail: "other@example.com" },
+    ];
+    mockRows.current = records.map((r) => ({ url: JSON.stringify(r), created_at: new Date().toISOString() }));
+    const ananyaOffers = await fetchOfferLettersForIntern("ananya@example.com");
+    expect(ananyaOffers.map((o) => o.id)).toEqual(["CM-OFR-A7B291"]);
+    mockRows.current = [];
   });
 });

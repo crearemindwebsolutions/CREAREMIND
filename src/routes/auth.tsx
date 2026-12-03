@@ -2,7 +2,13 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-session";
-import { syncSessionUserToCloud, saveUserToCloud, getUserRoleAsync } from "@/lib/admin-users";
+import {
+  syncSessionUserToCloud,
+  saveUserToCloud,
+  getUserRoleAsync,
+  getStoredUsers,
+  fetchUsersFromCloud,
+} from "@/lib/admin-users";
 import { format8DigitUserId } from "@/lib/user-id";
 import { ClipboardPaste, Eye, EyeOff, Check } from "lucide-react";
 import {
@@ -121,7 +127,15 @@ function PasswordStrengthIndicator({
   );
 }
 
-const safePath = (p: unknown) => (typeof p === "string" && p.startsWith("/") && !p.startsWith("//") && p !== "/pricing" ? p : "/services");
+export const safePath = (p: unknown) =>
+  typeof p === "string" &&
+  p.startsWith("/") &&
+  !p.startsWith("//") &&
+  !p.startsWith("/\\") &&
+  p !== "/pricing" &&
+  p !== "/auth"
+    ? p
+    : "/services";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (s: Record<string, unknown>) => ({ redirect: safePath(s["redirect"]) }),
@@ -146,12 +160,16 @@ function AuthPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutUntil, setLockoutUntil] = useState<number>(0);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [showGooglePasswordSetup, setShowGooglePasswordSetup] = useState(false);
 
   const passwordRules = checkPasswordRules(password);
   const passwordScore = getStrengthScore(passwordRules);
@@ -202,14 +220,38 @@ function AuthPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === "up" && !isPasswordValid) {
+    if (busy) return;
+
+    if (mode === "in" && lockoutUntil > Date.now()) {
+      const secs = Math.ceil((lockoutUntil - Date.now()) / 1000);
       setMsg({
         ok: false,
-        t: "Please ensure your password meets all strength requirements.",
+        t: `Too many failed sign-in attempts. Please wait ${secs}s before trying again.`,
       });
       return;
     }
-    setBusy(true); setMsg(null);
+
+    if (mode === "up") {
+      if (!name.trim()) {
+        setMsg({ ok: false, t: "Please enter your full name." });
+        return;
+      }
+      if (!isPasswordValid) {
+        setMsg({
+          ok: false,
+          t: "Please ensure your password meets all strength requirements.",
+        });
+        return;
+      }
+      if (password !== confirmPassword) {
+        setMsg({
+          ok: false,
+          t: "Passwords do not match. Please re-enter carefully.",
+        });
+        return;
+      }
+    }
+    setBusy(true); setMsg(null); setShowGooglePasswordSetup(false);
     if (mode === "up") {
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
@@ -267,14 +309,46 @@ function AuthPage() {
             t: "Your email has not been verified yet. Please complete verification or sign up first.",
           });
         } else if (error.message?.toLowerCase().includes("invalid login credentials")) {
-          setMsg({
-            ok: false,
-            t: "No account found or invalid password. If you haven't signed up yet, please click 'Create an account' below or use Google Sign-in.",
-          });
+          const nextAttempts = failedAttempts + 1;
+          setFailedAttempts(nextAttempts);
+          if (nextAttempts >= 5) {
+            setLockoutUntil(Date.now() + 30_000);
+            setFailedAttempts(0);
+          }
+
+          const cleanEmail = email.trim().toLowerCase();
+          let matchedGoogle = getStoredUsers().find(
+            (u) => u.email.toLowerCase() === cleanEmail && u.provider?.toLowerCase().includes("google")
+          );
+          if (!matchedGoogle) {
+            try {
+              const cloudUsers = await fetchUsersFromCloud();
+              matchedGoogle = cloudUsers.find(
+                (u) => u.email.toLowerCase() === cleanEmail && u.provider?.toLowerCase().includes("google")
+              );
+            } catch {
+              // Ignore cloud lookup failure
+            }
+          }
+
+          if (matchedGoogle) {
+            setShowGooglePasswordSetup(true);
+            setMsg({
+              ok: false,
+              t: "This account was created with Google Sign-In and does not have a password yet. Click 'Continue with Google' above, or set a password below to also sign in with email & password.",
+            });
+          } else {
+            setMsg({
+              ok: false,
+              t: "Invalid email or password. Please check your credentials or use Google Sign-in.",
+            });
+          }
         } else {
           setMsg({ ok: false, t: error.message });
         }
       } else if (data.user) {
+        setFailedAttempts(0);
+        setLockoutUntil(0);
         syncSessionUserToCloud(data.user).catch(() => {});
       }
     }
@@ -288,7 +362,7 @@ function AuthPage() {
       setMsg({ ok: false, t: "Please enter the full 6-digit code." });
       return;
     }
-    setBusy(true); setMsg(null);
+    setBusy(true); setMsg(null); setShowGooglePasswordSetup(false);
     
     const { data, error } = await supabase.auth.verifyOtp({
       email: email.trim(),
@@ -309,7 +383,7 @@ function AuthPage() {
   };
 
   const resendOtp = async () => {
-    setBusy(true); setMsg(null);
+    setBusy(true); setMsg(null); setShowGooglePasswordSetup(false);
     const { error } = await supabase.auth.resend({
       type: "signup",
       email,
@@ -334,8 +408,33 @@ function AuthPage() {
 
   const requestPasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true); setMsg(null);
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setMsg({ ok: false, t: "Please enter a valid email address." });
+      return;
+    }
+
+    setBusy(true); setMsg(null); setShowGooglePasswordSetup(false);
+    let existingUser = getStoredUsers().find((u) => u.email.toLowerCase() === cleanEmail);
+    if (!existingUser) {
+      try {
+        const cloudUsers = await fetchUsersFromCloud();
+        existingUser = cloudUsers.find((u) => u.email.toLowerCase() === cleanEmail);
+      } catch {
+        // Ignore cloud lookup failure
+      }
+    }
+
+    if (!existingUser) {
+      setBusy(false);
+      setMsg({
+        ok: false,
+        t: "No registered account found for this email. Please create an account first.",
+      });
+      return;
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
       redirectTo: window.location.origin + "/auth",
     });
     setBusy(false);
@@ -362,7 +461,7 @@ function AuthPage() {
       });
       return;
     }
-    setBusy(true); setMsg(null);
+    setBusy(true); setMsg(null); setShowGooglePasswordSetup(false);
 
     const { error: verifyError } = await supabase.auth.verifyOtp({
       email: email.trim(),
@@ -399,34 +498,6 @@ function AuthPage() {
     });
     if (error) setMsg({ ok: false, t: error.message ?? "Google sign-in failed" });
   };
-
-  useEffect(() => {
-    if (import.meta.env.DEV && typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("demo") === "true" || params.get("admin") === "true") {
-        const isAdminLogin = params.get("admin") === "true" || params.get("demo") === "true";
-        const email = isAdminLogin ? "gowthamandharshan4@gmail.com" : "crearemindwebsolutions@gmail.com";
-        const demoSession = {
-          access_token: "dev-mock-access-token",
-          user: {
-            id: "7d9b431e-4512-421b-871f-0e98031d8f12",
-            email,
-            created_at: "2026-01-15T10:30:00Z",
-            user_metadata: {
-              full_name: "Gowtham Dharshan",
-              phone: "+91 63820 68495",
-              role: "admin",
-            },
-            app_metadata: {
-              provider: "email",
-            },
-          },
-        };
-        localStorage.setItem("creare_dev_session", JSON.stringify(demoSession));
-        window.location.href = safePath(redirect);
-      }
-    }
-  }, [redirect]);
 
   const input = "h-12 w-full border border-ink/20 bg-paper px-4 text-sm text-ink outline-none transition-colors focus:border-ink";
 
@@ -472,9 +543,21 @@ function AuthPage() {
             </form>
 
             {msg && (
-              <p role="status" className={`mt-4 text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
-                {msg.t}
-              </p>
+              <div className="mt-4 space-y-2.5">
+                <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
+                  {msg.t}
+                </p>
+                {showGooglePasswordSetup && mode === "in" && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={requestPasswordReset}
+                    className="inline-flex items-center justify-center rounded-md border border-ink/25 bg-paper-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {busy ? "Sending code…" : "Set Password via Email Code"}
+                  </button>
+                )}
+              </div>
             )}
 
             <div className="mt-6 flex items-center justify-between text-xs text-ink-muted">
@@ -518,9 +601,21 @@ function AuthPage() {
             </form>
 
             {msg && (
-              <p role="status" className={`mt-4 text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
-                {msg.t}
-              </p>
+              <div className="mt-4 space-y-2.5">
+                <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
+                  {msg.t}
+                </p>
+                {showGooglePasswordSetup && mode === "in" && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={requestPasswordReset}
+                    className="inline-flex items-center justify-center rounded-md border border-ink/25 bg-paper-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {busy ? "Sending code…" : "Set Password via Email Code"}
+                  </button>
+                )}
+              </div>
             )}
 
             <p className="mt-8 text-sm text-ink-muted">
@@ -604,9 +699,21 @@ function AuthPage() {
             </form>
 
             {msg && (
-              <p role="status" className={`mt-4 text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
-                {msg.t}
-              </p>
+              <div className="mt-4 space-y-2.5">
+                <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
+                  {msg.t}
+                </p>
+                {showGooglePasswordSetup && mode === "in" && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={requestPasswordReset}
+                    className="inline-flex items-center justify-center rounded-md border border-ink/25 bg-paper-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {busy ? "Sending code…" : "Set Password via Email Code"}
+                  </button>
+                )}
+              </div>
             )}
 
             <div className="mt-6 flex items-center justify-between text-xs text-ink-muted">
@@ -698,11 +805,22 @@ function AuthPage() {
               </div>
 
               {mode === "up" && (
-                <PasswordStrengthIndicator
-                  rules={passwordRules}
-                  score={passwordScore}
-                  value={password}
-                />
+                <>
+                  <input
+                    required
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Confirm password"
+                    aria-label="Confirm password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className={input}
+                  />
+                  <PasswordStrengthIndicator
+                    rules={passwordRules}
+                    score={passwordScore}
+                    value={password}
+                  />
+                </>
               )}
 
               {mode === "in" && (
@@ -718,16 +836,28 @@ function AuthPage() {
               )}
 
               <button
-                disabled={busy || (mode === "up" && !isPasswordValid)}
+                disabled={busy || (mode === "up" && (!isPasswordValid || password !== confirmPassword))}
                 className="btn-ink w-full justify-center disabled:opacity-50"
               >
                 {busy ? "Please wait…" : mode === "in" ? "Sign in" : "Create account"}
               </button>
             </form>
             {msg && (
-              <p role="status" className={`mt-4 text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
-                {msg.t}
-              </p>
+              <div className="mt-4 space-y-2.5">
+                <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
+                  {msg.t}
+                </p>
+                {showGooglePasswordSetup && mode === "in" && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={requestPasswordReset}
+                    className="inline-flex items-center justify-center rounded-md border border-ink/25 bg-paper-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {busy ? "Sending code…" : "Set Password via Email Code"}
+                  </button>
+                )}
+              </div>
             )}
 
             <p className="mt-8 text-sm text-ink-muted">

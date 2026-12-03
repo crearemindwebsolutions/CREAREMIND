@@ -1,10 +1,20 @@
+import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
 import { buildWhatsAppLink } from "@/lib/admin-comms";
+import {
+  formatOfferIssueDate,
+  formatOfferPeriodDate,
+  getTodayKolkataIsoDate,
+  suggestEndDateIso,
+} from "@/lib/offer-letter.utils";
 
 export const CAREER_SENDER_EMAIL = "career@crearemind.in";
 
+export type OfferLetterLifecycleStatus = "draft" | "issued" | "revoked";
+
 export interface OfferLetterRecord {
-  id: string; // e.g. "CM-OFR-48210"
+  id: string; // e.g. "CM-OFR-904F00"
+  internId?: string;
   candidateName: string;
   candidateEmail: string;
   candidatePhone: string;
@@ -21,6 +31,10 @@ export interface OfferLetterRecord {
   sentFrom?: string;
   applicationId?: string;
   emailStatus: "Sent" | "Pending Activation" | "Draft";
+  status?: OfferLetterLifecycleStatus;
+  version?: number;
+  parentOfferId?: string;
+  createdBy?: string;
   customNote?: string;
   timestamp: number;
   isDeleted?: boolean;
@@ -128,12 +142,34 @@ export async function dispatchOfferLetterEmail(
   const offerUrl = getOfferLetterPublicUrl(record.id);
   const workspaceUrl = "https://crearemind.in/auth?redirect=/intern";
 
+  let pdfBase64: string | undefined;
+  let pdfFilename: string | undefined;
+  try {
+    const { generateOfferLetterPdfBase64ForRecord } = await import("@/lib/offer-letter.export");
+    const generated = await generateOfferLetterPdfBase64ForRecord(record);
+    if (generated) {
+      pdfBase64 = generated.base64;
+      pdfFilename = generated.filename;
+    }
+  } catch {
+    // Non-fatal: still send email with download link if offscreen PDF rendering is unavailable
+  }
+
+  let accessToken = "";
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    accessToken = sessionData.session?.access_token || "";
+  } catch {
+    // Unauthenticated fallback will be rejected by server endpoint
+  }
+
   try {
     const res = await fetch("/api/send-offer-letter", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
       body: JSON.stringify({
         id: record.id,
@@ -150,6 +186,8 @@ export async function dispatchOfferLetterEmail(
         offerUrl,
         workspaceUrl,
         customNote: record.customNote,
+        pdfBase64,
+        pdfFilename,
       }),
     });
 
@@ -180,6 +218,7 @@ export async function dispatchOfferLetterEmail(
 }
 
 export interface IssueOfferLetterInput {
+  internId?: string;
   candidateName: string;
   candidateEmail: string;
   candidatePhone?: string;
@@ -189,60 +228,108 @@ export interface IssueOfferLetterInput {
   duration?: string;
   startDate?: string;
   endDate?: string;
+  issuedDate?: string;
   stipend?: string;
   workMode?: string;
   mentorName?: string;
   applicationId?: string;
   customNote?: string;
+  status?: OfferLetterLifecycleStatus;
+  version?: number;
+  parentOfferId?: string;
+  createdBy?: string;
   sendEmail?: boolean;
+}
+
+function randomHexSegment(length: number): string {
+  const bytes = new Uint8Array(Math.ceil(length / 2));
+  if (typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.getRandomValues === "function") {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, length)
+    .toUpperCase();
+}
+
+export async function generateUniqueOfferId(): Promise<string> {
+  const existingIds = new Set<string>(getStoredOfferLetters().map((o) => o.id));
+  try {
+    const { data } = await supabasePublic
+      .from("media")
+      .select("public_id")
+      .eq("resource_type", "intern_offer_letter");
+    if (Array.isArray(data)) {
+      for (const row of data) {
+        if (typeof row.public_id === "string" && row.public_id.startsWith("CREARE_OFFER_")) {
+          existingIds.add(row.public_id.slice("CREARE_OFFER_".length));
+        }
+      }
+    }
+  } catch {
+    // Fall back to local cache + cryptographic randomness when offline
+  }
+
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const candidate = `CM-OFR-${randomHexSegment(6)}`;
+    if (!existingIds.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  // Guaranteed unique fallback using timestamp + crypto suffix
+  return `CM-OFR-${Date.now().toString(36).toUpperCase()}-${randomHexSegment(4)}`;
 }
 
 export async function issueAndSendOfferLetter(
   input: IssueOfferLetterInput
 ): Promise<{ record: OfferLetterRecord; emailSent: boolean; emailError?: string }> {
-  const id = `CM-OFR-${Math.floor(10000 + Math.random() * 90000)}`;
-  const now = new Date();
-  const issuedDate = now.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-  const defaultStart = new Date(Date.now() + 2 * 86400000).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-  const defaultEnd = new Date(Date.now() + 32 * 86400000).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  const id = await generateUniqueOfferId();
+  const durationVal = input.duration?.trim() || "1 Month";
+  const issuedDate = formatOfferIssueDate(input.issuedDate || getTodayKolkataIsoDate());
+  const rawStart = input.startDate?.trim() || "2026-12-10";
+  const startDate = formatOfferPeriodDate(rawStart);
+  const rawEnd =
+    input.endDate?.trim() ||
+    suggestEndDateIso(rawStart, durationVal) ||
+    "2027-01-10";
+  const endDate = formatOfferPeriodDate(rawEnd);
+  const lifecycleStatus: OfferLetterLifecycleStatus = input.status || "issued";
 
   const record: OfferLetterRecord = {
     id,
+    internId: input.internId?.trim() || undefined,
     candidateName: input.candidateName.trim(),
     candidateEmail: input.candidateEmail.trim().toLowerCase(),
     candidatePhone: input.candidatePhone?.trim() || "—",
     collegeName: input.collegeName?.trim() || "—",
     domain: input.domain.trim(),
     roleTitle: input.roleTitle?.trim() || `${input.domain.trim()} Intern`,
-    duration: input.duration?.trim() || "1 Month",
-    startDate: input.startDate?.trim() || defaultStart,
-    endDate: input.endDate?.trim() || defaultEnd,
-    stipend: input.stipend?.trim() || "Performance-Based / Certification Track",
-    workMode: input.workMode?.trim() || "Remote / Hybrid",
+    duration: durationVal,
+    startDate,
+    endDate,
+    stipend: input.stipend?.trim() || "(Performance based)",
+    workMode: input.workMode?.trim() || "Virtual",
     mentorName: input.mentorName?.trim() || "Gowthaman PR",
     issuedDate,
     sentFrom: CAREER_SENDER_EMAIL,
     applicationId: input.applicationId,
-    emailStatus: "Draft",
+    emailStatus: lifecycleStatus === "draft" ? "Draft" : "Pending Activation",
+    status: lifecycleStatus,
+    version: input.version || 1,
+    parentOfferId: input.parentOfferId,
+    createdBy: input.createdBy,
     customNote: input.customNote?.trim() || undefined,
     timestamp: Date.now(),
   };
 
   let emailSent = false;
   let emailError: string | undefined;
-  if (input.sendEmail !== false && record.candidateEmail.includes("@")) {
+  if (lifecycleStatus === "issued" && input.sendEmail !== false && record.candidateEmail.includes("@")) {
     const dispatchResult = await dispatchOfferLetterEmail(record);
     emailSent = dispatchResult.sent;
     emailError = dispatchResult.reason;
@@ -266,6 +353,84 @@ export async function issueAndSendOfferLetter(
   }
 
   return { record, emailSent, emailError };
+}
+
+export async function updateOfferLetterStatus(
+  id: string,
+  status: OfferLetterLifecycleStatus
+): Promise<OfferLetterRecord | null> {
+  const list = getStoredOfferLetters();
+  const target = list.find((o) => o.id === id) || (await fetchOfferLetterById(id));
+  if (!target) return null;
+
+  const updated: OfferLetterRecord = {
+    ...target,
+    status,
+    emailStatus: status === "draft" ? "Draft" : target.emailStatus === "Draft" ? "Pending Activation" : target.emailStatus,
+    timestamp: Date.now(),
+  };
+
+  const nextList = [updated, ...list.filter((o) => o.id !== id)];
+  saveStoredOfferLetters(nextList);
+
+  try {
+    await supabasePublic.from("media").insert({
+      public_id: `CREARE_OFFER_${updated.id}`,
+      resource_type: "intern_offer_letter",
+      url: JSON.stringify(updated),
+      original_filename: updated.candidateEmail,
+    });
+  } catch (err) {
+    console.warn("Failed to update offer letter status in cloud:", err);
+  }
+  return updated;
+}
+
+export async function reviseOfferLetter(
+  previous: OfferLetterRecord,
+  updates: Partial<IssueOfferLetterInput>,
+  createdBy?: string
+): Promise<{ record: OfferLetterRecord; emailSent: boolean; emailError?: string }> {
+  return issueAndSendOfferLetter({
+    internId: updates.internId ?? previous.internId,
+    candidateName: updates.candidateName ?? previous.candidateName,
+    candidateEmail: updates.candidateEmail ?? previous.candidateEmail,
+    candidatePhone: updates.candidatePhone ?? previous.candidatePhone,
+    collegeName: updates.collegeName ?? previous.collegeName,
+    domain: updates.domain ?? previous.domain,
+    roleTitle: updates.roleTitle ?? previous.roleTitle,
+    duration: updates.duration ?? previous.duration,
+    startDate: updates.startDate ?? previous.startDate,
+    endDate: updates.endDate ?? previous.endDate,
+    issuedDate: updates.issuedDate ?? getTodayKolkataIsoDate(),
+    stipend: updates.stipend ?? previous.stipend,
+    workMode: updates.workMode ?? previous.workMode,
+    mentorName: updates.mentorName ?? previous.mentorName,
+    applicationId: updates.applicationId ?? previous.applicationId,
+    customNote: updates.customNote ?? previous.customNote,
+    status: updates.status ?? "issued",
+    version: (previous.version || 1) + 1,
+    parentOfferId: previous.id,
+    createdBy: createdBy ?? previous.createdBy,
+    sendEmail: updates.sendEmail ?? false,
+  });
+}
+
+/** Fetches only published/issued offer letters belonging to the specified intern. */
+export async function fetchOfferLettersForIntern(
+  email: string,
+  internId?: string
+): Promise<OfferLetterRecord[]> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanInternId = internId?.trim();
+  const all = await fetchOfferLettersFromCloud();
+  return all.filter((rec) => {
+    const lifecycle = rec.status || "issued";
+    if (lifecycle !== "issued") return false;
+    const emailMatch = cleanEmail && rec.candidateEmail.trim().toLowerCase() === cleanEmail;
+    const idMatch = cleanInternId && rec.internId?.trim() === cleanInternId;
+    return Boolean(emailMatch || idMatch);
+  });
 }
 
 export async function deleteOfferLetterFromCloud(id: string): Promise<boolean> {
@@ -304,9 +469,6 @@ function buildOfferLetterEmailContent(record: OfferLetterRecord): {
     `Download / View Your Official Offer Letter:`,
     `${offerUrl}`,
     ``,
-    `Access Your Intern Workspace:`,
-    `https://crearemind.in/auth?redirect=/intern`,
-    ``,
     `Warm regards,`,
     `Creare Mind Careers (${CAREER_SENDER_EMAIL})`,
     `Gowthaman PR — Founder & Head of Engineering, Creare Mind (crearemind.in)`,
@@ -328,6 +490,6 @@ export function buildOfferLetterGmailUrl(record: OfferLetterRecord): string {
 
 export function buildOfferLetterWhatsAppUrl(record: OfferLetterRecord): string {
   const offerUrl = getOfferLetterPublicUrl(record.id);
-  const msg = `🎉 Congratulations ${record.candidateName}! Your Official Creare Mind Internship Offer Letter (${record.id}) for *${record.roleTitle}* is ready!\n\n📄 View & Download Offer Letter:\n${offerUrl}\n\n💻 Intern Workspace Login:\nhttps://crearemind.in/auth?redirect=/intern`;
+  const msg = `🎉 Congratulations ${record.candidateName}! Your Official Creare Mind Internship Offer Letter (${record.id}) for *${record.roleTitle}* is ready!\n\n📄 View & Download Offer Letter:\n${offerUrl}`;
   return buildWhatsAppLink(record.candidatePhone || "", msg);
 }

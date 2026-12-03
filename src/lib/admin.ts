@@ -16,7 +16,8 @@ export const ADMIN_EMAILS: readonly string[] = [
 ];
 
 /**
- * Check if the given user has administrative rights via whitelist or auth metadata.
+ * Check if the given user has administrative rights via whitelist or server-controlled app_metadata.
+ * NEVER trust user_metadata here because authenticated users can self-edit user_metadata.
  * Cloud-appointed roles (Admin / Super Admin in Supabase user_account) are resolved
  * via getUserRoleAsync() in routes that enforce admin access.
  */
@@ -27,12 +28,7 @@ export function isAdmin(user: User | null | undefined): boolean {
     return true;
   }
 
-  const normalizedRole = String(
-    user.user_metadata?.["role"] ||
-      user.app_metadata?.["role"] ||
-      user.user_metadata?.["user_role"] ||
-      ""
-  )
+  const normalizedRole = String(user.app_metadata?.["role"] || "")
     .toLowerCase()
     .replace(/[\s_-]+/g, "");
 

@@ -218,7 +218,7 @@ function ProfilePage() {
     e.preventDefault();
     if (!user) return;
 
-    if (!currentPassword) {
+    if (!isGoogleUser && !currentPassword) {
       setPasswordMsg({
         ok: false,
         text: "Please enter your current password.",
@@ -242,7 +242,7 @@ function ProfilePage() {
       return;
     }
 
-    if (currentPassword === newPassword) {
+    if (!isGoogleUser && currentPassword === newPassword) {
       setPasswordMsg({
         ok: false,
         text: "New password cannot be the same as your current password.",
@@ -254,8 +254,7 @@ function ProfilePage() {
     setPasswordMsg(null);
 
     // Verify current password with Supabase for email accounts
-    const isDev = typeof window !== "undefined" && !!localStorage.getItem("creare_dev_session");
-    if (user.email && !isGoogleUser && !isDev) {
+    if (user.email && !isGoogleUser) {
       const { error: verifyError } = await supabase.auth.signInWithPassword({
         email: user.email,
         password: currentPassword,
@@ -288,9 +287,6 @@ function ProfilePage() {
   };
 
   const handleSignOut = async () => {
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("creare_dev_session");
-    }
     await supabase.auth.signOut();
     navigate({ to: "/", replace: true });
   };
@@ -446,7 +442,7 @@ function ProfilePage() {
                   <span>Admin Panel</span>
                 </Link>
               )}
-              {(isIntern || isElevatedAdmin) && (
+              {isElevatedAdmin && (
                 <Link
                   to="/intern"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 shadow-xs transition-all hover:bg-neutral-50 hover:border-neutral-400 active:scale-[0.98]"
@@ -472,7 +468,7 @@ function ProfilePage() {
           {[
             { id: "overview", label: "Account Overview", icon: Sparkles },
             ...(isElevatedAdmin ? [{ id: "admin", label: "Admin Portal", icon: ShieldAlert }] : []),
-            ...(isIntern || isElevatedAdmin ? [{ id: "intern", label: "Intern Workspace", icon: Sparkles }] : []),
+            ...(isElevatedAdmin ? [{ id: "intern", label: "Intern Workspace", icon: Sparkles }] : []),
             { id: "edit", label: "Edit Profile", icon: User },
             { id: "security", label: "Security & Credentials", icon: Key },
             { id: "workspace", label: "Services & Ecosystem", icon: Layers },
@@ -506,8 +502,8 @@ function ProfilePage() {
         {/* Tab 1: Account Overview */}
         {activeTab === "overview" && (
           <div className="space-y-8 animate-in fade-in duration-300">
-            {/* Active Internship Banner */}
-            {(isIntern || isElevatedAdmin) && (
+            {/* Active Internship Banner (Admin oversight only) */}
+            {isElevatedAdmin && (
               <div className="rounded-2xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/80 via-white to-emerald-50/30 p-6 shadow-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div className="space-y-1">
@@ -864,42 +860,48 @@ function ProfilePage() {
                 </div>
               </div>
 
-              {/* Password Change Form */}
+              {/* Password Change / Setup Form */}
               <div className="border-t border-ink/10 pt-6">
-                <h3 className="text-base font-semibold tracking-tight">Change Password</h3>
+                <h3 className="text-base font-semibold tracking-tight">
+                  {isGoogleUser ? "Set / Update Password" : "Change Password"}
+                </h3>
                 <p className="text-xs text-ink-muted mt-1 mb-5">
-                  Set a new strong password requiring uppercase, lowercase, numbers, and special characters.
+                  {isGoogleUser
+                    ? "Your account uses Google Sign-In. Set a strong password below so you can also sign in with your email and password."
+                    : "Set a new strong password requiring uppercase, lowercase, numbers, and special characters."}
                 </p>
 
                 <form onSubmit={handleChangePassword} className="max-w-xl space-y-4">
-                  {/* Current Password */}
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
-                      Current Password
-                    </label>
-                    <div className="relative">
-                      <input
-                        required
-                        type={showCurrentPassword ? "text" : "password"}
-                        placeholder="Enter current password"
-                        value={currentPassword}
-                        onChange={(e) => setCurrentPassword(e.target.value)}
-                        className={`${inputClass} pr-11`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowCurrentPassword((v) => !v)}
-                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink focus:outline-none"
-                        aria-label={showCurrentPassword ? "Hide password" : "Show password"}
-                      >
-                        {showCurrentPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
-                      </button>
+                  {/* Current Password (not required for Google OAuth accounts setting a password) */}
+                  {!isGoogleUser && (
+                    <div>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">
+                        Current Password
+                      </label>
+                      <div className="relative">
+                        <input
+                          required
+                          type={showCurrentPassword ? "text" : "password"}
+                          placeholder="Enter current password"
+                          value={currentPassword}
+                          onChange={(e) => setCurrentPassword(e.target.value)}
+                          className={`${inputClass} pr-11`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowCurrentPassword((v) => !v)}
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink focus:outline-none"
+                          aria-label={showCurrentPassword ? "Hide password" : "Show password"}
+                        >
+                          {showCurrentPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* New Password */}
                   <div>

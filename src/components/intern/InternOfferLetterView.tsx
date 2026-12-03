@@ -1,0 +1,163 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Award, CheckCircle2, Download, FileCheck2, Image as ImageIcon, Loader2, Printer } from "lucide-react";
+import { toast } from "sonner";
+import type { InternProfile } from "@/lib/intern-data";
+import { fetchOfferLettersForIntern, type OfferLetterRecord } from "@/lib/offer-letters";
+import { OfferLetterPreview } from "@/components/admin/OfferLetterPreview";
+import { exportOfferLetterPdf, exportOfferLetterPng } from "@/lib/offer-letter.export";
+
+interface InternOfferLetterViewProps {
+  profile: InternProfile;
+}
+
+/** Intern-only view displaying their own issued Offer Letters with A4 preview, PDF & PNG export. */
+export function InternOfferLetterView({ profile }: InternOfferLetterViewProps) {
+  const [offers, setOffers] = useState<OfferLetterRecord[]>([]);
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState<"pdf" | "png" | null>(null);
+  const docRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchOfferLettersForIntern(profile.email, profile.id)
+      .then((list) => {
+        if (!active) return;
+        setOffers(list);
+        if (list[0]) setSelectedId(list[0].id);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [profile.email, profile.id]);
+
+  const activeOffer = offers.find((o) => o.id === selectedId) || offers[0] || null;
+
+  const handleExportPdf = async () => {
+    if (!activeOffer || !docRef.current) return;
+    setExporting("pdf");
+    try {
+      await exportOfferLetterPdf(docRef.current, activeOffer.candidateName);
+      toast.success("Downloaded Offer Letter PDF!");
+    } catch {
+      toast.error("Failed to download PDF.");
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const handleExportPng = async () => {
+    if (!activeOffer || !docRef.current) return;
+    setExporting("png");
+    try {
+      await exportOfferLetterPng(docRef.current, activeOffer.candidateName);
+      toast.success("Downloaded Offer Letter PNG!");
+    } catch {
+      toast.error("Failed to download PNG.");
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="rounded-2xl border border-neutral-200 bg-white p-12 text-center space-y-3">
+        <Loader2 className="h-6 w-6 animate-spin mx-auto text-neutral-500" />
+        <p className="text-xs text-neutral-500">Loading your official offer letter...</p>
+      </div>
+    );
+  }
+
+  if (!activeOffer) {
+    return (
+      <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-12 text-center space-y-2">
+        <FileCheck2 className="h-9 w-9 text-neutral-300 mx-auto" />
+        <h3 className="text-sm font-bold text-neutral-900">No Issued Offer Letter Yet</h3>
+        <p className="text-xs text-neutral-500 max-w-md mx-auto">
+          Once an administrator publishes your official Internship Offer Letter for{" "}
+          <span className="font-mono font-semibold">{profile.email}</span>, it will appear here
+          for preview and download.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header Summary Card */}
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 print:hidden">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700">
+              <CheckCircle2 className="h-3 w-3" />
+              {activeOffer.status || "issued"}
+            </span>
+            <span className="font-mono text-[11px] font-semibold text-neutral-600">
+              Offer ID: {activeOffer.id}
+            </span>
+            <span className="text-[11px] text-neutral-400">
+              Issue Date: {activeOffer.issuedDate}
+            </span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-bold text-neutral-900 flex items-center gap-2">
+            <Award className="h-5 w-5 text-[#8B122B]" />
+            Internship Offer Letter — {activeOffer.roleTitle}
+          </h2>
+          <p className="text-xs text-neutral-500">
+            {activeOffer.duration} ({activeOffer.startDate} – {activeOffer.endDate}) ·{" "}
+            {activeOffer.workMode}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {offers.length > 1 && (
+            <select
+              value={activeOffer.id}
+              onChange={(e) => setSelectedId(e.target.value)}
+              className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-800"
+            >
+              {offers.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.id} ({o.roleTitle})
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            disabled={exporting !== null}
+            onClick={handleExportPng}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-60 cursor-pointer"
+          >
+            <ImageIcon className="h-3.5 w-3.5" />
+            {exporting === "png" ? "Exporting..." : "Download PNG"}
+          </button>
+          <button
+            type="button"
+            disabled={exporting !== null}
+            onClick={handleExportPdf}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800 disabled:opacity-60 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            {exporting === "pdf" ? "Exporting..." : "Download PDF"}
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 cursor-pointer"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Print
+          </button>
+        </div>
+      </div>
+
+      {/* Responsive Fixed-Canvas A4 Preview */}
+      <OfferLetterPreview record={activeOffer} documentRef={docRef} />
+    </div>
+  );
+}

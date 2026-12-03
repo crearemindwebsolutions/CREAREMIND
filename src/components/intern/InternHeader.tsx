@@ -2,8 +2,6 @@ import React, { useState, useRef, useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Menu,
-  Moon,
-  Sun,
   Calendar,
   Bell,
   MessageSquare,
@@ -28,8 +26,6 @@ interface InternHeaderProps {
   onMarkAnnouncementRead: (id: string) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  isDarkMode?: boolean;
-  onToggleTheme?: () => void;
 }
 
 export function InternHeader({
@@ -41,18 +37,7 @@ export function InternHeader({
   onMarkAnnouncementRead,
   searchQuery,
   onSearchChange,
-  isDarkMode,
-  onToggleTheme,
 }: InternHeaderProps) {
-  const [localDarkMode, setLocalDarkMode] = useState(false);
-  const effectiveDarkMode = isDarkMode ?? localDarkMode;
-  const handleToggleTheme = () => {
-    if (onToggleTheme) {
-      onToggleTheme();
-    } else {
-      setLocalDarkMode((prev) => !prev);
-    }
-  };
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -94,30 +79,8 @@ export function InternHeader({
           </div>
         </div>
 
-        {/* Right: Moon, Calendar, Bell, Chat, User Pill */}
+        {/* Right: Calendar, Bell, Chat, User Pill */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Theme Toggle */}
-          <button
-            type="button"
-            onClick={handleToggleTheme}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 transition-colors cursor-pointer"
-            title={effectiveDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-            aria-label={effectiveDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-            aria-pressed={effectiveDarkMode}
-          >
-            {effectiveDarkMode ? (
-              <>
-                <Sun className="h-3.5 w-3.5 text-amber-500" />
-                <span className="hidden sm:inline">Light</span>
-              </>
-            ) : (
-              <>
-                <Moon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Dark</span>
-              </>
-            )}
-          </button>
-
           {/* Calendar Quick Link */}
           <button
             onClick={() => onSelectTab("calendar")}

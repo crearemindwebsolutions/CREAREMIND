@@ -191,11 +191,65 @@ export function removeLocalMedia(idOrUrl: string): void {
   }
 }
 
+const ALLOWED_UPLOAD_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "application/pdf",
+]);
+
+const BLOCKED_UPLOAD_EXTENSIONS = new Set([
+  "svg",
+  "html",
+  "htm",
+  "js",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "jsx",
+  "exe",
+  "bat",
+  "cmd",
+  "ps1",
+  "sh",
+  "php",
+  "py",
+]);
+
+const MAX_IMAGE_OR_PDF_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
+
+/** Validates file extension, MIME type, and size before uploading to Cloudinary. */
+export function validateMediaUploadFile(file: File): void {
+  if (!file || typeof file.name !== "string") {
+    throw new Error("Invalid file provided.");
+  }
+  const ext = file.name.split(".").pop()?.toLowerCase() || "";
+  if (BLOCKED_UPLOAD_EXTENSIONS.has(ext) || file.type === "image/svg+xml") {
+    throw new Error(`Unsupported or unsafe file type (.${ext || "unknown"}).`);
+  }
+  if (file.type && !ALLOWED_UPLOAD_MIME_TYPES.has(file.type)) {
+    throw new Error(`Unsupported MIME type (${file.type}). Allowed: JPG, PNG, WebP, GIF, AVIF, MP4, WebM, MOV, PDF.`);
+  }
+  const isVideo = file.type.startsWith("video/");
+  const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_OR_PDF_BYTES;
+  if (file.size <= 0 || file.size > maxBytes) {
+    throw new Error(`File size must be between 1 byte and ${isVideo ? "100 MB" : "25 MB"}.`);
+  }
+}
+
 /**
  * Upload a file directly to Cloudinary using an unsigned upload preset.
- * Works for images and videos.
+ * Works for images and videos after strict file validation.
  */
 export async function uploadToCloudinary(file: File): Promise<CloudinaryUploadResponse> {
+  validateMediaUploadFile(file);
   const formData = new FormData();
   formData.append("file", file);
   formData.append("upload_preset", UPLOAD_PRESET);

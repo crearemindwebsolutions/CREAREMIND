@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   X,
   CheckCircle2,
@@ -9,9 +10,11 @@ import {
   Loader2,
   ArrowRight,
   RotateCcw,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { submitInternshipApplication } from "@/lib/intern-applications";
+import { useSession } from "@/hooks/use-session";
 
 interface InternshipApplicationModalProps {
   isOpen: boolean;
@@ -19,6 +22,7 @@ interface InternshipApplicationModalProps {
 }
 
 export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplicationModalProps) {
+  const { user, ready } = useSession();
   const [step, setStep] = useState<"form" | "submitted">("form");
   const [submitting, setSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState("");
@@ -35,6 +39,12 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
   const [referralSource, setReferralSource] = useState("");
   const [followedLinkedIn, setFollowedLinkedIn] = useState("");
   const [joinedWhatsApp, setJoinedWhatsApp] = useState("");
+
+  useEffect(() => {
+    if (user?.email && !email) {
+      setEmail(user.email);
+    }
+  }, [user?.email, email]);
 
   if (!isOpen) return null;
 
@@ -55,6 +65,10 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      toast.error("Please log in before submitting your internship application.");
+      return;
+    }
     if (
       !email.trim() ||
       !fullName.trim() ||
@@ -121,7 +135,44 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
           </button>
         </div>
 
-        {step === "submitted" ? (
+        {!ready ? (
+          <div className="rounded-2xl border border-neutral-200 bg-white p-10 shadow-2xl text-center space-y-3">
+            <Loader2 className="h-6 w-6 animate-spin mx-auto text-neutral-500" />
+            <p className="text-xs text-neutral-500">Checking your account session...</p>
+          </div>
+        ) : !user ? (
+          <div className="rounded-2xl border-t-4 border-t-neutral-900 border border-neutral-200 bg-white p-6 sm:p-8 shadow-2xl space-y-5 text-center">
+            <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-neutral-100 text-neutral-900">
+              <Lock className="h-5 w-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-bold text-neutral-900 tracking-tight">
+                Log in to Apply for Internship
+              </h2>
+              <p className="text-xs sm:text-sm text-neutral-600 max-w-md mx-auto leading-relaxed">
+                Please sign in or create a Creare Mind account before filling out the internship application form.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <Link
+                to="/auth"
+                search={{ redirect: "/internship-apply" }}
+                onClick={onClose}
+                className="inline-flex items-center gap-2 rounded-xl bg-neutral-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-neutral-800 transition-colors"
+              >
+                Log in / Sign up
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : step === "submitted" ? (
           <div className="rounded-2xl border-t-4 border-t-neutral-900 border border-neutral-200 bg-white p-6 sm:p-8 shadow-2xl space-y-5 text-left">
             <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
               <CheckCircle2 className="h-4 w-4" />

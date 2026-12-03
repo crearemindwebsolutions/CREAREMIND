@@ -22,6 +22,7 @@ import { InternResourcesView } from "@/components/intern/InternResourcesView";
 import { InternAnnouncementsView } from "@/components/intern/InternAnnouncementsView";
 import { InternProfileView } from "@/components/intern/InternProfileView";
 import { InternHelpView, InternSettingsView } from "@/components/intern/InternHelpView";
+import { InternOfferLetterView } from "@/components/intern/InternOfferLetterView";
 import { InternTaskDetailModal } from "@/components/intern/InternTaskDetailModal";
 import { InternBottomBar } from "@/components/intern/InternBottomBar";
 import { InternSkeleton } from "@/components/ui/SiteSkeletons";
@@ -225,44 +226,18 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   const [searchQuery, setSearchQuery] = useState("");
   const [searchPageQuery, setSearchPageQuery] = useState("");
   const [selectedTaskModal, setSelectedTaskModal] = useState<InternTask | null>(null);
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return window.localStorage.getItem("creare_intern_theme") === "dark";
-    } catch {
-      return false;
-    }
-  });
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem("creare_intern_theme", isDarkMode ? "dark" : "light");
-      } catch {
-        // Ignore storage errors in restricted environments
-      }
-    }
     if (typeof document === "undefined") return;
-    if (isDarkMode) {
-      document.documentElement.classList.add("dark");
-      document.documentElement.style.setProperty("background-color", "#0B0D10", "important");
-      document.body.style.setProperty("background-color", "#0B0D10", "important");
-      document.body.style.setProperty("color", "#F5F5F5", "important");
-    } else {
-      document.documentElement.classList.remove("dark");
-      document.documentElement.style.setProperty("background-color", "#F8F7F4", "important");
-      document.body.style.setProperty("background-color", "#F8F7F4", "important");
-      document.body.style.setProperty("color", "#111111", "important");
-    }
-  }, [isDarkMode]);
-
-  useEffect(() => {
+    document.documentElement.classList.remove("dark");
+    document.documentElement.style.setProperty("background-color", "#F8F7F4", "important");
+    document.body.style.setProperty("background-color", "#F8F7F4", "important");
+    document.body.style.setProperty("color", "#111111", "important");
     return () => {
-      if (typeof document === "undefined") return;
-      document.documentElement.classList.remove("dark");
-      document.documentElement.style.setProperty("background-color", "#F8F7F4", "important");
-      document.body.style.setProperty("background-color", "#F8F7F4", "important");
-      document.body.style.setProperty("color", "#111111", "important");
+      document.documentElement.classList.add("dark");
+      document.documentElement.style.setProperty("background-color", "#07080a", "important");
+      document.body.style.setProperty("background-color", "#07080a", "important");
+      document.body.style.setProperty("color", "#ffffff", "important");
     };
   }, []);
 
@@ -309,13 +284,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   }
 
   return (
-    <div
-      className={`flex min-h-screen font-sans antialiased transition-colors duration-200 ${
-        isDarkMode
-          ? "intern-dark bg-[#0B0D10] text-neutral-100 selection:bg-white selection:text-black"
-          : "bg-[#F8F7F4] text-[#111111] selection:bg-neutral-900 selection:text-white"
-      }`}
-    >
+    <div className="flex min-h-screen font-sans antialiased bg-[#F8F7F4] text-[#111111] selection:bg-neutral-900 selection:text-white">
       {/* 1. Persistent Left Sidebar */}
       <InternSidebar
         currentTab={currentTab}
@@ -329,7 +298,6 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
         searchPageQuery={searchPageQuery}
         onSearchPageChange={setSearchPageQuery}
         disabledTabs={store.panelConfig.disabledTabs}
-        isDarkMode={isDarkMode}
       />
 
       {/* 2. Main Content Wrapper */}
@@ -347,8 +315,6 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           onMarkAnnouncementRead={store.markAnnouncementRead}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          isDarkMode={isDarkMode}
-          onToggleTheme={() => setIsDarkMode((prev) => !prev)}
         />
 
         {store.panelConfig.noticeBanner && (
@@ -426,6 +392,10 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
             <InternResourcesView resources={store.resources} />
           )}
 
+          {currentTab === "offer-letter" && (
+            <InternOfferLetterView profile={store.profile} />
+          )}
+
           {currentTab === "profile" && (
             <InternProfileView
               profile={store.profile}
@@ -436,11 +406,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           {currentTab === "help" && <InternHelpView profile={store.profile} />}
 
           {currentTab === "settings" && (
-            <InternSettingsView
-              profile={store.profile}
-              isDarkMode={isDarkMode}
-              onToggleTheme={() => setIsDarkMode((prev) => !prev)}
-            />
+            <InternSettingsView profile={store.profile} />
           )}
         </main>
       </div>

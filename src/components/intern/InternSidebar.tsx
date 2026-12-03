@@ -15,6 +15,7 @@ import {
   Settings,
   X,
   Sparkles,
+  FileCheck2,
 } from "lucide-react";
 import type { InternProfile } from "@/lib/intern-data";
 import { LogoMark } from "@/components/site/Logo";
@@ -30,6 +31,7 @@ export type InternNavTab =
   | "projects"
   | "attendance"
   | "leave"
+  | "offer-letter"
   | "profile"
   | "help"
   | "settings";
@@ -43,7 +45,6 @@ interface InternSidebarProps {
   searchPageQuery: string;
   onSearchPageChange: (q: string) => void;
   disabledTabs?: string[];
-  isDarkMode?: boolean;
 }
 
 export function InternSidebar({
@@ -55,7 +56,6 @@ export function InternSidebar({
   searchPageQuery,
   onSearchPageChange,
   disabledTabs = [],
-  isDarkMode = false,
 }: InternSidebarProps) {
   const disabledSet = new Set(disabledTabs);
   const q = searchPageQuery.trim().toLowerCase();
@@ -70,6 +70,7 @@ export function InternSidebar({
     { id: "work" as const, label: "My Work", icon: ListTodo },
     { id: "calendar" as const, label: "Calendar", icon: Calendar },
     { id: "projects" as const, label: "My Projects", icon: FolderKanban },
+    { id: "offer-letter" as const, label: "Offer Letter", icon: FileCheck2 },
   ].filter((item) => matchesFilter(item.id, item.label));
 
   const timeNavItems = [
@@ -100,7 +101,7 @@ export function InternSidebar({
             className="flex items-center gap-3 transition-opacity hover:opacity-85 min-w-0"
             onClick={onCloseMobile}
           >
-            <LogoMark variant={isDarkMode ? "white" : "black"} className="h-6 w-auto shrink-0" />
+            <LogoMark variant="black" className="h-6 w-auto shrink-0" />
 
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-0.5">

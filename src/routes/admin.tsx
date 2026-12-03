@@ -78,8 +78,6 @@ import {
   Receipt,
   Briefcase,
   Activity,
-  Sun,
-  Moon,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -264,41 +262,14 @@ function AdminPage() {
   const [editingNotesId, setEditingNotesId] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState("");
   const [copiedInquiryId, setCopiedInquiryId] = useState<string | null>(null);
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return window.localStorage.getItem("creare_admin_theme") === "dark";
-    } catch {
-      return false;
-    }
-  });
 
-  // Manage light vs dark theme inside admin panel
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem("creare_admin_theme", isDarkMode ? "dark" : "light");
-      } catch {
-        // Ignore storage errors
-      }
-    }
     if (typeof document === "undefined") return;
-    if (isDarkMode) {
-      document.documentElement.classList.add("dark");
-      document.documentElement.style.setProperty("background-color", "#0B0D10", "important");
-      document.body.style.setProperty("background-color", "#0B0D10", "important");
-      document.body.style.setProperty("color", "#F5F5F5", "important");
-    } else {
-      document.documentElement.classList.remove("dark");
-      document.documentElement.style.setProperty("background-color", "#F8F7F4", "important");
-      document.body.style.setProperty("background-color", "#F8F7F4", "important");
-      document.body.style.setProperty("color", "#111111", "important");
-    }
-  }, [isDarkMode]);
-
-  useEffect(() => {
+    document.documentElement.classList.remove("dark");
+    document.documentElement.style.setProperty("background-color", "#F8F7F4", "important");
+    document.body.style.setProperty("background-color", "#F8F7F4", "important");
+    document.body.style.setProperty("color", "#111111", "important");
     return () => {
-      if (typeof document === "undefined") return;
       document.documentElement.classList.add("dark");
       document.documentElement.style.setProperty("background-color", "#07080a", "important");
       document.body.style.setProperty("background-color", "#07080a", "important");
@@ -1094,28 +1065,6 @@ function AdminPage() {
             >
               Return to Website
             </Link>
-
-            {import.meta.env.DEV && (
-              <button
-                type="button"
-                onClick={() => {
-                  localStorage.setItem(
-                    "creare_dev_session",
-                    JSON.stringify({
-                      user: {
-                        id: "80721960",
-                        email: "gowthamandharshan4@gmail.com",
-                        user_metadata: { role: "admin", full_name: "Gowthaman PR" },
-                      },
-                    })
-                  );
-                  window.location.reload();
-                }}
-                className="mt-2 text-[11px] text-neutral-500 hover:text-neutral-900 border border-neutral-200 bg-neutral-50 rounded-lg py-1.5 px-3 font-mono transition-colors cursor-pointer"
-              >
-                ⚡ [Dev Mode: Instant Admin Sign-In]
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -1183,21 +1132,15 @@ function AdminPage() {
     return true;
   });
 
-  // 4. Authorized Admin Dashboard in Pristine Light / Dark Theme
+  // 4. Authorized Admin Dashboard
   return (
-    <div
-      className={`min-h-screen flex flex-col antialiased transition-colors duration-200 ${
-        isDarkMode
-          ? "portal-dark intern-dark bg-[#0B0D10] text-neutral-100"
-          : "bg-[#F8F7F4] text-[#111111]"
-      }`}
-    >
+    <div className="min-h-screen flex flex-col antialiased bg-[#F8F7F4] text-[#111111]">
       {/* Top Admin Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur-md px-4 sm:px-8 py-3.5 shadow-xs">
         <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link to="/" className="text-sm font-bold tracking-tight text-neutral-900 hover:opacity-80 transition-opacity flex items-center gap-2.5">
-              <LogoMark variant={isDarkMode ? "white" : "black"} className="h-5 w-auto shrink-0" />
+              <LogoMark variant="black" className="h-5 w-auto shrink-0" />
               <span className="font-mono text-xs uppercase tracking-widest text-neutral-900 font-bold">CREARE MIND</span>
             </Link>
             <span className="h-4 w-px bg-neutral-200" />
@@ -1212,27 +1155,6 @@ function AdminPage() {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
               {user.email}
             </span>
-
-            <button
-              type="button"
-              onClick={() => setIsDarkMode((prev) => !prev)}
-              aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-              aria-pressed={isDarkMode}
-              title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 px-3 py-1.5 text-xs text-neutral-700 transition-colors shadow-xs font-medium cursor-pointer"
-            >
-              {isDarkMode ? (
-                <>
-                  <Sun className="h-3.5 w-3.5 text-amber-500" />
-                  <span>Light Mode</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-3.5 w-3.5 text-neutral-600" />
-                  <span>Dark Mode</span>
-                </>
-              )}
-            </button>
 
             <button
               onClick={handleSaveAll}

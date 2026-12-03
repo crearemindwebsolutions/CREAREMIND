@@ -19,7 +19,6 @@ import { CurrencyProvider } from "../hooks/use-currency";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "../components/ui/sonner";
 import { SitePreloader } from "../components/site/SitePreloader";
-import { SiteThemeProvider, useSiteTheme } from "../hooks/use-site-theme";
 import { RootPendingSkeleton } from "../components/ui/SiteSkeletons";
 import { SCHEMA_ORGANIZATION, SITE_URL, DEFAULT_OG_IMAGE } from "../lib/seo";
 import { useSession } from "../hooks/use-session";
@@ -77,7 +76,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
 
-        {errorMessage && (
+        {import.meta.env.DEV && errorMessage && (
           <div className="mt-4 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-left overflow-auto max-h-60 text-xs font-mono text-red-600 dark:text-red-400">
             <p className="font-bold">{errorMessage}</p>
             {errorStack && <pre className="mt-2 text-[10px] text-muted-foreground whitespace-pre-wrap">{errorStack}</pre>}
@@ -210,11 +209,9 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   return (
     <QueryClientProvider client={queryClient}>
-      <SiteThemeProvider>
-        <CurrencyProvider>
-          <RootThemedShell />
-        </CurrencyProvider>
-      </SiteThemeProvider>
+      <CurrencyProvider>
+        <RootThemedShell />
+      </CurrencyProvider>
     </QueryClientProvider>
   );
 }
@@ -225,30 +222,16 @@ function RootThemedShell() {
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isInternRoute = pathname === "/intern" || pathname.startsWith("/intern/");
   const isStandaloneApp = isAdminRoute || isInternRoute;
-  const { isLight } = useSiteTheme();
 
-  // Manage light vs dark theme across public website and standalone portals
   useEffect(() => {
     if (typeof document === "undefined") return;
-    if (isStandaloneApp) {
-      document.documentElement.classList.remove("site-light", "site-dark");
-      return;
-    }
+    if (isStandaloneApp) return;
 
-    if (isLight) {
-      document.documentElement.classList.remove("dark", "site-dark");
-      document.documentElement.classList.add("site-light");
-      document.documentElement.style.setProperty("background-color", "#F8F7F4", "important");
-      document.body.style.setProperty("background-color", "#F8F7F4", "important");
-      document.body.style.setProperty("color", "#111111", "important");
-    } else {
-      document.documentElement.classList.remove("site-light");
-      document.documentElement.classList.add("dark", "site-dark");
-      document.documentElement.style.setProperty("background-color", "#07080a", "important");
-      document.body.style.setProperty("background-color", "#07080a", "important");
-      document.body.style.setProperty("color", "#ffffff", "important");
-    }
-  }, [isStandaloneApp, isLight]);
+    document.documentElement.classList.add("dark");
+    document.documentElement.style.setProperty("background-color", "#07080a", "important");
+    document.body.style.setProperty("background-color", "#07080a", "important");
+    document.body.style.setProperty("color", "#ffffff", "important");
+  }, [isStandaloneApp]);
 
   return (
     <>
