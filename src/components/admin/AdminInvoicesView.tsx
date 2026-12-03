@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   DollarSign,
   Plus,
@@ -18,6 +19,9 @@ import {
   ExternalLink,
   Receipt,
   RefreshCw,
+  Phone,
+  Globe,
+  Mail,
 } from "lucide-react";
 import { toast } from "sonner";
 import { LogoMark } from "@/components/site/Logo";
@@ -239,9 +243,37 @@ export function AdminInvoicesView({
   };
 
   const handleWhatsAppInvoice = (inv: AdminInvoice) => {
-    const text = `Hello ${inv.clientName}, your Creare Mind invoice ${inv.invoiceNumber} for ₹${inv.total.toLocaleString("en-IN")} is ready. You can complete settlement via UPI: 8072719603@upi or bank transfer. Contact: +91 80727 19603.`;
+    const text = `Hello ${inv.clientName}, your Creare Mind invoice ${inv.invoiceNumber} for ₹${inv.total.toLocaleString("en-IN")} is ready. You can complete settlement via UPI: 8072719603@upi or bank transfer. Contact: +91 63820 68495.`;
     const url = buildWhatsAppLink(inv.clientPhone, text);
     window.open(url, "_blank");
+  };
+
+  const formatCurrency = (amount: number, currency: AdminInvoice["currency"] = "INR") => {
+    const symbol = currency === "USD" ? "$" : currency === "EUR" ? "€" : "₹";
+    return `${symbol}${(amount || 0).toLocaleString("en-IN")}`;
+  };
+
+  const formatDisplayDate = (dateStr?: string) => {
+    if (!dateStr) return "—";
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+    if (match) {
+      return `${match[3]}/${match[2]}/${match[1]}`;
+    }
+    return dateStr;
+  };
+
+  const handlePrintInvoice = () => {
+    if (typeof window === "undefined") return;
+    document.body.classList.add("printing-invoice");
+    const cleanup = () => {
+      document.body.classList.remove("printing-invoice");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    setTimeout(() => {
+      window.print();
+      setTimeout(cleanup, 1500);
+    }, 80);
   };
 
   return (
@@ -462,138 +494,306 @@ export function AdminInvoicesView({
         </div>
       )}
 
-      {/* PRINTABLE / PREVIEW INVOICE MODAL */}
-      {previewInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="relative w-full max-w-2xl rounded-2xl border border-neutral-200 bg-white text-neutral-900 p-8 shadow-2xl max-h-[92vh] overflow-y-auto">
-            {/* Modal Controls */}
-            <div className="no-print flex items-center justify-between pb-4 border-b border-neutral-100 mb-6">
-              <span className="text-xs font-bold text-neutral-400 uppercase tracking-wider">
-                Invoice Document Preview
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 text-white px-3 py-1.5 text-xs font-semibold shadow-xs hover:bg-neutral-800 cursor-pointer"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  Print / Save PDF
-                </button>
-                <button
-                  onClick={() => setPreviewInvoice(null)}
-                  className="rounded-lg p-1.5 text-neutral-400 hover:text-neutral-900"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            {/* Invoice Printable Document */}
-            <div className="space-y-6 text-xs text-neutral-900">
-              {/* Header */}
-              <div className="flex justify-between items-start border-b border-neutral-200 pb-6">
-                <div>
-                  <div className="flex items-center gap-2.5">
-                    <LogoMark variant="black" className="h-6 w-auto shrink-0" />
-                    <h2 className="text-xl font-black tracking-tight text-neutral-950 font-sans">
-                      CREARE MIND
-                    </h2>
-                  </div>
-                  <p className="text-[11px] text-neutral-500 mt-1">Software &amp; Digital Solutions Studio</p>
-                  <p className="text-[11px] text-neutral-500">Website: https://crearemind.in</p>
-                  <p className="text-[11px] text-neutral-500">Phone: +91 80727 19603</p>
-                  <p className="text-[11px] text-neutral-500">Email: crearemindwebsolutions@gmail.com</p>
-                </div>
-
-                <div className="text-right">
-                  <span className="inline-block rounded-md bg-neutral-100 px-3 py-1 font-bold text-neutral-900 uppercase tracking-wider text-xs">
-                    {previewInvoice.type}
+      {/* PRINTABLE / PREVIEW INVOICE MODAL (Mounted via Portal to document.body for flawless A4 Print) */}
+      {previewInvoice &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            id="printable-invoice-portal"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto print:static print:inset-auto print:block print:bg-white print:p-0 print:m-0 print:overflow-visible"
+          >
+            <div className="relative w-full max-w-[840px] rounded-2xl border border-neutral-200 bg-neutral-100 text-neutral-900 shadow-2xl max-h-[94vh] flex flex-col overflow-hidden print:max-w-full print:w-full print:max-h-none print:rounded-none print:border-0 print:shadow-none print:bg-white print:block print:overflow-visible">
+              {/* Modal Controls */}
+              <div className="no-print flex items-center justify-between px-5 py-3.5 bg-white border-b border-neutral-200 shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-xs font-bold text-neutral-700 uppercase tracking-wider">
+                    Invoice Document Preview
                   </span>
-                  <p className="mt-2 font-mono font-bold text-neutral-900 text-sm">
-                    {previewInvoice.invoiceNumber}
-                  </p>
-                  <p className="text-[11px] text-neutral-500 mt-1">Date: {previewInvoice.issueDate}</p>
-                  <p className="text-[11px] text-neutral-500">Due: {previewInvoice.dueDate}</p>
+                  <span className="rounded-full bg-[#6B001A]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#6B001A]">
+                    A4 Ready
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleWhatsAppInvoice(previewInvoice)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">WhatsApp</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintInvoice}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#6B001A] text-white px-3.5 py-1.5 text-xs font-semibold shadow-xs hover:bg-[#520014] cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>Print / Save PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewInvoice(null)}
+                    className="rounded-lg p-1.5 text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
               </div>
 
-              {/* Bill To */}
-              <div className="border-b border-neutral-200 pb-6">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block mb-1">
-                  Billed To:
-                </span>
-                <p className="text-sm font-bold text-neutral-900">{previewInvoice.clientName}</p>
-                {previewInvoice.clientCompany && (
-                  <p className="text-xs text-neutral-600 font-medium">{previewInvoice.clientCompany}</p>
-                )}
-                <p className="text-xs text-neutral-500">Phone: {previewInvoice.clientPhone}</p>
-                {previewInvoice.clientEmail && (
-                  <p className="text-xs text-neutral-500">Email: {previewInvoice.clientEmail}</p>
-                )}
-                {previewInvoice.clientGst && (
-                  <p className="text-xs font-mono font-medium text-neutral-700">GST: {previewInvoice.clientGst}</p>
-                )}
-              </div>
+              {/* Scrollable Sheet Wrapper */}
+              <div
+                id="printable-invoice-sheet-container"
+                className="overflow-y-auto flex-1 p-4 sm:p-6 print:p-0 print:m-0 print:overflow-visible print:bg-white"
+              >
+                {/* Exact Creare Mind Maroon Invoice Sheet */}
+                <div
+                  id="printable-invoice-sheet"
+                  style={{
+                    fontFamily:
+                      "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+                  }}
+                  className="mx-auto w-full max-w-[760px] min-h-[1040px] bg-white text-neutral-900 shadow-lg flex flex-col justify-between print:shadow-none print:max-w-[210mm] print:w-[210mm] print:min-h-[296mm] print:m-0"
+                >
+                  {/* Top & Body Content */}
+                  <div className="px-10 pt-10 pb-8 space-y-8">
+                    {/* Top Brand Header: INVOICE (Left) + CM CREARE MIND (Right) */}
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <h1 className="text-4xl sm:text-[42px] font-black tracking-tight text-[#6B001A] uppercase leading-none">
+                          {previewInvoice.type === "Tax Invoice"
+                            ? "INVOICE"
+                            : previewInvoice.type.toUpperCase()}
+                        </h1>
+                      </div>
 
-              {/* Items Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead className="border-b border-neutral-200 bg-neutral-50 text-[10px] font-bold uppercase text-neutral-500">
-                    <tr>
-                      <th className="py-2.5 px-3">Description</th>
-                      <th className="py-2.5 px-3 text-center">Qty</th>
-                      <th className="py-2.5 px-3 text-right">Rate</th>
-                      <th className="py-2.5 px-3 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-100">
-                    {previewInvoice.items.map((item, idx) => (
-                      <tr key={idx}>
-                        <td className="py-3 px-3 font-semibold text-neutral-900">{item.description}</td>
-                        <td className="py-3 px-3 text-center font-mono">{item.quantity}</td>
-                        <td className="py-3 px-3 text-right font-mono">₹{item.rate.toLocaleString("en-IN")}</td>
-                        <td className="py-3 px-3 text-right font-mono font-bold text-neutral-900">
-                          ₹{item.amount.toLocaleString("en-IN")}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Totals Summary */}
-              <div className="flex justify-end pt-4">
-                <div className="w-64 space-y-2 text-xs">
-                  <div className="flex justify-between text-neutral-600">
-                    <span>Subtotal:</span>
-                    <span className="font-mono font-semibold">₹{previewInvoice.subtotal.toLocaleString("en-IN")}</span>
-                  </div>
-                  {previewInvoice.gstPercent > 0 && (
-                    <div className="flex justify-between text-neutral-600">
-                      <span>GST ({previewInvoice.gstPercent}%):</span>
-                      <span className="font-mono font-semibold">₹{previewInvoice.gstAmount.toLocaleString("en-IN")}</span>
+                      <div className="flex items-center gap-3">
+                        <LogoMark variant="black" className="h-10 w-auto shrink-0" />
+                        <div className="flex flex-col leading-tight">
+                          <div className="flex items-baseline gap-1.5 text-xl sm:text-[22px] font-extrabold tracking-wide">
+                            <span className="text-[#0A1628]">CREARE</span>
+                            <span className="text-[#6B001A]">MIND</span>
+                          </div>
+                          <span className="text-[9.5px] font-medium text-neutral-700 tracking-tight">
+                            Where Ideas Become Iconic Digital Products
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  )}
-                  <div className="flex justify-between text-base font-black text-neutral-950 border-t border-neutral-200 pt-2">
-                    <span>Total Amount:</span>
-                    <span className="font-mono">₹{previewInvoice.total.toLocaleString("en-IN")}</span>
+
+                    {/* Metadata Rows: No / Date Issued / Billed to */}
+                    <div className="space-y-4 text-xs sm:text-[13px] text-neutral-800 pt-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-4">
+                        <div className="flex items-baseline gap-6">
+                          <span className="font-semibold text-neutral-900 w-16 shrink-0">
+                            No:
+                          </span>
+                          <span className="font-semibold text-neutral-800 tracking-wide">
+                            {previewInvoice.invoiceNumber}
+                          </span>
+                        </div>
+
+                        <div className="flex items-baseline gap-4">
+                          <span className="font-semibold text-neutral-900">
+                            Date Issued:
+                          </span>
+                          <span className="text-neutral-800 font-medium">
+                            {formatDisplayDate(previewInvoice.issueDate)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="flex items-start gap-6">
+                          <span className="font-semibold text-neutral-900 w-16 shrink-0">
+                            Billed to:
+                          </span>
+                          <div className="space-y-0.5 text-neutral-800 leading-relaxed">
+                            <p className="font-semibold text-neutral-900">
+                              {previewInvoice.clientName}
+                            </p>
+                            {previewInvoice.clientCompany && (
+                              <p>{previewInvoice.clientCompany}</p>
+                            )}
+                            {previewInvoice.clientPhone && (
+                              <p>{previewInvoice.clientPhone}</p>
+                            )}
+                            {previewInvoice.clientEmail && (
+                              <p>{previewInvoice.clientEmail}</p>
+                            )}
+                            {previewInvoice.clientGst && (
+                              <p className="font-mono text-[11px] text-neutral-600">
+                                GSTIN: {previewInvoice.clientGst}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {previewInvoice.dueDate && (
+                          <div className="flex items-baseline gap-4">
+                            <span className="font-semibold text-neutral-900">
+                              Due Date:
+                            </span>
+                            <span className="text-neutral-800 font-medium">
+                              {formatDisplayDate(previewInvoice.dueDate)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Items & Totals Table */}
+                    <div className="pt-2 avoid-break-inside">
+                      <table className="w-full border-collapse text-left text-xs sm:text-[13px]">
+                        <thead>
+                          <tr className="bg-[#6B001A] text-white">
+                            <th className="py-3 px-5 font-bold uppercase tracking-wider text-[11px]">
+                              DESCRIPTION
+                            </th>
+                            <th className="py-3 px-4 text-right font-bold uppercase tracking-wider text-[11px]">
+                              RATE
+                            </th>
+                            <th className="py-3 px-4 text-center font-bold uppercase tracking-wider text-[11px]">
+                              QUANTITY
+                            </th>
+                            <th className="py-3 px-5 text-right font-bold uppercase tracking-wider text-[11px]">
+                              AMOUNT
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="bg-white">
+                          {previewInvoice.items.map((item, idx) => (
+                            <tr
+                              key={item.id || idx}
+                              className="border-b border-neutral-200"
+                            >
+                              <td className="py-3.5 px-5 text-neutral-700 font-normal">
+                                {item.description}
+                              </td>
+                              <td className="py-3.5 px-4 text-right text-neutral-700 tabular-nums">
+                                {formatCurrency(item.rate, previewInvoice.currency)}
+                              </td>
+                              <td className="py-3.5 px-4 text-center text-neutral-700 tabular-nums">
+                                {item.quantity}
+                              </td>
+                              <td className="py-3.5 px-5 text-right text-neutral-800 font-medium tabular-nums">
+                                {formatCurrency(item.amount, previewInvoice.currency)}
+                              </td>
+                            </tr>
+                          ))}
+
+                          {/* Sub-Total Row */}
+                          <tr>
+                            <td className="pt-4 pb-1.5 px-5 text-neutral-700 font-medium">
+                              Sub-Total
+                            </td>
+                            <td />
+                            <td />
+                            <td className="pt-4 pb-1.5 px-5 text-right text-neutral-800 font-medium tabular-nums">
+                              {formatCurrency(
+                                previewInvoice.subtotal,
+                                previewInvoice.currency
+                              )}
+                            </td>
+                          </tr>
+
+                          {/* Tax Row (if applicable) */}
+                          {previewInvoice.gstPercent > 0 && (
+                            <tr>
+                              <td className="pt-1 pb-3.5 px-5 text-neutral-700 font-medium">
+                                Tax ({previewInvoice.gstPercent}%)
+                              </td>
+                              <td />
+                              <td />
+                              <td className="pt-1 pb-3.5 px-5 text-right text-neutral-800 font-medium tabular-nums">
+                                {formatCurrency(
+                                  previewInvoice.gstAmount,
+                                  previewInvoice.currency
+                                )}
+                              </td>
+                            </tr>
+                          )}
+
+                          {/* TOTAL Row */}
+                          <tr className="border-t border-b border-neutral-300">
+                            <td className="py-3.5 px-5 font-black text-neutral-950 uppercase tracking-wider text-sm">
+                              TOTAL
+                            </td>
+                            <td />
+                            <td />
+                            <td className="py-3.5 px-5 text-right font-black text-neutral-950 tabular-nums text-sm sm:text-base">
+                              {formatCurrency(
+                                previewInvoice.total,
+                                previewInvoice.currency
+                              )}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Bottom Details: PAYABLE TO & NOTES */}
+                    <div className="grid grid-cols-2 gap-8 pt-2 text-xs sm:text-[13px] avoid-break-inside">
+                      <div className="space-y-1.5">
+                        <h3 className="font-black uppercase tracking-wider text-neutral-950 text-xs">
+                          PAYABLE TO:
+                        </h3>
+                        <p className="font-bold text-neutral-900 pt-1">
+                          Creare Mind
+                        </p>
+                        <div className="text-neutral-700 space-y-0.5 leading-relaxed">
+                          <p>
+                            UPI ID:{" "}
+                            <span className="font-medium text-neutral-900">
+                              {previewInvoice.upiId || "8072719603@upi"}
+                            </span>
+                          </p>
+                          {previewInvoice.paymentBankDetails ? (
+                            <p>{previewInvoice.paymentBankDetails}</p>
+                          ) : (
+                            <p>Contact: +91 63820 68495</p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <h3 className="font-black uppercase tracking-wider text-neutral-950 text-xs">
+                          NOTES:
+                        </h3>
+                        <p className="text-neutral-700 pt-1 leading-relaxed whitespace-pre-line">
+                          {previewInvoice.notes?.trim() ||
+                            "Thank you for partnering with Creare Mind."}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Solid Maroon Footer Bar (Pinned to bottom of A4 sheet) */}
+                  <div className="bg-[#6B001A] text-white px-10 py-4.5 flex flex-wrap items-center justify-between gap-4 text-xs font-medium avoid-break-inside">
+                    <div className="flex items-center gap-2">
+                      <Phone className="h-3.5 w-3.5 shrink-0" />
+                      <span className="underline underline-offset-4">
+                        +91 63820 68495
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Globe className="h-3.5 w-3.5 shrink-0" />
+                      <span className="underline underline-offset-4">
+                        www.crearemind.in
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Mail className="h-3.5 w-3.5 shrink-0" />
+                      <span className="underline underline-offset-4">
+                        support@crearemind.in
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-
-              {/* Settlement Instructions */}
-              <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 space-y-1 text-[11px] text-neutral-600">
-                <p className="font-bold text-neutral-900">Payment &amp; Transfer Details:</p>
-                <p>Instant UPI ID: <strong className="font-mono text-neutral-900">8072719603@upi</strong></p>
-                <p>Support / Verification Desk: <strong className="text-neutral-900">+91 80727 19603</strong></p>
-                <p className="text-[10px] text-neutral-400 pt-1">
-                  * All deliverable code, domain ownership, and software credentials transfer upon full settlement.
-                </p>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       {/* CREATE / EDIT INVOICE MODAL */}
       {isModalOpen && (
@@ -785,6 +985,17 @@ export function AdminInvoicesView({
                     className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-neutral-800 block mb-1">Notes</label>
+                <textarea
+                  rows={2}
+                  placeholder="Payment terms, warranty, or additional notes..."
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900"
+                />
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-4 border-t border-neutral-100">

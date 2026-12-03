@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import type { User } from "@supabase/supabase-js";
 import { isAdmin } from "@/lib/admin";
 
@@ -54,6 +54,8 @@ vi.mock("@tanstack/react-router", () => ({
 import { getUserRoleAsync, sanitizeAndDedupeUsers } from "@/lib/admin-users";
 import { Route as AdminRoute } from "@/routes/admin";
 import { Logo, LogoMark } from "@/components/site/Logo";
+import { AdminInvoicesView } from "@/components/admin/AdminInvoicesView";
+import type { AdminInvoice } from "@/lib/admin-invoices";
 
 function makeUser(overrides: Partial<User>): User {
   return {
@@ -247,5 +249,68 @@ describe("Admin access & role resolution", () => {
     const { container: lightContainer } = render(<LogoMark variant="black" />);
     const lightImg = lightContainer.querySelector("img");
     expect(lightImg?.getAttribute("src")).toBe("/logo-black.png");
+  });
+
+  it("renders maroon Creare Mind invoice template in document.body portal with dynamic values", async () => {
+    const sampleInvoice: AdminInvoice = {
+      id: "CM-INV-2026-501",
+      type: "Tax Invoice",
+      invoiceNumber: "CM/2026/501",
+      clientName: "Rohan Mehta",
+      clientCompany: "Mehta Retail",
+      clientEmail: "rohan@mehtaretail.in",
+      clientPhone: "+91 98765 43210",
+      issueDate: "2026-12-03",
+      dueDate: "2026-12-10",
+      status: "Pending",
+      items: [
+        { id: "1", description: "Custom POS Billing App", quantity: 2, rate: 15000, amount: 30000 },
+      ],
+      subtotal: 30000,
+      gstPercent: 18,
+      gstAmount: 5400,
+      total: 35400,
+      amountPaid: 0,
+      currency: "INR",
+      notes: "Phase 1 payment due on delivery.",
+      upiId: "8072719603@upi",
+      createdAt: Date.now(),
+    };
+
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+
+    render(
+      <AdminInvoicesView
+        invoices={[sampleInvoice]}
+        onInvoicesChange={vi.fn()}
+        adminEmail="gowthamandharshan4@gmail.com"
+      />
+    );
+
+    const previewBtn = screen.getByTitle("Preview & Print Invoice");
+    fireEvent.click(previewBtn);
+
+    const portal = document.getElementById("printable-invoice-portal");
+    const sheet = document.getElementById("printable-invoice-sheet");
+    expect(portal).toBeTruthy();
+    expect(sheet).toBeTruthy();
+    expect(sheet?.textContent).toContain("INVOICE");
+    expect(sheet?.textContent).toContain("Where Ideas Become Iconic Digital Products");
+    expect(sheet?.textContent).toContain("CM/2026/501");
+    expect(sheet?.textContent).toContain("03/12/2026");
+    expect(sheet?.textContent).toContain("Rohan Mehta");
+    expect(sheet?.textContent).toContain("Custom POS Billing App");
+    expect(sheet?.textContent).toContain("Phase 1 payment due on delivery.");
+    expect(sheet?.textContent).toContain("+91 63820 68495");
+    expect(sheet?.textContent).toContain("www.crearemind.in");
+    expect(sheet?.textContent).toContain("support@crearemind.in");
+    expect(sheet?.textContent).not.toContain("Aaron Loeb");
+    expect(sheet?.textContent).not.toContain("Studio Shodwe");
+
+    fireEvent.click(screen.getByText("Print / Save PDF"));
+    await waitFor(() => {
+      expect(printSpy).toHaveBeenCalledTimes(1);
+    });
+    printSpy.mockRestore();
   });
 });

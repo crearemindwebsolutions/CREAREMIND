@@ -167,11 +167,22 @@ function RootShell({ children }: { children: ReactNode }) {
         <style
           dangerouslySetInnerHTML={{
             __html: `
-              html, body {
-                background-color: #07080a !important;
-                color: #ffffff;
-                margin: 0;
-                padding: 0;
+              @media screen {
+                html, body {
+                  background-color: #07080a !important;
+                  color: #ffffff;
+                  margin: 0;
+                  padding: 0;
+                }
+              }
+              @media print {
+                html, body {
+                  background: #ffffff !important;
+                  background-color: #ffffff !important;
+                  color: #111111 !important;
+                  margin: 0 !important;
+                  padding: 0 !important;
+                }
               }
               /* Eliminate flash of unstyled video and media on page refresh */
               video[data-hero-video]:not([data-active="true"]) {
