@@ -501,3 +501,115 @@ body,
     break-inside: avoid !important;
   }
 }
+
+/* Intern Workspace Dark Mode Overrides */
+.intern-dark {
+  color-scheme: dark;
+  background-color: #0b0d10;
+  color: #f5f5f5;
+}
+
+.intern-dark .bg-white {
+  background-color: #14171c !important;
+}
+
+.intern-dark .bg-white\/95 {
+  background-color: rgba(20, 23, 28, 0.95) !important;
+}
+
+.intern-dark .bg-\[\#F8F7F4\] {
+  background-color: #0b0d10 !important;
+}
+
+.intern-dark .bg-\[\#FAF9F6\],
+.intern-dark .bg-\[\#FAF8F5\] {
+  background-color: #101318 !important;
+}
+
+.intern-dark .bg-neutral-50 {
+  background-color: #1a1e24 !important;
+}
+
+.intern-dark .bg-neutral-50\/60,
+.intern-dark .bg-neutral-50\/50 {
+  background-color: rgba(26, 30, 36, 0.7) !important;
+}
+
+.intern-dark .bg-neutral-100 {
+  background-color: #20252d !important;
+}
+
+.intern-dark .bg-neutral-200 {
+  background-color: #2a303a !important;
+}
+
+.intern-dark .bg-neutral-900 {
+  background-color: #f5f5f5 !important;
+  color: #111111 !important;
+}
+
+.intern-dark .bg-neutral-900.text-white,
+.intern-dark .bg-neutral-900 .text-white {
+  color: #111111 !important;
+}
+
+.intern-dark .border-neutral-100,
+.intern-dark .border-neutral-200,
+.intern-dark .border-neutral-200\/90,
+.intern-dark .border-neutral-200\/80,
+.intern-dark .border-neutral-300 {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.intern-dark .divide-neutral-100 > :not(:last-child),
+.intern-dark .divide-neutral-200 > :not(:last-child) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.intern-dark .text-\[\#111111\],
+.intern-dark .text-neutral-900 {
+  color: #f5f5f5 !important;
+}
+
+.intern-dark .text-neutral-800 {
+  color: #e5e7eb !important;
+}
+
+.intern-dark .text-neutral-700 {
+  color: #d1d5db !important;
+}
+
+.intern-dark .text-neutral-600 {
+  color: #a1a1aa !important;
+}
+
+.intern-dark .text-neutral-500 {
+  color: #8e95a2 !important;
+}
+
+.intern-dark .text-neutral-400 {
+  color: #71717a !important;
+}
+
+.intern-dark .hover\:bg-neutral-50:hover,
+.intern-dark .hover\:bg-neutral-100:hover {
+  background-color: #242933 !important;
+}
+
+.intern-dark .hover\:text-neutral-900:hover,
+.intern-dark .hover\:text-neutral-800:hover {
+  color: #ffffff !important;
+}
+
+.intern-dark input,
+.intern-dark textarea,
+.intern-dark select {
+  background-color: #101318;
+  color: #f5f5f5;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.intern-dark input::placeholder,
+.intern-dark textarea::placeholder {
+  color: #71717a !important;
+}

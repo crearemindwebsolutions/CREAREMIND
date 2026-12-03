@@ -28,6 +28,8 @@ interface InternHeaderProps {
   onMarkAnnouncementRead: (id: string) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  isDarkMode?: boolean;
+  onToggleTheme?: () => void;
 }
 
 export function InternHeader({
@@ -39,8 +41,18 @@ export function InternHeader({
   onMarkAnnouncementRead,
   searchQuery,
   onSearchChange,
+  isDarkMode,
+  onToggleTheme,
 }: InternHeaderProps) {
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [localDarkMode, setLocalDarkMode] = useState(false);
+  const effectiveDarkMode = isDarkMode ?? localDarkMode;
+  const handleToggleTheme = () => {
+    if (onToggleTheme) {
+      onToggleTheme();
+    } else {
+      setLocalDarkMode((prev) => !prev);
+    }
+  };
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -86,11 +98,14 @@ export function InternHeader({
         <div className="flex items-center gap-2 sm:gap-3">
           {/* Moon Theme Toggle */}
           <button
-            onClick={() => setIsDarkMode(!isDarkMode)}
+            type="button"
+            onClick={handleToggleTheme}
             className="grid h-8 w-8 place-items-center rounded-lg text-neutral-600 hover:bg-neutral-100 transition-colors cursor-pointer"
-            title="Toggle theme"
+            title={effectiveDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={effectiveDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+            aria-pressed={effectiveDarkMode}
           >
-            {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {effectiveDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
           {/* Calendar Quick Link */}

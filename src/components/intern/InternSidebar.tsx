@@ -43,6 +43,7 @@ interface InternSidebarProps {
   searchPageQuery: string;
   onSearchPageChange: (q: string) => void;
   disabledTabs?: string[];
+  isDarkMode?: boolean;
 }
 
 export function InternSidebar({
@@ -54,6 +55,7 @@ export function InternSidebar({
   searchPageQuery,
   onSearchPageChange,
   disabledTabs = [],
+  isDarkMode = false,
 }: InternSidebarProps) {
   const disabledSet = new Set(disabledTabs);
   const q = searchPageQuery.trim().toLowerCase();
@@ -98,7 +100,7 @@ export function InternSidebar({
             className="flex items-center gap-3 transition-opacity hover:opacity-85 min-w-0"
             onClick={onCloseMobile}
           >
-            <LogoMark variant="black" className="h-6 w-auto shrink-0" />
+            <LogoMark variant={isDarkMode ? "white" : "black"} className="h-6 w-auto shrink-0" />
 
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-0.5">

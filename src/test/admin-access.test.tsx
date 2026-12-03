@@ -56,6 +56,7 @@ import { Route as AdminRoute } from "@/routes/admin";
 import { Logo, LogoMark } from "@/components/site/Logo";
 import { AdminInvoicesView } from "@/components/admin/AdminInvoicesView";
 import type { AdminInvoice } from "@/lib/admin-invoices";
+import { InternWorkspacePage } from "@/routes/intern";
 
 function makeUser(overrides: Partial<User>): User {
   return {
@@ -324,5 +325,48 @@ describe("Admin access & role resolution", () => {
       expect(printSpy).toHaveBeenCalledTimes(1);
     });
     printSpy.mockRestore();
+  });
+
+  it("toggles intern workspace between light mode and dark mode cleanly and persists theme", () => {
+    const internUser = makeUser({ email: "intern@crearemind.in" });
+
+    const { container, unmount } = render(
+      <InternWorkspacePage user={internUser} managedUser={null} />
+    );
+
+    const rootEl = container.firstElementChild as HTMLElement;
+    expect(rootEl.classList.contains("intern-dark")).toBe(false);
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(localStorage.getItem("creare_intern_theme")).toBe("light");
+    expect(container.querySelector("aside img")?.getAttribute("src")).toBe("/logo-black.png");
+
+    const toDarkBtn = screen.getByRole("button", { name: "Switch to dark mode" });
+    fireEvent.click(toDarkBtn);
+
+    expect(rootEl.classList.contains("intern-dark")).toBe(true);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(localStorage.getItem("creare_intern_theme")).toBe("dark");
+    expect(container.querySelector("aside img")?.getAttribute("src")).toBe("/logo-white.png");
+    expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeTruthy();
+
+    // Unmount and remount to confirm dark preference persists and toggles back to light
+    unmount();
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+
+    const remounted = render(<InternWorkspacePage user={internUser} managedUser={null} />);
+    const remountedRoot = remounted.container.firstElementChild as HTMLElement;
+    expect(remountedRoot.classList.contains("intern-dark")).toBe(true);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(remounted.container.querySelector("aside img")?.getAttribute("src")).toBe(
+      "/logo-white.png"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch to light mode" }));
+    expect(remountedRoot.classList.contains("intern-dark")).toBe(false);
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(localStorage.getItem("creare_intern_theme")).toBe("light");
+    expect(remounted.container.querySelector("aside img")?.getAttribute("src")).toBe(
+      "/logo-black.png"
+    );
   });
 });
