@@ -20,6 +20,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { LogoMark } from "@/components/site/Logo";
 import {
   type AdminInvoice,
   type InvoiceItem,
@@ -492,9 +493,12 @@ export function AdminInvoicesView({
               {/* Header */}
               <div className="flex justify-between items-start border-b border-neutral-200 pb-6">
                 <div>
-                  <h2 className="text-xl font-black tracking-tight text-neutral-950 font-sans">
-                    CREARE MIND
-                  </h2>
+                  <div className="flex items-center gap-2.5">
+                    <LogoMark variant="black" className="h-6 w-auto shrink-0" />
+                    <h2 className="text-xl font-black tracking-tight text-neutral-950 font-sans">
+                      CREARE MIND
+                    </h2>
+                  </div>
                   <p className="text-[11px] text-neutral-500 mt-1">Software &amp; Digital Solutions Studio</p>
                   <p className="text-[11px] text-neutral-500">Website: https://crearemind.in</p>
                   <p className="text-[11px] text-neutral-500">Phone: +91 80727 19603</p>

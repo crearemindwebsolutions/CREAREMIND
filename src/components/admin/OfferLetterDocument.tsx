@@ -1,5 +1,6 @@
 import React from "react";
 import type { OfferLetterRecord } from "@/lib/offer-letters";
+import { LogoMark } from "@/components/site/Logo";
 
 interface OfferLetterDocumentProps {
   record: OfferLetterRecord;
@@ -11,9 +12,7 @@ export function OfferLetterDocument({ record }: OfferLetterDocumentProps) {
       {/* Letterhead */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-neutral-900 pb-6">
         <div className="flex items-center gap-3">
-          <div className="grid h-11 w-11 place-items-center rounded-xl bg-neutral-900 text-white font-mono text-sm font-black">
-            CM
-          </div>
+          <LogoMark variant="black" className="h-8 w-auto shrink-0" />
           <div>
             <h2 className="font-heading text-lg font-bold tracking-tight text-neutral-900">
               CREARE MIND

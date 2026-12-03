@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { InternProfile } from "@/lib/intern-data";
+import { LogoMark } from "@/components/site/Logo";
 
 export type InternNavTab =
   | "home"
@@ -97,10 +98,7 @@ export function InternSidebar({
             className="flex items-center gap-3 transition-opacity hover:opacity-85 min-w-0"
             onClick={onCloseMobile}
           >
-            {/* Creare Mind Hexagon / Box Logo in Signature Neutral-900 / Black */}
-            <div className="grid h-8 w-8 place-items-center rounded-xl bg-neutral-900 text-white shadow-xs shrink-0">
-              <span className="font-mono text-xs font-black tracking-tighter">CM</span>
-            </div>
+            <LogoMark variant="black" className="h-6 w-auto shrink-0" />
 
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-0.5">

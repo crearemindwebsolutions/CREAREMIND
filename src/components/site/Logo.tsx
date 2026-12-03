@@ -1,15 +1,41 @@
 import { BRAND } from "./data";
-import logoAsset from "@/assets/logo-white.png.asset.json";
 
-export function LogoMark({ className = "h-5 w-auto lg:h-6" }: { className?: string }) {
-  return <img src={logoAsset.url} alt="" aria-hidden className={`${className} w-auto object-contain`} />;
+export function LogoMark({
+  className = "h-5 w-auto lg:h-6",
+  variant = "white",
+}: {
+  className?: string;
+  variant?: "white" | "black";
+}) {
+  const src = variant === "black" ? "/logo-black.png" : "/logo-white.png";
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden
+      className={`${className} w-auto object-contain select-none`}
+    />
+  );
 }
 
-export function Logo() {
+export function Logo({
+  variant = "white",
+  className = "",
+}: {
+  variant?: "white" | "black";
+  className?: string;
+}) {
   return (
-    <span className="flex items-center gap-2">
-      <LogoMark />
-      <span className="whitespace-nowrap text-[15px] font-bold tracking-[0.08em] lg:text-[18px]" style={{ fontFamily: "Syne, sans-serif" }}>{BRAND}</span>
+    <span className={`inline-flex items-center gap-2.5 ${className}`}>
+      <LogoMark variant={variant} />
+      <span
+        className={`whitespace-nowrap text-[15px] font-bold tracking-[0.08em] lg:text-[18px] ${
+          variant === "black" ? "text-neutral-900" : "text-white"
+        }`}
+        style={{ fontFamily: "Syne, sans-serif" }}
+      >
+        {BRAND}
+      </span>
     </span>
   );
 }

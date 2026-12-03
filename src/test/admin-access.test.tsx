@@ -53,6 +53,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { getUserRoleAsync, sanitizeAndDedupeUsers } from "@/lib/admin-users";
 import { Route as AdminRoute } from "@/routes/admin";
+import { Logo, LogoMark } from "@/components/site/Logo";
 
 function makeUser(overrides: Partial<User>): User {
   return {
@@ -235,5 +236,16 @@ describe("Admin access & role resolution", () => {
     await waitFor(() => {
       expect(screen.getByText("Access Denied")).toBeTruthy();
     });
+  });
+
+  it("renders white and black logo variants matching dark and light backgrounds", () => {
+    const { container: darkContainer } = render(<Logo variant="white" />);
+    const darkImg = darkContainer.querySelector("img");
+    expect(darkImg?.getAttribute("src")).toBe("/logo-white.png");
+    expect(darkContainer.textContent).toContain("CREARE MIND");
+
+    const { container: lightContainer } = render(<LogoMark variant="black" />);
+    const lightImg = lightContainer.querySelector("img");
+    expect(lightImg?.getAttribute("src")).toBe("/logo-black.png");
   });
 });
