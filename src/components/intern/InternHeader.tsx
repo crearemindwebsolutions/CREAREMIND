@@ -96,16 +96,26 @@ export function InternHeader({
 
         {/* Right: Moon, Calendar, Bell, Chat, User Pill */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Moon Theme Toggle */}
+          {/* Theme Toggle */}
           <button
             type="button"
             onClick={handleToggleTheme}
-            className="grid h-8 w-8 place-items-center rounded-lg text-neutral-600 hover:bg-neutral-100 transition-colors cursor-pointer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 transition-colors cursor-pointer"
             title={effectiveDarkMode ? "Switch to light mode" : "Switch to dark mode"}
             aria-label={effectiveDarkMode ? "Switch to light mode" : "Switch to dark mode"}
             aria-pressed={effectiveDarkMode}
           >
-            {effectiveDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {effectiveDarkMode ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-amber-500" />
+                <span className="hidden sm:inline">Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Dark</span>
+              </>
+            )}
           </button>
 
           {/* Calendar Quick Link */}

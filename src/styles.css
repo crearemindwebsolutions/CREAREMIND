@@ -613,3 +613,47 @@ body,
 .intern-dark textarea::placeholder {
   color: #71717a !important;
 }
+
+/* Keep printable A4 invoices and offer letters on crisp white paper in Dark Mode */
+.intern-dark #printable-invoice-sheet,
+.portal-dark #printable-invoice-sheet,
+.intern-dark .printable-document-paper,
+.portal-dark .printable-document-paper {
+  background-color: #ffffff !important;
+  color: #1a1a1a !important;
+  border-color: #e5e7eb !important;
+}
+
+.intern-dark #printable-invoice-sheet .bg-white,
+.portal-dark #printable-invoice-sheet .bg-white,
+.intern-dark .printable-document-paper .bg-white,
+.portal-dark .printable-document-paper .bg-white {
+  background-color: #ffffff !important;
+}
+
+.intern-dark #printable-invoice-sheet .text-neutral-900,
+.portal-dark #printable-invoice-sheet .text-neutral-900,
+.intern-dark #printable-invoice-sheet .text-\[\#1a1a1a\],
+.portal-dark #printable-invoice-sheet .text-\[\#1a1a1a\],
+.intern-dark #printable-invoice-sheet .text-\[\#222222\],
+.portal-dark #printable-invoice-sheet .text-\[\#222222\],
+.intern-dark .printable-document-paper .text-neutral-900,
+.portal-dark .printable-document-paper .text-neutral-900 {
+  color: #1a1a1a !important;
+}
+
+.intern-dark #printable-invoice-sheet .text-neutral-700,
+.portal-dark #printable-invoice-sheet .text-neutral-700,
+.intern-dark .printable-document-paper .text-neutral-700,
+.portal-dark .printable-document-paper .text-neutral-700,
+.intern-dark .printable-document-paper .text-neutral-600,
+.portal-dark .printable-document-paper .text-neutral-600 {
+  color: #374151 !important;
+}
+
+.intern-dark #printable-invoice-sheet .text-neutral-500,
+.portal-dark #printable-invoice-sheet .text-neutral-500,
+.intern-dark .printable-document-paper .text-neutral-500,
+.portal-dark .printable-document-paper .text-neutral-500 {
+  color: #6b7280 !important;
+}

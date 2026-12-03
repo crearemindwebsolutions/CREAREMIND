@@ -435,7 +435,13 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
 
           {currentTab === "help" && <InternHelpView profile={store.profile} />}
 
-          {currentTab === "settings" && <InternSettingsView profile={store.profile} />}
+          {currentTab === "settings" && (
+            <InternSettingsView
+              profile={store.profile}
+              isDarkMode={isDarkMode}
+              onToggleTheme={() => setIsDarkMode((prev) => !prev)}
+            />
+          )}
         </main>
       </div>
 

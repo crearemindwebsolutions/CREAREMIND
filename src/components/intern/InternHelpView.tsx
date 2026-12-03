@@ -10,6 +10,8 @@ import {
   ExternalLink,
   ShieldCheck,
   Zap,
+  Sun,
+  Moon,
 } from "lucide-react";
 import type { InternProfile } from "@/lib/intern-data";
 
@@ -158,7 +160,15 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
   );
 }
 
-export function InternSettingsView({ profile }: { profile: InternProfile }) {
+export function InternSettingsView({
+  profile,
+  isDarkMode = false,
+  onToggleTheme,
+}: {
+  profile: InternProfile;
+  isDarkMode?: boolean;
+  onToggleTheme?: () => void;
+}) {
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [standupAlerts, setStandupAlerts] = useState(true);
   const [reviewAlerts, setReviewAlerts] = useState(true);
@@ -168,9 +178,42 @@ export function InternSettingsView({ profile }: { profile: InternProfile }) {
       <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs">
         <h2 className="text-lg font-bold text-neutral-900">Account &amp; Notification Settings</h2>
         <p className="mt-0.5 text-xs text-neutral-500">
-          Manage your communication preferences and local portal session.
+          Manage your appearance, communication preferences, and local portal session.
         </p>
       </div>
+
+      {onToggleTheme && (
+        <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs space-y-3">
+          <h3 className="text-sm font-bold text-neutral-900 border-b border-neutral-100 pb-2">
+            Workspace Appearance
+          </h3>
+          <div className="flex items-center justify-between gap-4 text-xs">
+            <div>
+              <span className="font-semibold text-neutral-800 block">Theme Mode</span>
+              <span className="text-neutral-500 text-[11px]">
+                Currently using {isDarkMode ? "Dark Mode" : "Light Mode"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 px-3 py-1.5 text-xs font-semibold text-neutral-800 transition-colors cursor-pointer"
+            >
+              {isDarkMode ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-500" />
+                  <span>Switch to Light Mode</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5" />
+                  <span>Switch to Dark Mode</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs space-y-4">
         <h3 className="text-sm font-bold text-neutral-900 border-b border-neutral-100 pb-2">

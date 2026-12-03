@@ -369,4 +369,36 @@ describe("Admin access & role resolution", () => {
       "/logo-black.png"
     );
   });
+
+  it("shows and toggles Dark Mode / Light Mode inside Admin Console", async () => {
+    mockSession.user = makeUser({
+      id: "admin-1",
+      email: "gowthamandharshan4@gmail.com",
+      user_metadata: { full_name: "Gowtham" },
+    });
+
+    const AdminComponent = (AdminRoute as any).options.component;
+    const { container } = render(<AdminComponent />);
+
+    const toggleToDark = await screen.findByRole("button", { name: "Switch to dark mode" });
+    expect(toggleToDark).toBeTruthy();
+    expect(toggleToDark.textContent).toContain("Dark Mode");
+    expect(localStorage.getItem("creare_admin_theme")).toBe("light");
+    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-black.png");
+
+    fireEvent.click(toggleToDark);
+
+    const toggleToLight = screen.getByRole("button", { name: "Switch to light mode" });
+    expect(toggleToLight.textContent).toContain("Light Mode");
+    expect((container.firstElementChild as HTMLElement).classList.contains("portal-dark")).toBe(true);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(localStorage.getItem("creare_admin_theme")).toBe("dark");
+    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-white.png");
+
+    fireEvent.click(toggleToLight);
+    expect((container.firstElementChild as HTMLElement).classList.contains("portal-dark")).toBe(false);
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    expect(localStorage.getItem("creare_admin_theme")).toBe("light");
+    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-black.png");
+  });
 });

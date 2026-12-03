@@ -8,7 +8,7 @@ interface OfferLetterDocumentProps {
 
 export function OfferLetterDocument({ record }: OfferLetterDocumentProps) {
   return (
-    <div className="mx-auto max-w-3xl rounded-2xl border border-neutral-200 bg-white p-8 sm:p-12 text-neutral-900 shadow-sm print:border-0 print:shadow-none print:p-6">
+    <div className="printable-document-paper mx-auto max-w-3xl rounded-2xl border border-neutral-200 bg-white p-8 sm:p-12 text-neutral-900 shadow-sm print:border-0 print:shadow-none print:p-6">
       {/* Letterhead */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-neutral-900 pb-6">
         <div className="flex items-center gap-3">
