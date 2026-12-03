@@ -44,6 +44,7 @@ vi.mock("@/hooks/use-session", () => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: any) => ({ ...opts, options: opts }),
   useNavigate: () => vi.fn(),
+  useRouterState: ({ select }: any) => select({ location: { pathname: "/" } }),
   Link: ({ children, to, ...props }: any) => (
     <a href={to} {...props}>
       {children}
@@ -57,6 +58,9 @@ import { Logo, LogoMark } from "@/components/site/Logo";
 import { AdminInvoicesView } from "@/components/admin/AdminInvoicesView";
 import type { AdminInvoice } from "@/lib/admin-invoices";
 import { InternWorkspacePage } from "@/routes/intern";
+import { SiteThemeProvider } from "@/hooks/use-site-theme";
+import { Header } from "@/components/site/Header";
+import { Footer } from "@/components/site/Footer";
 
 function makeUser(overrides: Partial<User>): User {
   return {
@@ -400,5 +404,32 @@ describe("Admin access & role resolution", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     expect(localStorage.getItem("creare_admin_theme")).toBe("light");
     expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-black.png");
+  });
+
+  it("shows Dark / Light toggle in Main Website Header navbar and switches logos & storage", () => {
+    const { container } = render(
+      <SiteThemeProvider>
+        <Header />
+        <Footer />
+      </SiteThemeProvider>
+    );
+
+    const toLightBtn = screen.getByRole("button", { name: "Switch to light mode" });
+    expect(toLightBtn).toBeTruthy();
+    expect(localStorage.getItem("creare_site_theme")).toBe("dark");
+    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-white.png");
+    expect(container.querySelector("footer img")?.getAttribute("src")).toBe("/logo-white.png");
+
+    fireEvent.click(toLightBtn);
+
+    const toDarkBtn = screen.getByRole("button", { name: "Switch to dark mode" });
+    expect(toDarkBtn).toBeTruthy();
+    expect(localStorage.getItem("creare_site_theme")).toBe("light");
+    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-black.png");
+    expect(container.querySelector("footer img")?.getAttribute("src")).toBe("/logo-black.png");
+
+    fireEvent.click(toDarkBtn);
+    expect(localStorage.getItem("creare_site_theme")).toBe("dark");
+    expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-white.png");
   });
 });

@@ -657,3 +657,142 @@ body,
 .portal-dark .printable-document-paper .text-neutral-500 {
   color: #6b7280 !important;
 }
+
+/* Public Website Light Mode (toggled from Header navbar) */
+html.site-light {
+  color-scheme: light;
+  --background: #f8f7f4;
+  --foreground: #111111;
+  --surface: #ffffff;
+  --surface-2: #f1efea;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #111111;
+  --primary-foreground: #ffffff;
+  --secondary: #f1efea;
+  --secondary-foreground: #111111;
+  --muted: #f1efea;
+  --muted-foreground: #52525b;
+  --accent: #f1efea;
+  --accent-foreground: #111111;
+  --border: rgba(17, 17, 17, 0.12);
+  --input: rgba(17, 17, 17, 0.16);
+}
+
+html.site-light body {
+  background-color: #f8f7f4 !important;
+  color: #111111 !important;
+}
+
+html.site-light main section.bg-black,
+html.site-light main section.bg-\[\#07080a\],
+html.site-light main section.bg-\[\#0c0a09\],
+html.site-light main section.bg-\[\#050b07\] {
+  background-color: #f8f7f4 !important;
+  color: #111111 !important;
+}
+
+html.site-light main .bg-black:not(.bg-black\/55):not(.bg-black\/75):not(.bg-black\/15) {
+  background-color: #f8f7f4 !important;
+}
+
+html.site-light main .bg-neutral-950,
+html.site-light main .bg-neutral-900\/80 {
+  background-color: #ffffff !important;
+  color: #111111 !important;
+}
+
+html.site-light main section.bg-black .text-white,
+html.site-light main section.bg-\[\#0c0a09\] .text-white,
+html.site-light main section.bg-\[\#050b07\] .text-white,
+html.site-light main section.bg-black .text-white\/80,
+html.site-light main section.bg-\[\#0c0a09\] .text-white\/80,
+html.site-light main section.bg-\[\#050b07\] .text-white\/80,
+html.site-light main section.bg-black .text-neutral-300,
+html.site-light main section.bg-black .text-neutral-400 {
+  color: #111111 !important;
+}
+
+html.site-light main section.bg-black .text-neutral-400,
+html.site-light main section.bg-black .text-neutral-300 {
+  color: #52525b !important;
+}
+
+html.site-light main section.bg-black .border-white\/10,
+html.site-light main section.bg-black .border-white\/20,
+html.site-light main section.bg-black .border-white\/50,
+html.site-light main section.bg-\[\#0c0a09\] .border-white\/50 {
+  border-color: rgba(17, 17, 17, 0.16) !important;
+}
+
+html.site-light main .bg-black\/75 {
+  background-color: rgba(248, 247, 244, 0.88) !important;
+}
+
+html.site-light footer .bg-card\/60 {
+  background-color: #ffffff !important;
+  border-color: rgba(17, 17, 17, 0.12) !important;
+}
+
+html.site-light .btn-solid {
+  background-color: #111111 !important;
+  color: #ffffff !important;
+}
+
+/* Public Website Dark Mode support on traditionally light inner pages (/profile, /services, /about, /careers, /contact, /templates) */
+html.site-dark .bg-paper {
+  background-color: #0b0d10 !important;
+  color: #f5f5f5 !important;
+}
+
+html.site-dark .bg-paper\/95 {
+  background-color: rgba(11, 13, 16, 0.95) !important;
+}
+
+html.site-dark .bg-paper-2,
+html.site-dark .bg-paper-2\/70,
+html.site-dark .bg-paper-2\/60,
+html.site-dark .bg-\[\#FAF8F5\],
+html.site-dark .bg-\[\#EAE9E7\],
+html.site-dark .bg-\[\#EAE9E7\]\/95 {
+  background-color: #14171c !important;
+  color: #f5f5f5 !important;
+}
+
+html.site-dark .text-ink {
+  color: #f5f5f5 !important;
+}
+
+html.site-dark .text-ink-muted {
+  color: #a1a1aa !important;
+}
+
+html.site-dark .border-ink\/10,
+html.site-dark .border-ink\/15,
+html.site-dark .border-ink\/20,
+html.site-dark .border-black\/8,
+html.site-dark .border-black\/10,
+html.site-dark .border-black\/15 {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html.site-dark .bg-black\/5 {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html.site-dark section.bg-\[\#EAE9E7\] .text-neutral-900,
+html.site-dark section.bg-\[\#FAF8F5\] .text-neutral-900,
+html.site-dark div.bg-\[\#FAF8F5\] .text-neutral-900,
+html.site-dark section.bg-\[\#EAE9E7\] .text-neutral-800,
+html.site-dark div.bg-\[\#FAF8F5\] .text-neutral-800 {
+  color: #f5f5f5 !important;
+}
+
+html.site-dark section.bg-\[\#EAE9E7\] .text-neutral-700,
+html.site-dark section.bg-\[\#EAE9E7\] .text-neutral-600,
+html.site-dark div.bg-\[\#FAF8F5\] .text-neutral-700,
+html.site-dark div.bg-\[\#FAF8F5\] .text-neutral-600 {
+  color: #a1a1aa !important;
+}

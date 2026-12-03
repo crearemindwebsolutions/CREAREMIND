@@ -7,10 +7,12 @@ import { CursorZone } from "./CustomCursor";
 import { GetStartedLink } from "./GetStartedLink";
 import { toast } from "sonner";
 import { useSiteContent, DATABASE_HERO_VIDEOS, LEGACY_AI_MEDIA_BLACKLIST } from "@/lib/site-content";
+import { useSiteTheme } from "@/hooks/use-site-theme";
 
 export function Hero() {
   const navigate = useNavigate();
   const { content } = useSiteContent();
+  const { isLight } = useSiteTheme();
   const mockups = getMockups(content.hero?.cards);
   const N = mockups.length;
 
@@ -110,12 +112,20 @@ export function Hero() {
   return (
     <section
       ref={root}
-      className="relative overflow-hidden pt-16 bg-[#07080a]"
-      style={{ backgroundColor: "#07080a" }}
+      className={`relative overflow-hidden pt-16 transition-colors duration-300 ${
+        isLight ? "bg-[#F8F7F4] text-neutral-900" : "bg-[#07080a] text-white"
+      }`}
+      style={{ backgroundColor: isLight ? "#F8F7F4" : "#07080a" }}
       aria-label="Introduction"
     >
       {/* Background crossfade */}
-      <div className="absolute inset-0 bg-[#07080a]" style={{ backgroundColor: "#07080a" }} aria-hidden>
+      <div
+        className={`absolute inset-0 transition-colors duration-300 ${
+          isLight ? "bg-[#F8F7F4]" : "bg-[#07080a]"
+        }`}
+        style={{ backgroundColor: isLight ? "#F8F7F4" : "#07080a" }}
+        aria-hidden
+      >
         {vids.map((url, i) => {
           const isActive = i === bgIdx;
           const shouldLoad = isActive || i === (bgIdx + 1) % vids.length;
@@ -152,12 +162,22 @@ export function Hero() {
             </div>
           );
         })}
-        <div className="scrim absolute inset-0" />
+        <div
+          className={
+            isLight
+              ? "absolute inset-0 bg-gradient-to-b from-[#F8F7F4]/92 via-[#F8F7F4]/86 to-[#F8F7F4]/95 backdrop-blur-xs"
+              : "scrim absolute inset-0"
+          }
+        />
       </div>
 
       {/* Top Headline, Button, and Subtitle matching reference */}
       <div ref={textRef} className="relative z-10 flex flex-col items-center px-4 pt-16 sm:pt-20 md:pt-24 text-center">
-        <h1 className="max-w-[14ch] text-[38px] sm:text-[54px] md:text-[68px] lg:text-[76px] font-medium leading-[1.02] tracking-[-0.035em] text-white">
+        <h1
+          className={`max-w-[14ch] text-[38px] sm:text-[54px] md:text-[68px] lg:text-[76px] font-medium leading-[1.02] tracking-[-0.035em] ${
+            isLight ? "text-neutral-900" : "text-white"
+          }`}
+        >
           {content.hero?.heading || (
             <>
               We build apps,<br />sites & software
@@ -165,18 +185,32 @@ export function Hero() {
           )}
         </h1>
         <div className="mt-6 sm:mt-7 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
-          <GetStartedLink className="btn-solid !h-[48px] !w-[190px] sm:!w-[200px] !px-0 !py-0 !text-[13px] sm:!text-[14px] font-semibold tracking-wider">
+          <GetStartedLink
+            className={
+              isLight
+                ? "inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center bg-neutral-900 text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider text-white transition-all hover:bg-neutral-800 active:scale-95"
+                : "btn-solid !h-[48px] !w-[190px] sm:!w-[200px] !px-0 !py-0 !text-[13px] sm:!text-[14px] font-semibold tracking-wider"
+            }
+          >
             Get Started
           </GetStartedLink>
           <Link
             to="/services"
-            className="inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center border border-white/30 bg-white/10 text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm transition-all hover:bg-white hover:text-ink active:scale-95"
+            className={`inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center border text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 ${
+              isLight
+                ? "border-neutral-300 bg-white/85 text-neutral-900 hover:bg-neutral-900 hover:text-white"
+                : "border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
+            }`}
           >
             Our Services
           </Link>
           <Link
             to="/templates"
-            className="inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center border border-white/30 bg-white/10 text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider text-white backdrop-blur-sm transition-all hover:bg-white hover:text-ink active:scale-95"
+            className={`inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center border text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 ${
+              isLight
+                ? "border-neutral-300 bg-white/85 text-neutral-900 hover:bg-neutral-900 hover:text-white"
+                : "border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
+            }`}
           >
             Our Works
           </Link>
