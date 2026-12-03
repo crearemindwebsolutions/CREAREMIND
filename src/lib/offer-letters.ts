@@ -116,50 +116,66 @@ export async function fetchOfferLetterById(id: string): Promise<OfferLetterRecor
   return getStoredOfferLetters().find((o) => o.id === cleanId) || null;
 }
 
+export interface OfferEmailDispatchResult {
+  sent: boolean;
+  provider?: "resend";
+  reason?: string;
+}
+
 export async function dispatchOfferLetterEmail(
   record: OfferLetterRecord
-): Promise<boolean> {
+): Promise<OfferEmailDispatchResult> {
   const offerUrl = getOfferLetterPublicUrl(record.id);
   const workspaceUrl = "https://crearemind.in/auth?redirect=/intern";
 
   try {
-    const payload = {
-      _subject: `🎉 Official Internship Offer Letter — ${record.roleTitle} at Creare Mind (${record.id})`,
-      _replyto: CAREER_SENDER_EMAIL,
-      "Sent From": `Creare Mind Careers <${CAREER_SENDER_EMAIL}>`,
-      "Offer Letter ID": record.id,
-      "Candidate Name": record.candidateName,
-      "Role / Domain": `${record.roleTitle} (${record.domain})`,
-      "Institution": record.collegeName || "—",
-      "Duration & Mode": `${record.duration} · ${record.workMode}`,
-      "Internship Dates": `${record.startDate} to ${record.endDate}`,
-      "Assigned Mentor": record.mentorName,
-      "Official Offer Letter & PDF": offerUrl,
-      "Intern Workspace Login": workspaceUrl,
-      "Contact / Reply To": CAREER_SENDER_EMAIL,
-      "Message":
-        record.customNote ||
-        `Congratulations ${record.candidateName}! You have been selected for the ${record.roleTitle} position at Creare Mind Studio & Engineering. View and download your official Offer Letter at ${offerUrl}, and sign in to your Intern Workspace at ${workspaceUrl}. For any queries, reply to ${CAREER_SENDER_EMAIL}.`,
-      _captcha: "false",
-      _template: "table",
+    const res = await fetch("/api/send-offer-letter", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        id: record.id,
+        candidateName: record.candidateName,
+        candidateEmail: record.candidateEmail.trim().toLowerCase(),
+        roleTitle: record.roleTitle,
+        domain: record.domain,
+        collegeName: record.collegeName,
+        duration: record.duration,
+        startDate: record.startDate,
+        endDate: record.endDate,
+        workMode: record.workMode,
+        mentorName: record.mentorName,
+        offerUrl,
+        workspaceUrl,
+        customNote: record.customNote,
+      }),
+    });
+
+    const data = (await res.json().catch(() => null)) as {
+      sent?: unknown;
+      provider?: "resend";
+      reason?: string;
+    } | null;
+
+    if (res.ok && data?.sent === true) {
+      return { sent: true, provider: data.provider };
+    }
+
+    return {
+      sent: false,
+      reason:
+        typeof data?.reason === "string" && data.reason
+          ? data.reason
+          : "Automated server email delivery is not configured",
     };
-
-    const res = await fetch(
-      `https://formsubmit.co/ajax/${encodeURIComponent(record.candidateEmail.trim().toLowerCase())}`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify(payload),
-      }
-    );
-
-    return res.ok;
   } catch (err) {
     console.warn("Offer letter email dispatch warning:", err);
-    return false;
+    return {
+      sent: false,
+      reason: err instanceof Error ? err.message : "Email dispatch request failed",
+    };
   }
 }
 
@@ -183,7 +199,7 @@ export interface IssueOfferLetterInput {
 
 export async function issueAndSendOfferLetter(
   input: IssueOfferLetterInput
-): Promise<{ record: OfferLetterRecord; emailSent: boolean }> {
+): Promise<{ record: OfferLetterRecord; emailSent: boolean; emailError?: string }> {
   const id = `CM-OFR-${Math.floor(10000 + Math.random() * 90000)}`;
   const now = new Date();
   const issuedDate = now.toLocaleDateString("en-GB", {
@@ -225,8 +241,11 @@ export async function issueAndSendOfferLetter(
   };
 
   let emailSent = false;
+  let emailError: string | undefined;
   if (input.sendEmail !== false && record.candidateEmail.includes("@")) {
-    emailSent = await dispatchOfferLetterEmail(record);
+    const dispatchResult = await dispatchOfferLetterEmail(record);
+    emailSent = dispatchResult.sent;
+    emailError = dispatchResult.reason;
     record.emailStatus = emailSent ? "Sent" : "Pending Activation";
   }
 
@@ -246,7 +265,7 @@ export async function issueAndSendOfferLetter(
     console.warn("Failed to save offer letter to cloud:", err);
   }
 
-  return { record, emailSent };
+  return { record, emailSent, emailError };
 }
 
 export async function deleteOfferLetterFromCloud(id: string): Promise<boolean> {
@@ -265,7 +284,10 @@ export async function deleteOfferLetterFromCloud(id: string): Promise<boolean> {
   }
 }
 
-export function buildOfferLetterMailtoUrl(record: OfferLetterRecord): string {
+function buildOfferLetterEmailContent(record: OfferLetterRecord): {
+  subject: string;
+  body: string;
+} {
   const offerUrl = getOfferLetterPublicUrl(record.id);
   const subject = `Official Internship Offer Letter — ${record.roleTitle} at Creare Mind (${record.id})`;
   const body = [
@@ -290,7 +312,18 @@ export function buildOfferLetterMailtoUrl(record: OfferLetterRecord): string {
     `Gowthaman PR — Founder & Head of Engineering, Creare Mind (crearemind.in)`,
   ].join("\n");
 
+  return { subject, body };
+}
+
+export function buildOfferLetterMailtoUrl(record: OfferLetterRecord): string {
+  const { subject, body } = buildOfferLetterEmailContent(record);
   return `mailto:${encodeURIComponent(record.candidateEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+/** Builds a Gmail Web Compose URL prefilled with the offer letter details for instant delivery. */
+export function buildOfferLetterGmailUrl(record: OfferLetterRecord): string {
+  const { subject, body } = buildOfferLetterEmailContent(record);
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(record.candidateEmail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 export function buildOfferLetterWhatsAppUrl(record: OfferLetterRecord): string {

@@ -21,8 +21,9 @@ import {
   dispatchOfferLetterEmail,
   deleteOfferLetterFromCloud,
   getOfferLetterPublicUrl,
-  buildOfferLetterMailtoUrl,
+  buildOfferLetterGmailUrl,
   buildOfferLetterWhatsAppUrl,
+  saveStoredOfferLetters,
   CAREER_SENDER_EMAIL,
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
@@ -48,6 +49,7 @@ export function AdminOfferLettersView({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [previewRecord, setPreviewRecord] = useState<OfferLetterRecord | null>(null);
   const [sending, setSending] = useState(false);
+  const [resendingId, setResendingId] = useState<string | null>(null);
 
   // Manual Form State
   const [candidateName, setCandidateName] = useState("");
@@ -111,7 +113,7 @@ export function AdminOfferLettersView({
 
     setSending(true);
     try {
-      const { record, emailSent } = await issueAndSendOfferLetter({
+      const { record, emailSent, emailError } = await issueAndSendOfferLetter({
         candidateName,
         candidateEmail,
         candidatePhone,
@@ -138,11 +140,13 @@ export function AdminOfferLettersView({
         "Offer Letters",
         `Issued ${record.id} to ${record.candidateEmail}`
       );
-      toast.success(
-        emailSent
-          ? `Offer Letter ${record.id} issued & emailed to ${record.candidateEmail}!`
-          : `Offer Letter ${record.id} issued! Use Print PDF, Gmail, or WhatsApp to share.`
-      );
+      if (emailSent) {
+        toast.success(`Offer Letter ${record.id} issued & emailed to ${record.candidateEmail}!`);
+      } else {
+        toast.info(
+          `Offer Letter ${record.id} created! Click "Gmail" to send to ${record.candidateEmail} (${emailError || "auto-mailer not configured"}).`
+        );
+      }
     } catch {
       toast.error("Failed to issue offer letter.");
     } finally {
@@ -151,12 +155,26 @@ export function AdminOfferLettersView({
   };
 
   const handleResendEmail = async (record: OfferLetterRecord) => {
-    const ok = await dispatchOfferLetterEmail(record);
-    if (ok) {
-      toast.success(`Offer Letter email dispatched to ${record.candidateEmail}`);
-    } else {
-      toast.info("Opening your email client to send directly to the candidate.");
-      window.open(buildOfferLetterMailtoUrl(record), "_blank");
+    setResendingId(record.id);
+    try {
+      const result = await dispatchOfferLetterEmail(record);
+      const nextStatus: OfferLetterRecord["emailStatus"] = result.sent ? "Sent" : "Pending Activation";
+      const updated = offerLetters.map((o) =>
+        o.id === record.id ? { ...o, emailStatus: nextStatus } : o
+      );
+      onOfferLettersChange(updated);
+      saveStoredOfferLetters(updated);
+
+      if (result.sent) {
+        toast.success(`Offer Letter email sent to ${record.candidateEmail}`);
+      } else {
+        toast.info(
+          `Auto-email server not configured (${result.reason || "missing RESEND_API_KEY"}). Opening Gmail compose for ${record.candidateEmail}.`
+        );
+        window.open(buildOfferLetterGmailUrl(record), "_blank", "noopener,noreferrer");
+      }
+    } finally {
+      setResendingId(null);
     }
   };
 
@@ -278,14 +296,21 @@ export function AdminOfferLettersView({
                 </button>
                 <button
                   type="button"
+                  disabled={resendingId === rec.id}
                   onClick={() => handleResendEmail(rec)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-60 cursor-pointer"
                 >
-                  <Mail className="h-3.5 w-3.5" />
-                  Send Email
+                  {resendingId === rec.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Mail className="h-3.5 w-3.5" />
+                  )}
+                  {resendingId === rec.id ? "Sending..." : "Send Email"}
                 </button>
                 <a
-                  href={buildOfferLetterMailtoUrl(rec)}
+                  href={buildOfferLetterGmailUrl(rec)}
+                  target="_blank"
+                  rel="noreferrer"
                   className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
                 >
                   <Send className="h-3.5 w-3.5" />

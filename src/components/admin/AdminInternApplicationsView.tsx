@@ -108,11 +108,15 @@ export function AdminInternApplicationsView({
     onOfferLetterIssued?.(record);
 
     await handleStatusChange(app, "Approved as Intern");
-    toast.success(
-      emailSent
-        ? `${app.fullName} approved as Intern & Offer Letter (${record.id}) emailed automatically!`
-        : `${app.fullName} approved as Intern & Offer Letter (${record.id}) generated! Check Offer Letters tab to print or send via Gmail/WhatsApp.`
-    );
+    if (emailSent) {
+      toast.success(
+        `${app.fullName} approved as Intern & Offer Letter (${record.id}) emailed automatically!`
+      );
+    } else {
+      toast.info(
+        `${app.fullName} approved as Intern & Offer Letter (${record.id}) generated! Open Offer Letters tab and click Gmail / Send Email to deliver.`
+      );
+    }
   };
 
   const handleDelete = async (app: InternshipApplication) => {

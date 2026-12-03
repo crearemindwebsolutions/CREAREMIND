@@ -61,6 +61,9 @@ import { InternWorkspacePage } from "@/routes/intern";
 import { SiteThemeProvider } from "@/hooks/use-site-theme";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
+import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView";
+import { buildOfferLetterGmailUrl, type OfferLetterRecord } from "@/lib/offer-letters";
+import { handleSendOfferLetterRequest } from "@/lib/server-email";
 
 function makeUser(overrides: Partial<User>): User {
   return {
@@ -431,5 +434,116 @@ describe("Admin access & role resolution", () => {
     fireEvent.click(toDarkBtn);
     expect(localStorage.getItem("creare_site_theme")).toBe("dark");
     expect(container.querySelector("header img")?.getAttribute("src")).toBe("/logo-white.png");
+  });
+
+  it("does not fake Email Dispatched and opens Gmail compose when server mailer is unconfigured", async () => {
+    const sampleOffer: OfferLetterRecord = {
+      id: "CM-OFR-90001",
+      candidateName: "Karthik S",
+      candidateEmail: "karthik@example.com",
+      candidatePhone: "+91 98765 43210",
+      collegeName: "Anna University",
+      domain: "Full-Stack Web",
+      roleTitle: "Full-Stack Web Intern",
+      duration: "1 Month",
+      startDate: "05 Dec 2026",
+      endDate: "04 Jan 2027",
+      stipend: "Performance-Based",
+      workMode: "Remote",
+      mentorName: "Gowthaman PR",
+      issuedDate: "03 Dec 2026",
+      emailStatus: "Sent",
+      timestamp: Date.now(),
+    };
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          sent: false,
+          reason: "Server email provider (RESEND_API_KEY) is not configured",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const onOfferLettersChange = vi.fn();
+
+    render(
+      <AdminOfferLettersView
+        offerLetters={[sampleOffer]}
+        onOfferLettersChange={onOfferLettersChange}
+        applications={[]}
+        adminEmail="gowthamandharshan4@gmail.com"
+      />
+    );
+
+    const gmailLink = screen.getByRole("link", { name: /Gmail/i });
+    expect(gmailLink.getAttribute("href")).toBe(buildOfferLetterGmailUrl(sampleOffer));
+    expect(gmailLink.getAttribute("href")).toContain("https://mail.google.com/mail/");
+
+    fireEvent.click(screen.getByRole("button", { name: /Send Email/i }));
+
+    await waitFor(() => {
+      expect(onOfferLettersChange).toHaveBeenCalled();
+      expect(openSpy).toHaveBeenCalledWith(
+        buildOfferLetterGmailUrl(sampleOffer),
+        "_blank",
+        "noopener,noreferrer"
+      );
+    });
+
+    const updatedList = onOfferLettersChange.mock.calls[0][0] as OfferLetterRecord[];
+    expect(updatedList[0].emailStatus).toBe("Pending Activation");
+
+    fetchMock.mockRestore();
+    openSpy.mockRestore();
+  });
+
+  it("handles /api/send-offer-letter server dispatch via Resend when RESEND_API_KEY is present", async () => {
+    const reqPayload = {
+      id: "CM-OFR-90002",
+      candidateName: "Priya R",
+      candidateEmail: "priya@example.com",
+      roleTitle: "UI/UX Intern",
+      domain: "Product Design",
+      duration: "2 Months",
+      startDate: "10 Dec 2026",
+      endDate: "10 Feb 2027",
+      workMode: "Hybrid",
+      mentorName: "Gowthaman PR",
+      offerUrl: "https://crearemind.in/offer-letter?id=CM-OFR-90002",
+    };
+
+    // Without API key -> honest { sent: false }
+    const noKeyRes = await handleSendOfferLetterRequest(
+      new Request("https://crearemind.in/api/send-offer-letter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(reqPayload),
+      }),
+      {}
+    );
+    const noKeyData = (await noKeyRes.json()) as { sent: boolean; reason?: string };
+    expect(noKeyData.sent).toBe(false);
+    expect(noKeyData.reason).toContain("RESEND_API_KEY");
+
+    // With API key -> posts to api.resend.com/emails
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "re_12345" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    const withKeyRes = await handleSendOfferLetterRequest(
+      new Request("https://crearemind.in/api/send-offer-letter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(reqPayload),
+      }),
+      { RESEND_API_KEY: "re_test_key" }
+    );
+    const withKeyData = (await withKeyRes.json()) as { sent: boolean; provider?: string; id?: string };
+    expect(withKeyData).toEqual({ sent: true, provider: "resend", id: "re_12345" });
+    fetchMock.mockRestore();
   });
 });
