@@ -306,6 +306,18 @@ describe("Admin access & role resolution", () => {
     expect(sheet?.textContent).toContain("support@crearemind.in");
     expect(sheet?.textContent).not.toContain("Aaron Loeb");
     expect(sheet?.textContent).not.toContain("Studio Shodwe");
+    expect(sheet?.textContent).toContain("Tax (18%)");
+    expect(sheet?.textContent).toContain("₹35,400");
+
+    // Toggle to Without Tax right inside the invoice preview
+    fireEvent.click(screen.getByText("Without Tax"));
+    expect(sheet?.textContent).not.toContain("Tax (18%)");
+    expect(sheet?.textContent).toContain("₹30,000");
+
+    // Toggle back to With Tax
+    fireEvent.click(screen.getByText(/With Tax/i));
+    expect(sheet?.textContent).toContain("Tax (18%)");
+    expect(sheet?.textContent).toContain("₹35,400");
 
     fireEvent.click(screen.getByText("Print / Save PDF"));
     await waitFor(() => {

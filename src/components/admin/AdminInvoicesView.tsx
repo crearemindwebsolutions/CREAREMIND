@@ -262,6 +262,45 @@ export function AdminInvoicesView({
     return dateStr;
   };
 
+  const handleTogglePreviewTax = (withTax: boolean) => {
+    if (!previewInvoice) return;
+    const nextGstPercent = withTax
+      ? previewInvoice.gstPercent > 0
+        ? previewInvoice.gstPercent
+        : 18
+      : 0;
+    const subtotal = previewInvoice.subtotal || 0;
+    const nextGstAmount = Math.round((subtotal * nextGstPercent) / 100);
+    const nextTotal = subtotal + nextGstAmount;
+    const updatedInvoice: AdminInvoice = {
+      ...previewInvoice,
+      gstPercent: nextGstPercent,
+      gstAmount: nextGstAmount,
+      total: nextTotal,
+      amountPaid:
+        previewInvoice.status === "Paid" ? nextTotal : previewInvoice.amountPaid,
+    };
+    const updatedList = invoices.map((inv) =>
+      inv.id === updatedInvoice.id ? updatedInvoice : inv
+    );
+    setPreviewInvoice(updatedInvoice);
+    onInvoicesChange(updatedList);
+    saveInvoicesList(updatedList);
+    recordAdminLog(
+      adminEmail,
+      "Updated Invoice Tax",
+      "Invoices",
+      `${updatedInvoice.invoiceNumber} switched to ${
+        withTax ? `With Tax (${nextGstPercent}%)` : "Without Tax"
+      }`
+    );
+    toast.success(
+      withTax
+        ? `Invoice updated: With Tax (${nextGstPercent}%)`
+        : "Invoice updated: Without Tax (0%)"
+    );
+  };
+
   const handlePrintInvoice = () => {
     if (typeof window === "undefined") return;
     document.body.classList.add("printing-invoice");
@@ -504,7 +543,7 @@ export function AdminInvoicesView({
           >
             <div className="relative w-full max-w-[840px] rounded-2xl border border-neutral-200 bg-neutral-100 text-neutral-900 shadow-2xl max-h-[94vh] flex flex-col overflow-hidden print:max-w-full print:w-full print:max-h-none print:rounded-none print:border-0 print:shadow-none print:bg-white print:block print:overflow-visible">
               {/* Modal Controls */}
-              <div className="no-print flex items-center justify-between px-5 py-3.5 bg-white border-b border-neutral-200 shrink-0">
+              <div className="no-print flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-white border-b border-neutral-200 shrink-0">
                 <div className="flex items-center gap-2.5">
                   <span className="text-xs font-bold text-neutral-700 uppercase tracking-wider">
                     Invoice Document Preview
@@ -513,7 +552,37 @@ export function AdminInvoicesView({
                     A4 Ready
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Direct With Tax / Without Tax Toggle inside Invoice Preview */}
+                  <div
+                    role="group"
+                    aria-label="Invoice Tax Mode"
+                    className="inline-flex items-center rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 text-[11px] font-semibold"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePreviewTax(true)}
+                      className={`rounded-md px-2.5 py-1 transition-all cursor-pointer ${
+                        previewInvoice.gstPercent > 0
+                          ? "bg-[#6B001A] text-white shadow-2xs"
+                          : "text-neutral-600 hover:text-neutral-900"
+                      }`}
+                    >
+                      With Tax ({previewInvoice.gstPercent > 0 ? previewInvoice.gstPercent : 18}%)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTogglePreviewTax(false)}
+                      className={`rounded-md px-2.5 py-1 transition-all cursor-pointer ${
+                        previewInvoice.gstPercent === 0
+                          ? "bg-neutral-900 text-white shadow-2xs"
+                          : "text-neutral-600 hover:text-neutral-900"
+                      }`}
+                    >
+                      Without Tax
+                    </button>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => handleWhatsAppInvoice(previewInvoice)}
@@ -951,7 +1020,7 @@ export function AdminInvoicesView({
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="font-bold text-neutral-800 block mb-1">Status</label>
                   <select
@@ -966,17 +1035,6 @@ export function AdminInvoicesView({
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-neutral-800 block mb-1">GST Rate</label>
-                  <select
-                    value={formGstPercent}
-                    onChange={(e) => setFormGstPercent(Number(e.target.value))}
-                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900"
-                  >
-                    <option value={18}>18% GST (Standard)</option>
-                    <option value={0}>0% (Exempt / SEZ / Export)</option>
-                  </select>
-                </div>
-                <div>
                   <label className="font-bold text-neutral-800 block mb-1">Due Date</label>
                   <input
                     type="date"
@@ -985,6 +1043,65 @@ export function AdminInvoicesView({
                     className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900"
                   />
                 </div>
+              </div>
+
+              {/* Tax Option (With Tax / Without Tax) + Live Summary */}
+              <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-neutral-800">Tax Option</span>
+                  <div className="inline-flex items-center rounded-lg border border-neutral-200 bg-white p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setFormGstPercent(formGstPercent > 0 ? formGstPercent : 18)}
+                      className={`rounded-md px-3 py-1 transition-all cursor-pointer ${
+                        formGstPercent > 0
+                          ? "bg-[#6B001A] text-white shadow-2xs"
+                          : "text-neutral-600 hover:text-neutral-900"
+                      }`}
+                    >
+                      With Tax
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormGstPercent(0)}
+                      className={`rounded-md px-3 py-1 transition-all cursor-pointer ${
+                        formGstPercent === 0
+                          ? "bg-neutral-900 text-white shadow-2xs"
+                          : "text-neutral-600 hover:text-neutral-900"
+                      }`}
+                    >
+                      Without Tax
+                    </button>
+                  </div>
+                </div>
+
+                {formGstPercent > 0 && (
+                  <div>
+                    <label className="font-semibold text-neutral-700 block mb-1">Tax / GST Rate</label>
+                    <select
+                      value={formGstPercent}
+                      onChange={(e) => setFormGstPercent(Number(e.target.value))}
+                      className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900"
+                    >
+                      <option value={18}>18% GST (Standard)</option>
+                      <option value={12}>12% GST</option>
+                      <option value={5}>5% GST</option>
+                    </select>
+                  </div>
+                )}
+
+                {(() => {
+                  const sub = formItems.reduce((acc, i) => acc + (i.amount || 0), 0);
+                  const tax = Math.round((sub * formGstPercent) / 100);
+                  const tot = sub + tax;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-200 text-[11px] text-neutral-700">
+                      <span>Sub-Total: <strong className="font-mono text-neutral-900">₹{sub.toLocaleString("en-IN")}</strong></span>
+                      <span>Tax ({formGstPercent}%): <strong className="font-mono text-neutral-900">₹{tax.toLocaleString("en-IN")}</strong></span>
+                      <span>Total: <strong className="font-mono text-[#6B001A] text-xs">₹{tot.toLocaleString("en-IN")}</strong></span>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>
