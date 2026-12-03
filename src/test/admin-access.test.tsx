@@ -273,7 +273,7 @@ describe("Admin access & role resolution", () => {
       amountPaid: 0,
       currency: "INR",
       notes: "Phase 1 payment due on delivery.",
-      upiId: "8072719603@upi",
+      upiId: "6382068495@upi",
       createdAt: Date.now(),
     };
 

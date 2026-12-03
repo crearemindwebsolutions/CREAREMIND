@@ -220,7 +220,7 @@ export function AdminInvoicesView({
         amountPaid,
         currency: "INR",
         notes: formNotes,
-        upiId: "8072719603@upi",
+        upiId: "6382068495@upi",
         createdAt: Date.now(),
       };
       const updated = [newInv, ...invoices];
@@ -243,7 +243,7 @@ export function AdminInvoicesView({
   };
 
   const handleWhatsAppInvoice = (inv: AdminInvoice) => {
-    const text = `Hello ${inv.clientName}, your Creare Mind invoice ${inv.invoiceNumber} for ₹${inv.total.toLocaleString("en-IN")} is ready. You can complete settlement via UPI: 8072719603@upi or bank transfer. Contact: +91 63820 68495.`;
+    const text = `Hello ${inv.clientName}, your Creare Mind invoice ${inv.invoiceNumber} for ₹${inv.total.toLocaleString("en-IN")} is ready. You can complete settlement via UPI: 6382068495@upi or bank transfer. Contact: +91 63820 68495.`;
     const url = buildWhatsAppLink(inv.clientPhone, text);
     window.open(url, "_blank");
   };
@@ -326,7 +326,7 @@ export function AdminInvoicesView({
               Financial &amp; Billing Desk
             </span>
             <span className="text-xs text-neutral-400 font-mono">
-              UPI 8072719603@upi Active
+              UPI 6382068495@upi Active
             </span>
           </div>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
@@ -813,7 +813,7 @@ export function AdminInvoicesView({
                           <p>
                             UPI ID:{" "}
                             <span className="font-medium text-neutral-900">
-                              {previewInvoice.upiId || "8072719603@upi"}
+                              {previewInvoice.upiId || "6382068495@upi"}
                             </span>
                           </p>
                           {previewInvoice.paymentBankDetails ? (
