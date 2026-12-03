@@ -4,6 +4,7 @@ import { useSession } from "@/hooks/use-session";
 import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
 import { isAdmin, PRIMARY_ADMIN_EMAIL } from "@/lib/admin";
+import { getUserRoleAsync } from "@/lib/admin-users";
 import { format8DigitUserId } from "@/lib/user-id";
 import {
   useSiteContent,
@@ -208,7 +209,40 @@ type AdminTab =
 function AdminPage() {
   const { user, ready } = useSession();
   const navigate = useNavigate();
-  const userIsAdmin = isAdmin(user);
+  const [resolvedRoleState, setResolvedRoleState] = useState<{
+    email: string;
+    role: string;
+  } | null>(null);
+
+  const currentEmail = user?.email?.trim().toLowerCase() ?? "";
+  const directAdmin = isAdmin(user);
+
+  useEffect(() => {
+    if (!currentEmail || directAdmin) return;
+    let cancelled = false;
+    getUserRoleAsync(currentEmail)
+      .then((role) => {
+        if (!cancelled) {
+          setResolvedRoleState({ email: currentEmail, role });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setResolvedRoleState({ email: currentEmail, role: "Customer" });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentEmail, directAdmin]);
+
+  const asyncRole =
+    resolvedRoleState && resolvedRoleState.email === currentEmail
+      ? resolvedRoleState.role
+      : null;
+  const roleLoading = Boolean(currentEmail && !directAdmin && asyncRole === null);
+  const userIsAdmin =
+    directAdmin || asyncRole === "Super Admin" || asyncRole === "Admin";
 
   const { content, updateContent, updateSection, resetToDefaults } = useSiteContent();
 
@@ -521,7 +555,7 @@ function AdminPage() {
 
   // Automatically sync real authenticated session user into directory
   useEffect(() => {
-    if (!user || !user.email) return;
+    if (!user || !user.email || roleLoading) return;
 
     setUsersList((prev) => {
       const email = user.email!.trim().toLowerCase();
@@ -546,7 +580,7 @@ function AdminPage() {
           : "Email / Password"
       ) as ManagedUser["provider"];
 
-      const realRole = isAdmin(user) ? "Super Admin" : "Customer";
+      const realRole = ((isAdmin(user) ? "Super Admin" : asyncRole) || "Customer") as ManagedUser["role"];
       const realJoinDate = user.created_at
         ? new Date(user.created_at).toLocaleDateString("en-GB", {
             day: "2-digit",
@@ -565,7 +599,7 @@ function AdminPage() {
           name: realName,
           phone: realPhone,
           provider: realProvider,
-          role: updated[existingIndex].role || realRole,
+          role: asyncRole ? realRole : updated[existingIndex].role || realRole,
         };
         const sanitized = sanitizeAndDedupeUsers(updated);
         localStorage.setItem("creare_admin_users_list", JSON.stringify(sanitized));
@@ -585,7 +619,7 @@ function AdminPage() {
         return sanitized;
       }
     });
-  }, [user]);
+  }, [user, asyncRole, roleLoading]);
 
   // Add / Edit user modals
   const [showAddUserModal, setShowAddUserModal] = useState(false);
@@ -1001,7 +1035,7 @@ function AdminPage() {
   };
 
   // 1. Loading State (Light Theme)
-  if (!ready) {
+  if (!ready || roleLoading) {
     return <AdminSkeleton />;
   }
 
@@ -1073,13 +1107,15 @@ function AdminPage() {
           </div>
           <h1 className="mt-3 text-2xl font-semibold tracking-tight text-neutral-900">Restricted Administrative Area</h1>
           <p className="mt-2 text-xs text-neutral-600 leading-relaxed">
-            This panel is exclusively reserved for the primary system administrator (
-            <strong className="text-neutral-900">{PRIMARY_ADMIN_EMAIL}</strong>).
+            This panel is exclusively reserved for authorized Creare Mind administrators (contact{" "}
+            <strong className="text-neutral-900">{PRIMARY_ADMIN_EMAIL}</strong> for access).
           </p>
           <div className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3.5 text-left text-xs">
             <p className="text-[11px] font-mono text-neutral-500 uppercase tracking-wider">Current Account</p>
             <p className="mt-0.5 font-medium text-neutral-900 truncate">{user.email}</p>
-            <p className="text-[10px] text-neutral-500 mt-1">Role: Standard Member (Unauthorized for Site CMS)</p>
+            <p className="text-[10px] text-neutral-500 mt-1">
+              Role: {asyncRole || "Standard Member"} (Unauthorized for Site CMS)
+            </p>
           </div>
 
           <div className="mt-6 flex flex-col gap-2.5">

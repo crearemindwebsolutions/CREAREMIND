@@ -34,12 +34,31 @@ export const DEFAULT_MANAGED_USERS: ManagedUser[] = [
     joinedDate: "15 Oct 2026",
     company: "Creare Mind Founder",
   },
+  {
+    id: "80721960",
+    name: "Ajith",
+    email: "ajith2801p@gmail.com",
+    phone: "—",
+    provider: "Google OAuth",
+    role: "Super Admin",
+    joinedDate: "18 Nov 2026",
+    company: "Creare Mind Leadership",
+  },
+  {
+    id: "10000001",
+    name: "CREARE MIND",
+    email: "crearemindwebsolutions@gmail.com",
+    phone: "8072719603",
+    provider: "Google OAuth",
+    role: "Super Admin",
+    joinedDate: "16 Oct 2026",
+    company: "Creare Mind Administration",
+  },
 ];
 
 const STORAGE_KEY = "creare_admin_users_list";
 
 const DUMMY_EMAILS = new Set([
-  "crearemindwebsolutions@gmail.com",
   "sarah.jenkins@quickcartpos.com",
   "liam.vance@aetherstudio.design",
   "elena@luminuxeskincare.com",
@@ -61,30 +80,19 @@ export function getEmailStorageKey(email: string): string {
 }
 
 /**
- * Privilege rank helper to ensure elevated roles are never overwritten by customer rows
- */
-function getRoleRank(role?: string): number {
-  if (role === "Super Admin") return 4;
-  if (role === "Admin") return 3;
-  if (role === "Intern") return 2;
-  return 1;
-}
-
-/**
- * Cleans list, removes dummy placeholders, dedupes by email, ensures 8-digit IDs
+ * Cleans list, removes dummy placeholders, dedupes by email, ensures 8-digit IDs.
+ * Preserves caller order so newer cloud updates take precedence over stale caches.
  */
 export function sanitizeAndDedupeUsers(list: ManagedUser[]): ManagedUser[] {
-  // Sort so higher-privilege records (Super Admin, Admin, Intern) are processed first
-  const sorted = [...list].sort((a, b) => getRoleRank(b?.role) - getRoleRank(a?.role));
   const seenEmails = new Set<string>();
   const seenIds = new Set<string>();
   const cleaned: ManagedUser[] = [];
 
-  for (const u of sorted) {
+  for (const u of list) {
     if (!u) continue;
     const emailKey = String(u.email || "").trim().toLowerCase();
     if (!emailKey) continue;
-    if ((u as any).isDeleted || (u as any).role === "Deleted") continue;
+    if ((u as any).isDeleted || (u as any).isPurged || (u as any).role === "Deleted" || (u as any).role === "Purged") continue;
     if (DUMMY_EMAILS.has(emailKey) || emailKey.startsWith("testgoogleuser")) continue;
     if (seenEmails.has(emailKey)) continue;
     seenEmails.add(emailKey);
@@ -111,7 +119,8 @@ export function sanitizeAndDedupeUsers(list: ManagedUser[]): ManagedUser[] {
         ? String(u.phone).trim()
         : defaultMeta?.phone || "—";
     const safeProvider = (u.provider || defaultMeta?.provider || "Email / Password") as ManagedUser["provider"];
-    const safeRole = (defaultMeta?.role || u.role || "Customer") as ManagedUser["role"];
+    const isPrimaryFounder = ADMIN_EMAILS.slice(0, 2).some((a) => a.toLowerCase() === emailKey);
+    const safeRole = (isPrimaryFounder ? "Super Admin" : u.role || defaultMeta?.role || "Customer") as ManagedUser["role"];
     const safeJoinedDate = String(u.joinedDate || defaultMeta?.joinedDate || "Recently").trim();
     const safeCompany = u.company ? String(u.company).trim() : defaultMeta?.company;
 
@@ -177,21 +186,27 @@ export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
   try {
     const { data, error } = await supabasePublic
       .from("media")
-      .select("url, created_at")
+      .select("url, created_at, original_filename")
       .eq("resource_type", "user_account")
       .order("created_at", { ascending: false });
 
-    const rowsByEmail = new Map<string, (ManagedUser & { isDeleted?: boolean })[]>();
+    const rowsByEmail = new Map<string, (ManagedUser & { isDeleted?: boolean; isPurged?: boolean; orig_fn?: string | null })[]>();
 
     if (!error && Array.isArray(data)) {
       for (const row of data) {
         try {
           if (row.url) {
-            const parsed = JSON.parse(row.url) as ManagedUser & { isDeleted?: boolean };
-            if (parsed && parsed.email) {
-              const emailKey = parsed.email.trim().toLowerCase();
+            const parsed = JSON.parse(row.url) as ManagedUser & { isDeleted?: boolean; isPurged?: boolean };
+            const emailKey = (
+              parsed?.email ||
+              row.original_filename?.replace(/^DELETED_/, "").replace(/^PURGED_/, "") ||
+              ""
+            )
+              .trim()
+              .toLowerCase();
+            if (emailKey) {
               if (!rowsByEmail.has(emailKey)) rowsByEmail.set(emailKey, []);
-              rowsByEmail.get(emailKey)!.push(parsed);
+              rowsByEmail.get(emailKey)!.push({ ...parsed, orig_fn: row.original_filename });
             }
           }
         } catch {}
@@ -206,23 +221,21 @@ export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
 
       // Authoritative: Inspect the NEWEST record for this email
       const newest = rows[0];
-      if (newest?.isDeleted || (newest as any)?.role === "Deleted") {
+      const isRemoved = Boolean(
+        newest?.isPurged ||
+          newest?.isDeleted ||
+          (newest as any)?.role === "Purged" ||
+          (newest as any)?.role === "Deleted" ||
+          newest?.orig_fn?.startsWith("PURGED_") ||
+          newest?.orig_fn?.startsWith("DELETED_")
+      );
+      if (isRemoved) {
         deletedEmails.add(emailKey);
         continue;
       }
 
-      // Prioritize highest assigned role among active non-deleted records
-      let chosen = newest;
-      const adminRow = rows.find((r) => !r.isDeleted && (r.role === "Super Admin" || r.role === "Admin"));
-      const internRow = rows.find((r) => !r.isDeleted && r.role === "Intern");
-      if (adminRow) {
-        chosen = adminRow;
-      } else if (internRow) {
-        chosen = internRow;
-      }
-
-      if (chosen && chosen.name && chosen.role) {
-        cloudUsers.push(chosen);
+      if (newest && (newest.name || newest.role)) {
+        cloudUsers.push(newest);
       }
     }
 
@@ -231,8 +244,11 @@ export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
       (u) => !deletedEmails.has(u.email.trim().toLowerCase()) && !DUMMY_EMAILS.has(u.email.trim().toLowerCase())
     );
 
-    // Combine cloud users, purged local users, and default admin accounts
-    const combined = sanitizeAndDedupeUsers([...cloudUsers, ...localUsers, ...DEFAULT_MANAGED_USERS]).filter(
+    // Combine cloud users, purged local users, and default admin accounts (cloud takes precedence)
+    const defaultsNotDeleted = DEFAULT_MANAGED_USERS.filter(
+      (d) => !deletedEmails.has(d.email.trim().toLowerCase())
+    );
+    const combined = sanitizeAndDedupeUsers([...cloudUsers, ...localUsers, ...defaultsNotDeleted]).filter(
       (u) => !deletedEmails.has(u.email.trim().toLowerCase())
     );
 
@@ -325,30 +341,44 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
   const existingUsers = getStoredUsers();
   let existingUser = existingUsers.find((u) => u.email.toLowerCase() === email);
 
-  // Authoritative check against Supabase cloud to never downgrade or lose an appointed role
+  // Authoritative check against Supabase cloud using the newest record for this email
+  let hasCloudRecord = false;
   try {
     const pubId = getEmailStorageKey(email);
     const { data } = await supabasePublic
       .from("media")
-      .select("url, created_at")
+      .select("url, original_filename, created_at")
       .eq("resource_type", "user_account")
-      .or(`public_id.eq.${pubId},original_filename.ilike.${email}`)
+      .or(`public_id.eq.${pubId},original_filename.ilike.%${email}%`)
       .order("created_at", { ascending: false });
 
     if (data && data.length > 0) {
       for (const row of data) {
         try {
-          const parsed = JSON.parse(row.url) as ManagedUser & { isDeleted?: boolean };
-          if (parsed?.isDeleted || (parsed as any)?.role === "Deleted") {
-            // Tombstone: stop scanning older rows
-            break;
+          const parsed = JSON.parse(row.url || "{}") as ManagedUser & { isDeleted?: boolean; isPurged?: boolean };
+          const rowEmail = (
+            parsed?.email ||
+            row.original_filename?.replace(/^DELETED_/, "").replace(/^PURGED_/, "") ||
+            ""
+          )
+            .trim()
+            .toLowerCase();
+          if (rowEmail !== email) continue;
+
+          hasCloudRecord = true;
+          if (
+            parsed?.isPurged ||
+            parsed?.isDeleted ||
+            (parsed as any)?.role === "Purged" ||
+            (parsed as any)?.role === "Deleted" ||
+            row.original_filename?.startsWith("PURGED_") ||
+            row.original_filename?.startsWith("DELETED_")
+          ) {
+            // Tombstone is newest: stop scanning older rows and do not re-create active record
+            return null;
           }
-          if (parsed && (parsed.role === "Intern" || parsed.role === "Admin" || parsed.role === "Super Admin")) {
-            existingUser = parsed;
-            break;
-          } else if (!existingUser && parsed) {
-            existingUser = parsed;
-          }
+          existingUser = parsed;
+          break;
         } catch {}
       }
     }
@@ -360,7 +390,7 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
   let realRole: ManagedUser["role"] = "Customer";
   if (isAdmin(user) || ADMIN_EMAILS.some((a) => a.toLowerCase() === email)) {
     realRole = "Super Admin";
-  } else if (existingUser?.role === "Super Admin" || existingUser?.role === "Admin" || existingUser?.role === "Intern") {
+  } else if (existingUser?.role) {
     realRole = existingUser.role;
   } else if (user.user_metadata?.role === "intern" || user.user_metadata?.role === "Intern") {
     realRole = "Intern";
@@ -378,9 +408,9 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
 
   const managedUser: ManagedUser = {
     id: real8DigitId,
-    name: realName,
+    name: realName || existingUser?.name || "User",
     email,
-    phone: realPhone || existingUser?.phone || "—",
+    phone: (realPhone && realPhone !== "—") ? realPhone : (existingUser?.phone || "—"),
     provider: realProvider,
     role: realRole,
     joinedDate: realJoinDate,
@@ -389,8 +419,17 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
     internDetails: existingUser?.internDetails,
   };
 
-  // Only upload to cloud if user is brand new or if phone/name updated, but NEVER downgrade elevated role
+  const current = getStoredUsers();
+  saveUsersToLocalStorage(
+    sanitizeAndDedupeUsers([
+      managedUser,
+      ...current.filter((u) => u.email.toLowerCase() !== email),
+    ])
+  );
+
+  // Only upload to cloud if user is brand new or if phone/role updated
   const shouldSave =
+    !hasCloudRecord ||
     !existingUser ||
     (existingUser.role !== realRole && realRole !== "Customer") ||
     (realPhone && realPhone !== "—" && existingUser.phone !== realPhone);
@@ -420,25 +459,40 @@ export async function getUserRoleAsync(email: string): Promise<"Super Admin" | "
     const pubId = getEmailStorageKey(safeEmail);
     const { data } = await supabasePublic
       .from("media")
-      .select("url, created_at")
+      .select("url, original_filename, created_at")
       .eq("resource_type", "user_account")
-      .or(`public_id.eq.${pubId},original_filename.ilike.${safeEmail}`)
+      .or(`public_id.eq.${pubId},original_filename.ilike.%${safeEmail}%`)
       .order("created_at", { ascending: false });
 
     if (data && data.length > 0) {
-      // Check if newest record is a tombstone
-      try {
-        const newest = JSON.parse(data[0].url || "{}") as any;
-        if (newest?.isDeleted || newest?.role === "Deleted") {
-          return "Customer";
-        }
-      } catch {}
-
-      // Find highest elevated role
       for (const row of data) {
         try {
-          const parsed = JSON.parse(row.url) as any;
-          if (parsed && (parsed.role === "Super Admin" || parsed.role === "Admin" || parsed.role === "Intern")) {
+          const parsed = JSON.parse(row.url || "{}") as any;
+          const rowEmail = (
+            parsed?.email ||
+            row.original_filename?.replace(/^DELETED_/, "").replace(/^PURGED_/, "") ||
+            ""
+          )
+            .trim()
+            .toLowerCase();
+          if (rowEmail !== safeEmail) continue;
+
+          if (
+            parsed?.isPurged ||
+            parsed?.isDeleted ||
+            parsed?.role === "Purged" ||
+            parsed?.role === "Deleted" ||
+            row.original_filename?.startsWith("PURGED_") ||
+            row.original_filename?.startsWith("DELETED_")
+          ) {
+            return "Customer";
+          }
+          if (
+            parsed?.role === "Super Admin" ||
+            parsed?.role === "Admin" ||
+            parsed?.role === "Intern" ||
+            parsed?.role === "Customer"
+          ) {
             return parsed.role;
           }
         } catch {}
