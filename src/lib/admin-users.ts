@@ -28,67 +28,18 @@ export const DEFAULT_MANAGED_USERS: ManagedUser[] = [
     id: "54360931",
     name: "Gowthaman PR",
     email: "gowthamandharshan4@gmail.com",
-    phone: "6382068495",
+    phone: "8072719603",
     provider: "Google OAuth",
     role: "Super Admin",
     joinedDate: "15 Oct 2026",
     company: "Creare Mind Founder",
   },
-  {
-    id: "80721960",
-    name: "Ajith",
-    email: "ajith2801p@gmail.com",
-    phone: "—",
-    provider: "Google OAuth",
-    role: "Super Admin",
-    joinedDate: "18 Nov 2026",
-    company: "Creare Mind Leadership",
-  },
-  {
-    id: "10000001",
-    name: "CREARE MIND",
-    email: "crearemindwebsolutions@gmail.com",
-    phone: "6382068495",
-    provider: "Google OAuth",
-    role: "Super Admin",
-    joinedDate: "16 Oct 2026",
-    company: "Creare Mind Administration",
-  },
-  {
-    id: "53702161",
-    name: "Ajith Kumar",
-    email: "ajithkohli028@gmail.com",
-    phone: "—",
-    provider: "Google OAuth",
-    role: "Customer",
-    joinedDate: "18 Nov 2026",
-  },
-  {
-    id: "73819204",
-    name: "RAMESH P",
-    email: "jaisriramtextilekpm@gmail.com",
-    phone: "—",
-    provider: "Google OAuth",
-    role: "Admin",
-    joinedDate: "18 Nov 2026",
-  },
 ];
 
 const STORAGE_KEY = "creare_admin_users_list";
-const DELETED_STORAGE_KEY = "creare_admin_deleted_users_list";
-
-export interface DeletedUserRecord {
-  id: string;
-  name: string;
-  email: string;
-  phone?: string;
-  provider?: ManagedUser["provider"];
-  previousRole?: ManagedUser["role"];
-  deletedAt: string;
-  reason?: string;
-}
 
 const DUMMY_EMAILS = new Set([
+  "crearemindwebsolutions@gmail.com",
   "sarah.jenkins@quickcartpos.com",
   "liam.vance@aetherstudio.design",
   "elena@luminuxeskincare.com",
@@ -101,23 +52,6 @@ const DUMMY_EMAILS = new Set([
   "realcustomer@example.com",
   "testgoogleuser1794676237047@gmail.com",
 ]);
-
-/**
- * Filter out any mock, sample, or dummy test users from all directories
- */
-export function isDemoOrDummyEmail(email?: string): boolean {
-  if (!email) return true;
-  const clean = email.trim().toLowerCase();
-  if (DUMMY_EMAILS.has(clean)) return true;
-  if (clean.startsWith("testgoogleuser")) return true;
-  if (clean.includes("example.com")) return true;
-  if (clean.includes("quickcartpos.com")) return true;
-  if (clean.includes("aetherstudio.design")) return true;
-  if (clean.includes("luminuxeskincare.com")) return true;
-  if (clean.includes("verveoptics.it")) return true;
-  if (clean.includes("dummy") || clean.includes("sample")) return true;
-  return false;
-}
 
 /**
  * Normalizes email address to clean key for Supabase record identification
@@ -137,20 +71,21 @@ function getRoleRank(role?: string): number {
 }
 
 /**
- * Cleans list, removes dummy placeholders, dedupes by email, ensures 8-digit IDs.
- * Preserves the authoritative order so that cloud updates take precedence.
+ * Cleans list, removes dummy placeholders, dedupes by email, ensures 8-digit IDs
  */
 export function sanitizeAndDedupeUsers(list: ManagedUser[]): ManagedUser[] {
+  // Sort so higher-privilege records (Super Admin, Admin, Intern) are processed first
+  const sorted = [...list].sort((a, b) => getRoleRank(b?.role) - getRoleRank(a?.role));
   const seenEmails = new Set<string>();
   const seenIds = new Set<string>();
   const cleaned: ManagedUser[] = [];
 
-  for (const u of list) {
+  for (const u of sorted) {
     if (!u) continue;
     const emailKey = String(u.email || "").trim().toLowerCase();
     if (!emailKey) continue;
     if ((u as any).isDeleted || (u as any).role === "Deleted") continue;
-    if (isDemoOrDummyEmail(emailKey)) continue;
+    if (DUMMY_EMAILS.has(emailKey) || emailKey.startsWith("testgoogleuser")) continue;
     if (seenEmails.has(emailKey)) continue;
     seenEmails.add(emailKey);
 
@@ -176,14 +111,7 @@ export function sanitizeAndDedupeUsers(list: ManagedUser[]): ManagedUser[] {
         ? String(u.phone).trim()
         : defaultMeta?.phone || "—";
     const safeProvider = (u.provider || defaultMeta?.provider || "Email / Password") as ManagedUser["provider"];
-    
-    // Primary founders are always Super Admin to avoid accidental lock-out;
-    // for all other accounts, the appointed role takes absolute precedence.
-    const isPrimaryFounder = ADMIN_EMAILS.slice(0, 2).some((a) => a.toLowerCase() === emailKey);
-    const safeRole = isPrimaryFounder
-      ? "Super Admin"
-      : ((u.role || defaultMeta?.role || "Customer") as ManagedUser["role"]);
-
+    const safeRole = (defaultMeta?.role || u.role || "Customer") as ManagedUser["role"];
     const safeJoinedDate = String(u.joinedDate || defaultMeta?.joinedDate || "Recently").trim();
     const safeCompany = u.company ? String(u.company).trim() : defaultMeta?.company;
 
@@ -214,12 +142,7 @@ export function getStoredUsers(): ManagedUser[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        const cleaned = sanitizeAndDedupeUsers(parsed);
-        // If dummy accounts were stripped, immediately save the purged clean list to localStorage
-        if (cleaned.length !== parsed.length) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
-        }
-        return cleaned;
+        return sanitizeAndDedupeUsers(parsed);
       }
     }
   } catch (e) {
@@ -248,201 +171,77 @@ export function saveUsersToLocalStorage(users: ManagedUser[]): void {
 }
 
 /**
- * Retrieve deleted/revoked users synchronously from localStorage
+ * Fetches ALL live registered users from Supabase cloud database
  */
-export function getStoredDeletedUsers(): DeletedUserRecord[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(DELETED_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch (e) {
-    console.warn("Failed to load deleted users from localStorage:", e);
-  }
-  return [];
-}
-
-/**
- * Write deleted users to local storage and dispatch cross-tab synchronization event
- */
-export function saveDeletedUsersToLocalStorage(deleted: DeletedUserRecord[]): void {
-  if (typeof window === "undefined") return;
-  try {
-    // Dedupe deleted users by email (keep newest)
-    const seen = new Set<string>();
-    const cleaned: DeletedUserRecord[] = [];
-    for (const d of deleted) {
-      if (!d || !d.email) continue;
-      const key = d.email.trim().toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      cleaned.push({
-        id: String(d.id || format8DigitUserId(key)),
-        name: String(d.name || key.split("@")[0] || "User").trim(),
-        email: key,
-        phone: d.phone || "—",
-        provider: d.provider || "Google OAuth",
-        previousRole: d.previousRole || "Customer",
-        deletedAt: d.deletedAt || new Date().toISOString(),
-        reason: d.reason || "Revoked by Administrator",
-      });
-    }
-    localStorage.setItem(DELETED_STORAGE_KEY, JSON.stringify(cleaned));
-    window.dispatchEvent(new CustomEvent("creare_deleted_users_updated", { detail: cleaned }));
-  } catch (e) {
-    console.error("Failed to save deleted users to localStorage:", e);
-  }
-}
-
-/**
- * Fetches BOTH active users and deleted/revoked accounts from Supabase cloud database.
- * Realtime and authoritative: parses all user_account records in Supabase.
- */
-export async function fetchUsersAndDeletedFromCloud(): Promise<{
-  activeUsers: ManagedUser[];
-  deletedUsers: DeletedUserRecord[];
-}> {
+export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
   try {
     const { data, error } = await supabasePublic
       .from("media")
-      .select("url, created_at, original_filename, public_id")
+      .select("url, created_at")
       .eq("resource_type", "user_account")
       .order("created_at", { ascending: false });
 
-    const rowsByEmail = new Map<string, any[]>();
+    const rowsByEmail = new Map<string, (ManagedUser & { isDeleted?: boolean })[]>();
 
     if (!error && Array.isArray(data)) {
       for (const row of data) {
         try {
           if (row.url) {
-            const parsed = JSON.parse(row.url);
-            const email = (
-              parsed.email ||
-              row.original_filename?.replace(/^DELETED_/, "")?.replace(/^PURGED_/, "") ||
-              ""
-            ).trim().toLowerCase();
-            if (email) {
-              if (!rowsByEmail.has(email)) rowsByEmail.set(email, []);
-              rowsByEmail.get(email)!.push({
-                ...parsed,
-                created_at: row.created_at,
-                orig_fn: row.original_filename,
-              });
+            const parsed = JSON.parse(row.url) as ManagedUser & { isDeleted?: boolean };
+            if (parsed && parsed.email) {
+              const emailKey = parsed.email.trim().toLowerCase();
+              if (!rowsByEmail.has(emailKey)) rowsByEmail.set(emailKey, []);
+              rowsByEmail.get(emailKey)!.push(parsed);
             }
           }
         } catch {}
       }
     }
 
-    const activeUsers: ManagedUser[] = [];
-    const deletedUsers: DeletedUserRecord[] = [];
+    const cloudUsers: ManagedUser[] = [];
     const deletedEmails = new Set<string>();
-    const purgedEmails = new Set<string>();
 
     for (const [emailKey, rows] of rowsByEmail.entries()) {
-      if (isDemoOrDummyEmail(emailKey)) continue;
+      if (DUMMY_EMAILS.has(emailKey) || emailKey.startsWith("testgoogleuser")) continue;
 
-      // The newest row is the authoritative state
+      // Authoritative: Inspect the NEWEST record for this email
       const newest = rows[0];
-
-      // 1. Check if permanently purged from system
-      const isPurged = Boolean(
-        newest?.isPurged ||
-        newest?.role === "Purged" ||
-        newest?.orig_fn?.startsWith("PURGED_")
-      );
-
-      if (isPurged) {
-        purgedEmails.add(emailKey);
-        continue; // Exclude from both Active Directory and Removed Accounts table!
-      }
-
-      // 2. Check if moved to Removed Accounts
-      const isDeleted = Boolean(
-        newest?.isDeleted ||
-        newest?.role === "Deleted" ||
-        newest?.orig_fn?.startsWith("DELETED_")
-      );
-
-      if (isDeleted) {
+      if (newest?.isDeleted || (newest as any)?.role === "Deleted") {
         deletedEmails.add(emailKey);
-        // Find if any historical row contained their profile details
-        const historicalActive = rows.find(
-          (r) => r.name && !r.isDeleted && r.role !== "Deleted" && !r.isPurged
-        );
-        deletedUsers.push({
-          id: newest.id || historicalActive?.id || format8DigitUserId(emailKey),
-          name: newest.name || historicalActive?.name || emailKey.split("@")[0] || "User",
-          email: emailKey,
-          phone: newest.phone || historicalActive?.phone || "—",
-          provider: newest.provider || historicalActive?.provider || "Google OAuth",
-          previousRole: newest.previousRole || historicalActive?.role || "Customer",
-          deletedAt: newest.deletedAt || newest.created_at || new Date().toISOString(),
-          reason: newest.reason || "Revoked by Administrator",
-        });
         continue;
       }
 
-      if (newest && (newest.name || newest.role)) {
-        activeUsers.push(newest);
+      // Prioritize highest assigned role among active non-deleted records
+      let chosen = newest;
+      const adminRow = rows.find((r) => !r.isDeleted && (r.role === "Super Admin" || r.role === "Admin"));
+      const internRow = rows.find((r) => !r.isDeleted && r.role === "Intern");
+      if (adminRow) {
+        chosen = adminRow;
+      } else if (internRow) {
+        chosen = internRow;
+      }
+
+      if (chosen && chosen.name && chosen.role) {
+        cloudUsers.push(chosen);
       }
     }
 
-    // Filter localUsers to purge deleted and permanently purged accounts from active cache
+    // Filter localUsers to purge deleted accounts from browser storage
     const localUsers = getStoredUsers().filter(
-      (u) =>
-        !deletedEmails.has(u.email.trim().toLowerCase()) &&
-        !purgedEmails.has(u.email.trim().toLowerCase()) &&
-        !isDemoOrDummyEmail(u.email.trim().toLowerCase())
+      (u) => !deletedEmails.has(u.email.trim().toLowerCase()) && !DUMMY_EMAILS.has(u.email.trim().toLowerCase())
     );
 
-    // Filter defaults so deleted or purged accounts never resurrect in active list
-    const defaultsNotDeleted = DEFAULT_MANAGED_USERS.filter(
-      (d) =>
-        !deletedEmails.has(d.email.trim().toLowerCase()) &&
-        !purgedEmails.has(d.email.trim().toLowerCase())
+    // Combine cloud users, purged local users, and default admin accounts
+    const combined = sanitizeAndDedupeUsers([...cloudUsers, ...localUsers, ...DEFAULT_MANAGED_USERS]).filter(
+      (u) => !deletedEmails.has(u.email.trim().toLowerCase())
     );
 
-    const combinedActive = sanitizeAndDedupeUsers([
-      ...activeUsers,
-      ...localUsers,
-      ...defaultsNotDeleted,
-    ]).filter(
-      (u) =>
-        !deletedEmails.has(u.email.trim().toLowerCase()) &&
-        !purgedEmails.has(u.email.trim().toLowerCase()) &&
-        !isDemoOrDummyEmail(u.email.trim().toLowerCase())
-    );
-
-    // Ensure deleted accounts also exclude permanently purged records
-    const cleanedDeleted = deletedUsers.filter(
-      (d) => !purgedEmails.has(d.email.trim().toLowerCase())
-    );
-
-    saveUsersToLocalStorage(combinedActive);
-    saveDeletedUsersToLocalStorage(cleanedDeleted);
-
-    return {
-      activeUsers: combinedActive,
-      deletedUsers: cleanedDeleted,
-    };
+    saveUsersToLocalStorage(combined);
+    return combined;
   } catch (err) {
-    console.warn("Could not fetch users and deleted from Supabase cloud:", err);
-    return {
-      activeUsers: DEFAULT_MANAGED_USERS,
-      deletedUsers: getStoredDeletedUsers(),
-    };
+    console.warn("Could not fetch users from Supabase cloud:", err);
+    return DEFAULT_MANAGED_USERS;
   }
-}
-
-/**
- * Fetches ALL live active users from Supabase cloud database
- */
-export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
-  const { activeUsers } = await fetchUsersAndDeletedFromCloud();
-  return activeUsers;
 }
 
 /**
@@ -452,7 +251,6 @@ export async function saveUserToCloud(user: ManagedUser): Promise<boolean> {
   if (!user || !user.email) return false;
   try {
     const cleanEmail = user.email.trim().toLowerCase();
-    if (isDemoOrDummyEmail(cleanEmail)) return false;
     const publicId = getEmailStorageKey(cleanEmail);
     const normalizedUser: ManagedUser = {
       ...user,
@@ -487,85 +285,14 @@ export async function saveUserToCloud(user: ManagedUser): Promise<boolean> {
 }
 
 /**
- * Checks whether an account has been deleted / revoked by the administrator in the cloud.
- */
-export async function isUserAccountRevoked(email?: string): Promise<boolean> {
-  if (!email) return false;
-  const clean = email.trim().toLowerCase();
-
-  // Primary founders can never be revoked
-  if (ADMIN_EMAILS.slice(0, 2).some((a) => a.toLowerCase() === clean)) {
-    return false;
-  }
-
-  try {
-    const pubId = getEmailStorageKey(clean);
-    const { data } = await supabasePublic
-      .from("media")
-      .select("url, original_filename, created_at")
-      .eq("resource_type", "user_account")
-      .or(`public_id.eq.${pubId},original_filename.ilike.%${clean}%`)
-      .order("created_at", { ascending: false });
-
-    if (data && data.length > 0) {
-      for (const row of data) {
-        try {
-          const parsed = JSON.parse(row.url || "{}");
-          const rowEmail = (
-            parsed.email ||
-            row.original_filename?.replace("DELETED_", "")?.replace("PURGED_", "") ||
-            ""
-          ).trim().toLowerCase();
-          if (rowEmail === clean) {
-            if (
-              parsed.isPurged ||
-              parsed.role === "Purged" ||
-              row.original_filename?.startsWith("PURGED_") ||
-              parsed.isDeleted ||
-              parsed.role === "Deleted" ||
-              row.original_filename?.startsWith("DELETED_")
-            ) {
-              return true;
-            }
-            return false;
-          }
-        } catch {}
-      }
-    }
-  } catch (e) {
-    console.warn("Failed to check if user account is revoked:", e);
-  }
-  return false;
-}
-
-/**
  * Syncs any authenticated Supabase session user into the cloud user directory.
  * Guaranteed to be called when ANY user logs in, signs up, or visits their profile.
- * CRITICAL: If account was deleted by admin, forces immediate logout and cancels sync.
+ * CRITICAL: Never downgrades an appointed Intern, Admin, or Super Admin to Customer.
  */
 export async function syncSessionUserToCloud(user: User, fallbackName?: string): Promise<ManagedUser | null> {
   if (!user || !user.email) return null;
 
   const email = user.email.trim().toLowerCase();
-  if (isDemoOrDummyEmail(email)) return null;
-
-  // 1. If account was revoked/deleted by admin, force logout immediately
-  const isRevoked = await isUserAccountRevoked(email);
-  if (isRevoked) {
-    console.warn(`User ${email} was deleted by admin. Force signing out.`);
-    try {
-      const { supabase } = await import("@/integrations/supabase/client");
-      await supabase.auth.signOut().catch(() => {});
-    } catch {}
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("creare_dev_session");
-      const current = getStoredUsers().filter((u) => u.email.toLowerCase() !== email);
-      saveUsersToLocalStorage(current);
-      window.dispatchEvent(new CustomEvent("creare_session_revoked", { detail: email }));
-    }
-    return null;
-  }
-
   let realName = (
     (user.user_metadata?.full_name as string) ||
     (user.user_metadata?.name as string) ||
@@ -594,8 +321,11 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
       : "Email / Password"
   ) as ManagedUser["provider"];
 
-  // Authoritative check against Supabase cloud to determine the user's latest appointed role & record
-  let cloudUser: (ManagedUser & { isDeleted?: boolean }) | null = null;
+  // Check locally first
+  const existingUsers = getStoredUsers();
+  let existingUser = existingUsers.find((u) => u.email.toLowerCase() === email);
+
+  // Authoritative check against Supabase cloud to never downgrade or lose an appointed role
   try {
     const pubId = getEmailStorageKey(email);
     const { data } = await supabasePublic
@@ -609,9 +339,15 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
       for (const row of data) {
         try {
           const parsed = JSON.parse(row.url) as ManagedUser & { isDeleted?: boolean };
-          if (parsed && parsed.email?.toLowerCase() === email) {
-            cloudUser = parsed;
-            break; // Authoritative newest row
+          if (parsed?.isDeleted || (parsed as any)?.role === "Deleted") {
+            // Tombstone: stop scanning older rows
+            break;
+          }
+          if (parsed && (parsed.role === "Intern" || parsed.role === "Admin" || parsed.role === "Super Admin")) {
+            existingUser = parsed;
+            break;
+          } else if (!existingUser && parsed) {
+            existingUser = parsed;
           }
         } catch {}
       }
@@ -620,26 +356,17 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
     console.warn("Could not check cloud role in syncSessionUserToCloud:", err);
   }
 
-  const existingLocal = getStoredUsers().find((u) => u.email.toLowerCase() === email);
-
-  // Authoritative role resolution:
-  // 1. Primary founder accounts always Super Admin
-  // 2. Authoritative role set by Super Admin in cloud database (Super Admin, Admin, Intern, Customer)
-  // 3. User metadata / local fallback
+  // Preserve elevated role assigned by admin (e.g. Intern, Admin, Super Admin)
   let realRole: ManagedUser["role"] = "Customer";
-  if (ADMIN_EMAILS.slice(0, 2).some((a) => a.toLowerCase() === email)) {
+  if (isAdmin(user) || ADMIN_EMAILS.some((a) => a.toLowerCase() === email)) {
     realRole = "Super Admin";
-  } else if (cloudUser && cloudUser.role && !cloudUser.isDeleted && (cloudUser as any).role !== "Deleted") {
-    realRole = cloudUser.role;
-  } else if (existingLocal?.role && existingLocal.role !== "Customer") {
-    realRole = existingLocal.role;
-  } else if (user.user_metadata?.role === "admin" || user.app_metadata?.role === "admin") {
-    realRole = "Admin";
-  } else if (user.user_metadata?.role === "intern" || user.app_metadata?.role === "intern") {
+  } else if (existingUser?.role === "Super Admin" || existingUser?.role === "Admin" || existingUser?.role === "Intern") {
+    realRole = existingUser.role;
+  } else if (user.user_metadata?.role === "intern" || user.user_metadata?.role === "Intern") {
     realRole = "Intern";
   }
 
-  const realJoinDate = cloudUser?.joinedDate || existingLocal?.joinedDate || (user.created_at
+  const realJoinDate = existingUser?.joinedDate || (user.created_at
     ? new Date(user.created_at).toLocaleDateString("en-GB", {
         day: "2-digit",
         month: "short",
@@ -647,35 +374,32 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
       })
     : "Recently");
 
-  const real8DigitId = cloudUser?.id || existingLocal?.id || format8DigitUserId(user.id || email);
+  const real8DigitId = existingUser?.id || format8DigitUserId(user.id || email);
 
   const managedUser: ManagedUser = {
     id: real8DigitId,
-    name: realName || cloudUser?.name || existingLocal?.name || "User",
+    name: realName,
     email,
-    phone: (realPhone && realPhone !== "—") ? realPhone : (cloudUser?.phone || existingLocal?.phone || "—"),
+    phone: realPhone || existingUser?.phone || "—",
     provider: realProvider,
     role: realRole,
     joinedDate: realJoinDate,
-    company: cloudUser?.company || existingLocal?.company,
-    avatarUrl: cloudUser?.avatarUrl || existingLocal?.avatarUrl,
-    internDetails: cloudUser?.internDetails || existingLocal?.internDetails,
+    company: existingUser?.company,
+    avatarUrl: existingUser?.avatarUrl,
+    internDetails: existingUser?.internDetails,
   };
 
-  // Always update local cache so isAdmin(user) and other sync checks instantly see the authoritative role!
-  const current = getStoredUsers();
-  const updated = sanitizeAndDedupeUsers([
-    managedUser,
-    ...current.filter((u) => u.email.toLowerCase() !== email),
-  ]);
-  saveUsersToLocalStorage(updated);
+  // Only upload to cloud if user is brand new or if phone/name updated, but NEVER downgrade elevated role
+  const shouldSave =
+    !existingUser ||
+    (existingUser.role !== realRole && realRole !== "Customer") ||
+    (realPhone && realPhone !== "—" && existingUser.phone !== realPhone);
 
-  // If the user has never been recorded in the cloud database, persist them now
-  if (!cloudUser) {
+  if (shouldSave) {
     try {
       await saveUserToCloud(managedUser);
     } catch (err) {
-      console.warn("Initial user cloud sync error:", err);
+      console.warn("Background user cloud sync error:", err);
     }
   }
 
@@ -688,9 +412,7 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
 export async function getUserRoleAsync(email: string): Promise<"Super Admin" | "Admin" | "Intern" | "Customer"> {
   if (!email) return "Customer";
   const safeEmail = email.trim().toLowerCase();
-  if (isDemoOrDummyEmail(safeEmail)) return "Customer";
-
-  if (ADMIN_EMAILS.slice(0, 2).some((a) => a.toLowerCase() === safeEmail)) {
+  if (ADMIN_EMAILS.some((a) => a.toLowerCase() === safeEmail)) {
     return "Super Admin";
   }
 
@@ -704,16 +426,20 @@ export async function getUserRoleAsync(email: string): Promise<"Super Admin" | "
       .order("created_at", { ascending: false });
 
     if (data && data.length > 0) {
+      // Check if newest record is a tombstone
+      try {
+        const newest = JSON.parse(data[0].url || "{}") as any;
+        if (newest?.isDeleted || newest?.role === "Deleted") {
+          return "Customer";
+        }
+      } catch {}
+
+      // Find highest elevated role
       for (const row of data) {
         try {
-          const parsed = JSON.parse(row.url || "{}") as any;
-          if (parsed && parsed.email?.toLowerCase() === safeEmail) {
-            if (parsed.isDeleted || parsed.role === "Deleted") {
-              return "Customer";
-            }
-            if (parsed.role) {
-              return parsed.role;
-            }
+          const parsed = JSON.parse(row.url) as any;
+          if (parsed && (parsed.role === "Super Admin" || parsed.role === "Admin" || parsed.role === "Intern")) {
+            return parsed.role;
           }
         } catch {}
       }
@@ -727,221 +453,29 @@ export async function getUserRoleAsync(email: string): Promise<"Super Admin" | "
 }
 
 /**
- * Permanently deletes / revokes a user from cloud database and active directory.
- * Inserts a durable revocation tombstone so any active session for this user is force-logged out,
- * and moves them to the dedicated Deleted / Revoked Accounts table.
+ * Permanently deletes a user from cloud database and local cache
  */
-export async function deleteUserFromCloud(
-  userId: string,
-  email: string,
-  userMeta?: Partial<ManagedUser>
-): Promise<boolean> {
+export async function deleteUserFromCloud(userId: string, email: string): Promise<boolean> {
   try {
-    const cleanEmail = email.trim().toLowerCase();
-    const publicId = getEmailStorageKey(cleanEmail);
-    const nowIso = new Date().toISOString();
-
-    const tombstonePayload = {
-      email: cleanEmail,
-      isDeleted: true,
-      id: userId,
-      name: userMeta?.name || cleanEmail.split("@")[0] || "User",
-      role: "Deleted",
-      previousRole: userMeta?.role || "Customer",
-      provider: userMeta?.provider || "Google OAuth",
-      phone: userMeta?.phone || "—",
-      deletedAt: nowIso,
-    };
-
-    // Insert tombstone into Supabase media table under user_account
+    const publicId = getEmailStorageKey(email);
+    // Insert tombstone to propagate deletion across all devices
     await supabasePublic.from("media").insert({
       public_id: publicId,
       resource_type: "user_account",
-      url: JSON.stringify(tombstonePayload),
-      original_filename: `DELETED_${cleanEmail}`,
+      url: JSON.stringify({ email, isDeleted: true, id: userId, role: "Deleted" }),
+      original_filename: `DELETED_${email}`,
     });
 
-    // Remove from active users list
     const current = getStoredUsers();
     const updated = current.filter(
-      (u) => u.id !== userId && u.email.toLowerCase() !== cleanEmail
+      (u) => u.id !== userId && u.email.toLowerCase() !== email.toLowerCase()
     );
     saveUsersToLocalStorage(updated);
-
-    // Add to deleted users list
-    const deletedRecord: DeletedUserRecord = {
-      id: userId,
-      name: tombstonePayload.name,
-      email: cleanEmail,
-      phone: tombstonePayload.phone,
-      provider: tombstonePayload.provider as any,
-      previousRole: tombstonePayload.previousRole as any,
-      deletedAt: nowIso,
-      reason: "Revoked by Administrator",
-    };
-
-    const currentDeleted = getStoredDeletedUsers().filter(
-      (d) => d.email.toLowerCase() !== cleanEmail
-    );
-    saveDeletedUsersToLocalStorage([deletedRecord, ...currentDeleted]);
-
-    // Broadcast account deletion so any active tab/browser for this user force signs out immediately
-    try {
-      const bc = new BroadcastChannel("creare_admin_channel");
-      bc.postMessage({ type: "account_deleted", email: cleanEmail });
-      bc.close();
-    } catch {}
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("creare_account_deleted", { detail: cleanEmail })
-      );
-    }
-
     return true;
   } catch (err) {
     console.warn("Failed to delete user from Supabase cloud:", err);
     return false;
   }
-}
-
-/**
- * Restores a previously deleted user account in Supabase and reactivates their access.
- */
-export async function restoreUserInCloud(
-  record: DeletedUserRecord,
-  appointedRole?: ManagedUser["role"]
-): Promise<boolean> {
-  if (!record || !record.email) return false;
-  const cleanEmail = record.email.trim().toLowerCase();
-  const targetRole = appointedRole || record.previousRole || "Customer";
-  const publicId = getEmailStorageKey(cleanEmail);
-
-  const restoredUser: ManagedUser = {
-    id: record.id || format8DigitUserId(cleanEmail),
-    name: record.name || cleanEmail.split("@")[0] || "User",
-    email: cleanEmail,
-    phone: record.phone && record.phone !== "—" ? record.phone : "—",
-    provider: (record.provider || "Google OAuth") as ManagedUser["provider"],
-    role: targetRole,
-    joinedDate: new Date().toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    }),
-  };
-
-  try {
-    // Insert new authoritative active record into Supabase media table
-    const { error } = await supabasePublic.from("media").insert({
-      public_id: publicId,
-      resource_type: "user_account",
-      url: JSON.stringify(restoredUser),
-      original_filename: cleanEmail,
-    });
-
-    if (error) {
-      console.warn("Error inserting restored user in Supabase:", error.message);
-    }
-
-    // Add back to active users
-    const currentActive = getStoredUsers().filter(
-      (u) => u.email.toLowerCase() !== cleanEmail
-    );
-    const updatedActive = sanitizeAndDedupeUsers([restoredUser, ...currentActive]);
-    saveUsersToLocalStorage(updatedActive);
-
-    // Remove from deleted users
-    const currentDeleted = getStoredDeletedUsers().filter(
-      (d) => d.email.toLowerCase() !== cleanEmail
-    );
-    saveDeletedUsersToLocalStorage(currentDeleted);
-
-    // Broadcast across tabs
-    try {
-      const bc = new BroadcastChannel("creare_admin_channel");
-      bc.postMessage({ type: "user_restored", user: restoredUser });
-      bc.close();
-    } catch {}
-
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("creare_user_restored", { detail: restoredUser })
-      );
-    }
-
-    return !error;
-  } catch (err) {
-    console.error("Failed to restore user in Supabase cloud:", err);
-    return false;
-  }
-}
-
-/**
- * Permanently purges a record from the Deleted Accounts table and Supabase cloud.
- * Writes a permanent PURGED tombstone to Supabase so this account will NEVER resurrect
- * in the Active Directory or Removed Accounts Table.
- */
-export async function purgeDeletedUserRecord(email: string): Promise<boolean> {
-  if (!email) return false;
-  const cleanEmail = email.trim().toLowerCase();
-  const pubId = getEmailStorageKey(cleanEmail);
-
-  try {
-    // 1. Insert permanent PURGED tombstone row in Supabase
-    await supabasePublic.from("media").insert({
-      public_id: pubId,
-      resource_type: "user_account",
-      url: JSON.stringify({
-        email: cleanEmail,
-        isPurged: true,
-        isDeleted: true,
-        role: "Purged",
-        purgedAt: new Date().toISOString(),
-      }),
-      original_filename: `PURGED_${cleanEmail}`,
-    });
-  } catch (err) {
-    console.warn("Could not insert PURGED tombstone in Supabase:", err);
-  }
-
-  // 2. Clear from localStorage deleted accounts
-  const currentDeleted = getStoredDeletedUsers().filter(
-    (d) => d.email.toLowerCase() !== cleanEmail
-  );
-  saveDeletedUsersToLocalStorage(currentDeleted);
-
-  // 3. Clear from localStorage active accounts
-  const currentActive = getStoredUsers().filter(
-    (u) => u.email.toLowerCase() !== cleanEmail
-  );
-  saveUsersToLocalStorage(currentActive);
-
-  // 4. Broadcast purge event across tabs
-  try {
-    const bc = new BroadcastChannel("creare_admin_channel");
-    bc.postMessage({ type: "account_purged", email: cleanEmail });
-    bc.close();
-  } catch {}
-
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent("creare_account_purged", { detail: cleanEmail })
-    );
-  }
-
-  return true;
-}
-
-/**
- * Purges ALL accounts currently in the Deleted Accounts list.
- */
-export async function purgeAllDeletedUserRecords(): Promise<boolean> {
-  const current = getStoredDeletedUsers();
-  for (const record of current) {
-    await purgeDeletedUserRecord(record.email);
-  }
-  return true;
 }
 
 /**

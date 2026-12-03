@@ -245,6 +245,34 @@ export function AdminInternsView({
     };
   }, [loadSnapshot]);
 
+  useEffect(() => {
+    const anyModalOpen =
+      showTaskModal ||
+      Boolean(reviewingTask) ||
+      Boolean(editingIntern) ||
+      showProjectModal ||
+      showScheduleModal ||
+      showAnnouncementModal ||
+      showResourceModal ||
+      showAttendanceModal;
+    if (anyModalOpen) {
+      const prev = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = prev;
+      };
+    }
+  }, [
+    showTaskModal,
+    reviewingTask,
+    editingIntern,
+    showProjectModal,
+    showScheduleModal,
+    showAnnouncementModal,
+    showResourceModal,
+    showAttendanceModal,
+  ]);
+
   const todayIso = new Date().toISOString().split("T")[0] || "";
   const checkedInTodayCount = attendance.filter(
     (a) => a.date === todayIso && a.status === "present"
@@ -1272,123 +1300,125 @@ export function AdminInternsView({
 
       {/* MODAL: ASSIGN TASK */}
       {showTaskModal && (
-        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
           <form
             onSubmit={handleAssignTasks}
-            className="w-full max-w-lg rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg rounded-2xl bg-white border border-neutral-200 shadow-2xl flex flex-col max-h-[88vh] overflow-hidden"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-100 shrink-0">
               <h3 className="text-base font-bold text-neutral-900">Assign Task to Intern(s)</h3>
-              <button type="button" onClick={() => setShowTaskModal(false)} className="text-neutral-400 hover:text-neutral-700">
+              <button type="button" onClick={() => setShowTaskModal(false)} className="text-neutral-400 hover:text-neutral-700 cursor-pointer">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-neutral-700">Target Interns</label>
-              {interns.length === 0 ? (
-                <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  No interns appointed yet. Appoint an intern in User Management first.
-                </p>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {interns.map((i) => {
-                    const em = i.email.toLowerCase();
-                    const selected = taskTargets.includes(em);
-                    return (
-                      <button
-                        key={em}
-                        type="button"
-                        onClick={() =>
-                          setTaskTargets((prev) =>
-                            selected ? prev.filter((x) => x !== em) : [...prev, em]
-                          )
-                        }
-                        className={`rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
-                          selected
-                            ? "bg-neutral-900 text-white border-neutral-900"
-                            : "bg-white text-neutral-700 border-neutral-200"
-                        }`}
-                      >
-                        {i.name}
-                      </button>
-                    );
-                  })}
+            <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-4 space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-neutral-700">Target Interns</label>
+                {interns.length === 0 ? (
+                  <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200 flex items-center gap-1.5">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    No interns appointed yet. Appoint an intern in User Management first.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {interns.map((i) => {
+                      const em = i.email.toLowerCase();
+                      const selected = taskTargets.includes(em);
+                      return (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={() =>
+                            setTaskTargets((prev) =>
+                              selected ? prev.filter((x) => x !== em) : [...prev, em]
+                            )
+                          }
+                          className={`rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
+                            selected
+                              ? "bg-neutral-900 text-white border-neutral-900"
+                              : "bg-white text-neutral-700 border-neutral-200"
+                          }`}
+                        >
+                          {i.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-neutral-700">Task Title *</label>
+                <input
+                  required
+                  value={taskTitle}
+                  onChange={(e) => setTaskTitle(e.target.value)}
+                  placeholder="e.g., Build Client Analytics Chart"
+                  className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-neutral-700">Project</label>
+                  <input
+                    value={taskProject}
+                    onChange={(e) => setTaskProject(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-200 px-2.5 py-2 text-xs"
+                  />
                 </div>
-              )}
-            </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-neutral-700">Priority</label>
+                  <select
+                    value={taskPriority}
+                    onChange={(e) => setTaskPriority(e.target.value as any)}
+                    className="w-full rounded-lg border border-neutral-200 px-2.5 py-2 text-xs"
+                  >
+                    <option value="High">High</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Low">Low</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-neutral-700">Due Date</label>
+                  <input
+                    type="date"
+                    value={taskDueDate}
+                    onChange={(e) => setTaskDueDate(e.target.value)}
+                    className="w-full rounded-lg border border-neutral-200 px-2.5 py-2 text-xs"
+                  />
+                </div>
+              </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-neutral-700">Task Title *</label>
-              <input
-                required
-                value={taskTitle}
-                onChange={(e) => setTaskTitle(e.target.value)}
-                placeholder="e.g., Build Client Analytics Chart"
-                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-700">Project</label>
-                <input
-                  value={taskProject}
-                  onChange={(e) => setTaskProject(e.target.value)}
-                  className="w-full rounded-lg border border-neutral-200 px-2.5 py-2 text-xs"
+                <label className="text-xs font-semibold text-neutral-700">Description &amp; Instructions</label>
+                <textarea
+                  rows={3}
+                  value={taskDesc}
+                  onChange={(e) => setTaskDesc(e.target.value)}
+                  placeholder="Detailed scope, acceptance criteria, or API notes..."
+                  className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
                 />
               </div>
+
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-700">Priority</label>
-                <select
-                  value={taskPriority}
-                  onChange={(e) => setTaskPriority(e.target.value as any)}
-                  className="w-full rounded-lg border border-neutral-200 px-2.5 py-2 text-xs"
-                >
-                  <option value="High">High</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Low">Low</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-700">Due Date</label>
-                <input
-                  type="date"
-                  value={taskDueDate}
-                  onChange={(e) => setTaskDueDate(e.target.value)}
-                  className="w-full rounded-lg border border-neutral-200 px-2.5 py-2 text-xs"
+                <label className="text-xs font-semibold text-neutral-700">Deliverables (one per line)</label>
+                <textarea
+                  rows={3}
+                  value={taskDeliverables}
+                  onChange={(e) => setTaskDeliverables(e.target.value)}
+                  placeholder="Working React component&#10;GitHub PR link"
+                  className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
                 />
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-neutral-700">Description &amp; Instructions</label>
-              <textarea
-                rows={3}
-                value={taskDesc}
-                onChange={(e) => setTaskDesc(e.target.value)}
-                placeholder="Detailed scope, acceptance criteria, or API notes..."
-                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-neutral-700">Deliverables (one per line)</label>
-              <textarea
-                rows={2}
-                value={taskDeliverables}
-                onChange={(e) => setTaskDeliverables(e.target.value)}
-                placeholder="Working React component&#10;GitHub PR link"
-                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 px-6 py-4 border-t border-neutral-100 bg-neutral-50/50 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowTaskModal(false)}
-                className="rounded-lg border border-neutral-200 px-3.5 py-2 text-xs font-medium text-neutral-600"
+                className="rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-neutral-600 cursor-pointer"
               >
                 Cancel
               </button>

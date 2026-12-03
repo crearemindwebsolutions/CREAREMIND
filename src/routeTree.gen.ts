@@ -19,6 +19,7 @@ import { Route as ContactRouteImport } from './routes/contact'
 import { Route as InternRouteImport } from './routes/intern'
 import { Route as InternshipApplyRouteImport } from './routes/internship-apply'
 import { Route as MediaRouteImport } from './routes/media'
+import { Route as OfferLetterRouteImport } from './routes/offer-letter'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -76,6 +77,11 @@ const MediaRoute = MediaRouteImport.update({
   path: '/media',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OfferLetterRoute = OfferLetterRouteImport.update({
+  id: '/offer-letter',
+  path: '/offer-letter',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
@@ -118,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/intern': typeof InternRoute
   '/internship-apply': typeof InternshipApplyRoute
   '/media': typeof MediaRoute
+  '/offer-letter': typeof OfferLetterRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/intern': typeof InternRoute
   '/internship-apply': typeof InternshipApplyRoute
   '/media': typeof MediaRoute
+  '/offer-letter': typeof OfferLetterRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/intern': typeof InternRoute
   '/internship-apply': typeof InternshipApplyRoute
   '/media': typeof MediaRoute
+  '/offer-letter': typeof OfferLetterRoute
   '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
     | '/intern'
     | '/internship-apply'
     | '/media'
+    | '/offer-letter'
     | '/pricing'
     | '/privacy'
     | '/profile'
@@ -193,6 +203,7 @@ export interface FileRouteTypes {
     | '/intern'
     | '/internship-apply'
     | '/media'
+    | '/offer-letter'
     | '/pricing'
     | '/privacy'
     | '/profile'
@@ -211,6 +222,7 @@ export interface FileRouteTypes {
     | '/intern'
     | '/internship-apply'
     | '/media'
+    | '/offer-letter'
     | '/pricing'
     | '/privacy'
     | '/profile'
@@ -230,6 +242,7 @@ export interface RootRouteChildren {
   InternRoute: typeof InternRoute
   InternshipApplyRoute: typeof InternshipApplyRoute
   MediaRoute: typeof MediaRoute
+  OfferLetterRoute: typeof OfferLetterRoute
   PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
@@ -310,6 +323,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MediaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/offer-letter': {
+      id: '/offer-letter'
+      path: '/offer-letter'
+      fullPath: '/offer-letter'
+      preLoaderRoute: typeof OfferLetterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pricing': {
       id: '/pricing'
       path: '/pricing'
@@ -366,6 +386,7 @@ const rootRouteChildren: RootRouteChildren = {
   InternRoute: InternRoute,
   InternshipApplyRoute: InternshipApplyRoute,
   MediaRoute: MediaRoute,
+  OfferLetterRoute: OfferLetterRoute,
   PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,

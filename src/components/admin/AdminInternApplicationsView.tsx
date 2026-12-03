@@ -25,11 +25,16 @@ import {
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
 import { format8DigitUserId } from "@/lib/user-id";
 import { recordAdminLog } from "@/lib/admin-logs";
+import {
+  issueAndSendOfferLetter,
+  type OfferLetterRecord,
+} from "@/lib/offer-letters";
 
 interface AdminInternApplicationsViewProps {
   applications: InternshipApplication[];
   onApplicationsChange: (next: InternshipApplication[]) => void;
   onAppointInternUser: (user: ManagedUser) => void;
+  onOfferLetterIssued?: (record: OfferLetterRecord) => void;
   adminEmail: string;
 }
 
@@ -37,6 +42,7 @@ export function AdminInternApplicationsView({
   applications,
   onApplicationsChange,
   onAppointInternUser,
+  onOfferLetterIssued,
   adminEmail,
 }: AdminInternApplicationsViewProps) {
   const [search, setSearch] = useState("");
@@ -87,8 +93,26 @@ export function AdminInternApplicationsView({
 
     await saveUserToCloud(newIntern);
     onAppointInternUser(newIntern);
+
+    // Automatically issue Official Offer Letter & dispatch email to the approved intern
+    const { record, emailSent } = await issueAndSendOfferLetter({
+      candidateName: app.fullName,
+      candidateEmail: emailLower,
+      candidatePhone: app.contactNumber,
+      collegeName: app.collegeName,
+      domain: app.domain,
+      roleTitle: `${app.domain} Intern`,
+      applicationId: app.id,
+      sendEmail: true,
+    });
+    onOfferLetterIssued?.(record);
+
     await handleStatusChange(app, "Approved as Intern");
-    toast.success(`${app.fullName} approved & appointed as Intern with /intern access!`);
+    toast.success(
+      emailSent
+        ? `${app.fullName} approved as Intern & Offer Letter (${record.id}) emailed automatically!`
+        : `${app.fullName} approved as Intern & Offer Letter (${record.id}) generated! Check Offer Letters tab to print or send via Gmail/WhatsApp.`
+    );
   };
 
   const handleDelete = async (app: InternshipApplication) => {

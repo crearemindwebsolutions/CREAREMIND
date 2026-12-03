@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-session";
-import { syncSessionUserToCloud, saveUserToCloud, getUserRoleAsync, isUserAccountRevoked } from "@/lib/admin-users";
+import { syncSessionUserToCloud, saveUserToCloud, getUserRoleAsync } from "@/lib/admin-users";
 import { format8DigitUserId } from "@/lib/user-id";
 import { ClipboardPaste, Eye, EyeOff, Check } from "lucide-react";
 import {
@@ -10,7 +10,7 @@ import {
   InputOTPGroup,
   InputOTPSlot,
 } from "@/components/ui/input-otp";
-import { PageSkeleton, AuthSkeleton } from "@/components/ui/SiteSkeletons";
+import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 
 interface PasswordRules {
   minLength: boolean;
@@ -135,7 +135,7 @@ export const Route = createFileRoute("/auth")({
     ],
   }),
   component: AuthPage,
-  pendingComponent: AuthSkeleton,
+  pendingComponent: PageSkeleton,
 });
 
 function AuthPage() {
@@ -152,20 +152,6 @@ function AuthPage() {
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
-  const [isRedirecting, setIsRedirecting] = useState(false);
-  const [isOAuthCallback] = useState(() => {
-    if (typeof window !== "undefined") {
-      const hash = window.location.hash || "";
-      const search = window.location.search || "";
-      return (
-        hash.includes("access_token") ||
-        search.includes("code=") ||
-        sessionStorage.getItem("oauth_redirecting") === "true"
-      );
-    }
-    return false;
-  });
 
   const passwordRules = checkPasswordRules(password);
   const passwordScore = getStrengthScore(passwordRules);
@@ -177,7 +163,6 @@ function AuthPage() {
 
   useEffect(() => {
     if (user && user.email) {
-      setIsRedirecting(true);
       let isMounted = true;
       (async () => {
         try {
@@ -190,7 +175,6 @@ function AuthPage() {
         const role = await getUserRoleAsync(user.email!);
         if (!isMounted) return;
 
-        sessionStorage.removeItem("oauth_redirecting");
         const p = sessionStorage.getItem("postAuth");
         sessionStorage.removeItem("postAuth");
         const targetDest = (redirect && redirect !== "/" && redirect !== "/profile" && redirect !== "/services" && redirect !== "/auth")
@@ -256,16 +240,6 @@ function AuthPage() {
         }
       }
     } else {
-      const isRevoked = await isUserAccountRevoked(email.trim().toLowerCase());
-      if (isRevoked) {
-        setBusy(false);
-        setMsg({
-          ok: false,
-          t: "This account was removed by the administrator. Please click 'Create an account' below to register a new account.",
-        });
-        return;
-      }
-
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
@@ -311,7 +285,7 @@ function AuthPage() {
     e.preventDefault();
     const cleanOtp = otp.trim().replace(/\D/g, "");
     if (cleanOtp.length < 6) {
-      setMsg({ ok: false, t: "Please enter the complete 6-digit code." });
+      setMsg({ ok: false, t: "Please enter the full 6-digit code." });
       return;
     }
     setBusy(true); setMsg(null);
@@ -341,7 +315,7 @@ function AuthPage() {
       email,
     });
     if (error) setMsg({ ok: false, t: error.message });
-    else setMsg({ ok: true, t: "A new 6-digit verification code has been sent to your email." });
+    else setMsg({ ok: true, t: "A new 6-digit code has been sent to your email." });
     setBusy(false);
   };
 
@@ -370,7 +344,7 @@ function AuthPage() {
     } else {
       setMode("reset");
       setOtp("");
-      setMsg({ ok: true, t: "We've sent a 6-digit recovery code to your email." });
+      setMsg({ ok: true, t: "We've sent a 6-digit password reset code to your email." });
     }
   };
 
@@ -378,7 +352,7 @@ function AuthPage() {
     e.preventDefault();
     const cleanOtp = otp.trim().replace(/\D/g, "");
     if (cleanOtp.length < 6) {
-      setMsg({ ok: false, t: "Please enter the complete 6-digit recovery code." });
+      setMsg({ ok: false, t: "Please enter the 6-digit recovery code." });
       return;
     }
     if (!isNewPasswordValid) {
@@ -417,19 +391,13 @@ function AuthPage() {
 
   const google = async () => {
     sessionStorage.setItem("postAuth", redirect);
-    sessionStorage.setItem("oauth_redirecting", "true");
-    setIsGoogleSigningIn(true);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
         redirectTo: `${window.location.origin}/auth`,
       },
     });
-    if (error) {
-      sessionStorage.removeItem("oauth_redirecting");
-      setIsGoogleSigningIn(false);
-      setMsg({ ok: false, t: error.message ?? "Google sign-in failed" });
-    }
+    if (error) setMsg({ ok: false, t: error.message ?? "Google sign-in failed" });
   };
 
   useEffect(() => {
@@ -446,7 +414,7 @@ function AuthPage() {
             created_at: "2026-01-15T10:30:00Z",
             user_metadata: {
               full_name: "Gowtham Dharshan",
-              phone: "+91 63820 68495",
+              phone: "+91 80727 19603",
               role: "admin",
             },
             app_metadata: {
@@ -462,21 +430,6 @@ function AuthPage() {
 
   const input = "h-12 w-full border border-ink/20 bg-paper px-4 text-sm text-ink outline-none transition-colors focus:border-ink";
 
-  // During Google OAuth redirect, callback processing, or user role verification, display skeleton loading
-  if (isGoogleSigningIn || isRedirecting || isOAuthCallback || Boolean(user?.email)) {
-    return (
-      <AuthSkeleton
-        message={
-          isGoogleSigningIn
-            ? "Connecting to Google… Redirecting to sign-in"
-            : isRedirecting || Boolean(user?.email)
-            ? "Signed in! Opening your workspace…"
-            : "Processing Google authentication…"
-        }
-      />
-    );
-  }
-
   return (
     <section className="grid min-h-screen place-items-center bg-paper px-5 pb-20 pt-32 text-ink">
       <div className="w-full max-w-md">
@@ -490,32 +443,29 @@ function AuthPage() {
             <form onSubmit={verifyOtp} className="mt-8 space-y-6">
               <div className="flex flex-col items-center gap-3">
                 <InputOTP maxLength={6} value={otp} onChange={(val) => setOtp(val)}>
-                  <InputOTPGroup className="gap-2 sm:gap-2.5">
-                    {[0, 1, 2, 3, 4, 5].map((i) => (
-                      <InputOTPSlot
-                        key={i}
-                        index={i}
-                        className="h-12 w-10 sm:h-14 sm:w-12 text-xl sm:text-2xl font-bold border-ink/20 text-ink rounded-lg"
-                      />
-                    ))}
+                  <InputOTPGroup className="gap-2">
+                    <InputOTPSlot index={0} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={1} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={2} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={3} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={4} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={5} className="h-12 w-12 border-ink/20 text-lg text-ink" />
                   </InputOTPGroup>
                 </InputOTP>
-                <div className="flex items-center gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={handlePasteClipboard}
-                    className="inline-flex items-center gap-1.5 text-ink-muted transition-colors hover:text-ink cursor-pointer"
-                  >
-                    <ClipboardPaste className="h-3.5 w-3.5" />
-                    Paste 6-digit code
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handlePasteClipboard}
+                  className="inline-flex items-center gap-1.5 text-xs text-ink-muted transition-colors hover:text-ink"
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5" />
+                  Paste code from clipboard
+                </button>
               </div>
 
               <button
                 type="submit"
                 disabled={busy || otp.length < 6}
-                className="btn-ink w-full justify-center disabled:opacity-50 cursor-pointer"
+                className="btn-ink w-full justify-center disabled:opacity-50"
               >
                 {busy ? "Verifying…" : "Confirm & Sign In"}
               </button>
@@ -594,26 +544,23 @@ function AuthPage() {
             <form onSubmit={handlePasswordReset} className="mt-8 space-y-6">
               <div className="flex flex-col items-center gap-3">
                 <InputOTP maxLength={6} value={otp} onChange={(val) => setOtp(val)}>
-                  <InputOTPGroup className="gap-2 sm:gap-2.5">
-                    {[0, 1, 2, 3, 4, 5].map((i) => (
-                      <InputOTPSlot
-                        key={i}
-                        index={i}
-                        className="h-12 w-10 sm:h-14 sm:w-12 text-xl sm:text-2xl font-bold border-ink/20 text-ink rounded-lg"
-                      />
-                    ))}
+                  <InputOTPGroup className="gap-2">
+                    <InputOTPSlot index={0} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={1} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={2} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={3} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={4} className="h-12 w-12 border-ink/20 text-lg text-ink" />
+                    <InputOTPSlot index={5} className="h-12 w-12 border-ink/20 text-lg text-ink" />
                   </InputOTPGroup>
                 </InputOTP>
-                <div className="flex items-center gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={handlePasteClipboard}
-                    className="inline-flex items-center gap-1.5 text-ink-muted transition-colors hover:text-ink cursor-pointer"
-                  >
-                    <ClipboardPaste className="h-3.5 w-3.5" />
-                    Paste 6-digit code
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handlePasteClipboard}
+                  className="inline-flex items-center gap-1.5 text-xs text-ink-muted transition-colors hover:text-ink"
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5" />
+                  Paste code from clipboard
+                </button>
               </div>
 
               <div className="relative">
@@ -629,7 +576,7 @@ function AuthPage() {
                 <button
                   type="button"
                   onClick={() => setShowNewPassword((v) => !v)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink focus:outline-none cursor-pointer"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink focus:outline-none"
                   aria-label={showNewPassword ? "Hide password" : "Show password"}
                   title={showNewPassword ? "Hide password" : "Show password"}
                 >
@@ -650,7 +597,7 @@ function AuthPage() {
               <button
                 type="submit"
                 disabled={busy || otp.length < 6 || !isNewPasswordValid}
-                className="btn-ink w-full justify-center disabled:opacity-50 cursor-pointer"
+                className="btn-ink w-full justify-center disabled:opacity-50"
               >
                 {busy ? "Updating password…" : "Update Password & Sign In"}
               </button>
@@ -691,25 +638,15 @@ function AuthPage() {
 
             <button
               onClick={google}
-              disabled={busy || isGoogleSigningIn}
-              className="mt-8 flex h-12 w-full items-center justify-center gap-3 border border-ink/20 text-sm font-medium transition-colors hover:bg-paper-2 disabled:opacity-60 cursor-pointer"
+              className="mt-8 flex h-12 w-full items-center justify-center gap-3 border border-ink/20 text-sm font-medium transition-colors hover:bg-paper-2"
             >
-              {isGoogleSigningIn ? (
-                <>
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-ink/20 border-t-ink" />
-                  <span>Connecting to Google…</span>
-                </>
-              ) : (
-                <>
-                  <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
-                    <path
-                      fill="currentColor"
-                      d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3zM12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22zM6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14zM12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 5.9 12 5.9z"
-                    />
-                  </svg>
-                  <span>Continue with Google</span>
-                </>
-              )}
+              <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
+                <path
+                  fill="currentColor"
+                  d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3zM12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22zM6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14zM12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 5.9 12 5.9z"
+                />
+              </svg>
+              Continue with Google
             </button>
             <div className="my-6 flex items-center gap-4 text-xs text-ink-muted">
               <span className="h-px flex-1 bg-ink/15" />or<span className="h-px flex-1 bg-ink/15" />

@@ -24,21 +24,6 @@ import { SCHEMA_ORGANIZATION, SITE_URL, DEFAULT_OG_IMAGE } from "../lib/seo";
 import { useSession } from "../hooks/use-session";
 import { syncSessionUserToCloud } from "../lib/admin-users";
 
-// Catch chunk load failures across new deployments and automatically reload with newest assets
-if (typeof window !== "undefined") {
-  window.addEventListener("vite:preloadError", (event) => {
-    event.preventDefault();
-    console.warn("Vite preload error detected. Reloading page to load latest version...", event);
-    const reloadKey = "chunk_preload_reload";
-    const last = sessionStorage.getItem(reloadKey);
-    const now = Date.now();
-    if (!last || now - Number(last) > 8000) {
-      sessionStorage.setItem(reloadKey, String(now));
-      window.location.reload();
-    }
-  });
-}
-
 function GlobalUserSessionSync() {
   const { user } = useSession();
   useEffect(() => {
@@ -80,20 +65,6 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
   const errorMessage = error instanceof Error ? error.message : String(error);
   const errorStack = error instanceof Error ? error.stack : undefined;
-  const isChunkError = /dynamically imported module|failed to fetch dynamically imported module|loading chunk|failed to fetch/i.test(errorMessage);
-
-  // Auto reload once on chunk mismatch across deployments
-  useEffect(() => {
-    if (isChunkError && typeof window !== "undefined") {
-      const reloadKey = "root_chunk_error_reload";
-      const last = sessionStorage.getItem(reloadKey);
-      const now = Date.now();
-      if (!last || now - Number(last) > 8000) {
-        sessionStorage.setItem(reloadKey, String(now));
-        window.location.reload();
-      }
-    }
-  }, [isChunkError]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
@@ -115,12 +86,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
-              if (isChunkError && typeof window !== "undefined") {
-                window.location.reload();
-              } else {
-                router.invalidate();
-                reset();
-              }
+              router.invalidate();
+              reset();
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
@@ -176,15 +143,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "shortcut icon", href: "/favicon.ico" },
-      { rel: "icon", href: "/favicon.ico", sizes: "any" },
       { rel: "icon", href: "/favicon.png", type: "image/png" },
-      { rel: "icon", href: "/favicon-48x48.png", type: "image/png", sizes: "48x48" },
-      { rel: "icon", href: "/favicon-96x96.png", type: "image/png", sizes: "96x96" },
-      { rel: "icon", href: "/icon-192.png", type: "image/png", sizes: "192x192" },
-      { rel: "icon", href: "/icon-512.png", type: "image/png", sizes: "512x512" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png", sizes: "180x180" },
-      { rel: "manifest", href: "/site.webmanifest" },
     ],
   }),
   shellComponent: RootShell,
@@ -196,7 +155,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" style={{ backgroundColor: "#07080a" }}>
       <head>
         <HeadContent />
         <script
@@ -208,22 +167,11 @@ function RootShell({ children }: { children: ReactNode }) {
         <style
           dangerouslySetInnerHTML={{
             __html: `
-              @media screen {
-                html, body {
-                  background-color: #07080a !important;
-                  color: #ffffff;
-                  margin: 0;
-                  padding: 0;
-                }
-              }
-              @media print {
-                html, body {
-                  background: #ffffff !important;
-                  background-color: #ffffff !important;
-                  color: #000000 !important;
-                  margin: 0 !important;
-                  padding: 0 !important;
-                }
+              html, body {
+                background-color: #07080a !important;
+                color: #ffffff;
+                margin: 0;
+                padding: 0;
               }
               /* Eliminate flash of unstyled video and media on page refresh */
               video[data-hero-video]:not([data-active="true"]) {
@@ -238,7 +186,7 @@ function RootShell({ children }: { children: ReactNode }) {
           }}
         />
       </head>
-      <body>
+      <body style={{ backgroundColor: "#07080a" }}>
         {children}
         <Scripts />
       </body>

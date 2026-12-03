@@ -393,13 +393,11 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
                 className="w-full sm:w-80 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-red-600 focus:outline-hidden"
               >
                 <option value="">Choose</option>
-                <option value="Web Development">Web Development</option>
-                <option value="Full-Stack React & Node">Full-Stack React &amp; Node</option>
-                <option value="UI/UX Design">UI/UX Design</option>
-                <option value="Mobile App Development">Mobile App Development</option>
-                <option value="Python / AI & ML">Python / AI &amp; ML</option>
-                <option value="Video Editing & Social Media">Video Editing &amp; Social Media</option>
-                <option value="Software Testing & QA">Software Testing &amp; QA</option>
+                <option value="UI/UX Development">UI/UX Development</option>
+                <option value="Frontend Development">Frontend Development</option>
+                <option value="Backend Development">Backend Development</option>
+                <option value="Fullstack Development">Fullstack Development</option>
+                <option value="AI Automations">AI Automations</option>
               </select>
             </div>
 
