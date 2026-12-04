@@ -169,9 +169,6 @@ export function Hero() {
           )}
         </h1>
         <div className="mt-6 sm:mt-7 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
-          <GetStartedLink className="btn-solid !h-[48px] !w-[190px] sm:!w-[200px] !px-0 !py-0 !text-[13px] sm:!text-[14px] font-semibold tracking-wider">
-            Get Started
-          </GetStartedLink>
           <Link
             to="/services"
             className="inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center border text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
