@@ -21,6 +21,9 @@ export interface InternshipApplication {
   referralSource: string;
   followedLinkedIn: string;
   joinedWhatsApp: string;
+  paymentReferenceId?: string;
+  paymentScreenshotUrl?: string;
+  paymentMethod?: string;
   status: ApplicationStatus;
   createdAt: string;
   timestamp: number;
@@ -70,6 +73,9 @@ export async function submitInternshipApplication(
     ...data,
     email: data.email.trim().toLowerCase(),
     fullName: data.fullName.trim(),
+    paymentReferenceId: data.paymentReferenceId?.trim(),
+    paymentScreenshotUrl: data.paymentScreenshotUrl?.trim(),
+    paymentMethod: data.paymentMethod || (data.paymentReferenceId ? "UPI QR" : undefined),
     id,
     status: "Pending Review",
     createdAt,

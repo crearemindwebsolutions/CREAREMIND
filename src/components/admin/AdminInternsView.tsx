@@ -878,6 +878,26 @@ export function AdminInternsView({
                           {intern.internDetails?.roleTitle || "Engineering Intern"} ·{" "}
                           {intern.internDetails?.department || "Creare Mind Engineering"}
                         </p>
+                        {(intern.internDetails?.paymentReferenceId || intern.internDetails?.paymentScreenshotUrl) && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            {intern.internDetails?.paymentReferenceId && (
+                              <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                                UTR: {intern.internDetails.paymentReferenceId}
+                              </span>
+                            )}
+                            {intern.internDetails?.paymentScreenshotUrl && (
+                              <a
+                                href={intern.internDetails.paymentScreenshotUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[10px] font-medium text-neutral-700 hover:bg-neutral-100"
+                              >
+                                <ExternalLink className="h-2.5 w-2.5" />
+                                Payment Proof
+                              </a>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${

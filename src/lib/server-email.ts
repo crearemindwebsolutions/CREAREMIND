@@ -207,8 +207,8 @@ export async function handleSendOfferLetterRequest(
   const html = `
     <div style="margin:0;padding:24px 12px;background-color:#0b0d12;font-family:Inter,Arial,Helvetica,sans-serif;color:#f3f4f6;">
       <div style="max-width:560px;margin:0 auto;border-radius:14px;overflow:hidden;border:1px solid #262b36;background-color:#11141b;">
-        <!-- Company Branded Header (Navy #0F2744 -> Burgundy #8B122B) -->
-        <div style="background:linear-gradient(135deg,#0F2744 0%,#4E1632 55%,#8B122B 100%);padding:28px 24px;text-align:center;">
+        <!-- Company Branded Header (Burgundy #8B122B) -->
+        <div style="background-color:#8B122B;padding:28px 24px;text-align:center;">
           <h1 style="margin:0;font-size:24px;line-height:1.3;font-weight:800;color:#ffffff;letter-spacing:0.01em;">
             CREARE MIND<br />Internship Offer Letter
           </h1>

@@ -7,18 +7,23 @@ import {
   Briefcase,
   CalendarDays,
   CheckCircle2,
+  Download,
   ExternalLink,
+  Image as ImageIcon,
   Laptop,
   Loader2,
   Lock,
   RotateCcw,
   Sparkles,
+  Trash2,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 import { submitInternshipApplication } from "@/lib/intern-applications";
 import { useSession } from "@/hooks/use-session";
+import { uploadToCloudinary } from "@/lib/cloudinary";
 
 export const Route = createFileRoute("/internship-apply")({
   head: () => ({
@@ -56,6 +61,9 @@ function InternshipApplyPage() {
   const [referralSource, setReferralSource] = useState("");
   const [followedLinkedIn, setFollowedLinkedIn] = useState("");
   const [joinedWhatsApp, setJoinedWhatsApp] = useState("");
+  const [paymentReferenceId, setPaymentReferenceId] = useState("");
+  const [paymentScreenshotUrl, setPaymentScreenshotUrl] = useState("");
+  const [uploadingProof, setUploadingProof] = useState(false);
 
   useEffect(() => {
     if (user?.email && !email) {
@@ -76,6 +84,28 @@ function InternshipApplyPage() {
     setReferralSource("");
     setFollowedLinkedIn("");
     setJoinedWhatsApp("");
+    setPaymentReferenceId("");
+    setPaymentScreenshotUrl("");
+  };
+
+  const handlePaymentScreenshotUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please upload an image file (PNG, JPG, or WEBP) of your payment receipt.");
+      return;
+    }
+    setUploadingProof(true);
+    try {
+      const uploaded = await uploadToCloudinary(file);
+      setPaymentScreenshotUrl(uploaded.secure_url);
+      toast.success("Payment screenshot uploaded.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload payment screenshot.");
+    } finally {
+      setUploadingProof(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -96,9 +126,11 @@ function InternshipApplyPage() {
       !domain ||
       !referralSource ||
       !followedLinkedIn ||
-      !joinedWhatsApp
+      !joinedWhatsApp ||
+      !paymentReferenceId.trim() ||
+      !paymentScreenshotUrl
     ) {
-      toast.error("Please complete all required (*) fields.");
+      toast.error("Please complete all required (*) fields, including payment screenshot and reference ID.");
       return;
     }
 
@@ -117,6 +149,9 @@ function InternshipApplyPage() {
         referralSource,
         followedLinkedIn,
         joinedWhatsApp,
+        paymentReferenceId,
+        paymentScreenshotUrl,
+        paymentMethod: "UPI QR",
       });
       setSubmittedAppId(res.application.id);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -584,6 +619,139 @@ function InternshipApplyPage() {
                         <option value="Yes, Joined">Yes, Joined</option>
                         <option value="Will Join Shortly">Will Join Shortly</option>
                       </select>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Section 04: QR Payment & Proof */}
+                <section className="space-y-5">
+                  <div className="flex items-center gap-3 border-b border-slate-100 pb-3.5">
+                    <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-700 text-xs font-bold text-white">
+                      04
+                    </span>
+                    <div>
+                      <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                        Program Fee Payment &amp; Verification
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Scan the UPI QR code to pay, then upload your payment screenshot and UTR / Reference ID.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                    {/* QR Code & Save Button */}
+                    <div className="md:col-span-5 flex flex-col items-center space-y-3">
+                      <img
+                        src="/payment-qr.jpg"
+                        alt="Creare Mind UPI Payment QR Code"
+                        className="w-56 h-auto object-contain rounded-xl"
+                      />
+                      <a
+                        href="/payment-qr.jpg"
+                        download="creare-mind-payment-qr.jpg"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Save QR Code</span>
+                      </a>
+                    </div>
+
+                    {/* Reference ID + Screenshot Upload */}
+                    <div className="md:col-span-7 space-y-4">
+                      <div>
+                        <label className={labelClass}>
+                          UPI Transaction / UTR Reference ID <span className="text-[#8B122B]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={paymentReferenceId}
+                          onChange={(e) => setPaymentReferenceId(e.target.value)}
+                          placeholder="e.g., 432198765432 or T261204123456"
+                          className={inputClass}
+                        />
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          Enter the 12-digit UTR number or UPI Transaction ID shown in your payment app.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>
+                          Upload Payment Screenshot <span className="text-[#8B122B]">*</span>
+                        </label>
+
+                        {paymentScreenshotUrl ? (
+                          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 flex items-center gap-3.5">
+                            <a
+                              href={paymentScreenshotUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="shrink-0 rounded-xl overflow-hidden border border-slate-200 bg-white"
+                            >
+                              <img
+                                src={paymentScreenshotUrl}
+                                alt="Uploaded payment screenshot"
+                                className="h-16 w-16 object-cover"
+                              />
+                            </a>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                <span>Screenshot attached</span>
+                              </p>
+                              <a
+                                href={paymentScreenshotUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-slate-900 underline"
+                              >
+                                <span>View full image</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setPaymentScreenshotUrl("")}
+                              className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:text-red-600 hover:border-red-200 transition-colors cursor-pointer"
+                              title="Remove screenshot"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/70 hover:bg-slate-50 hover:border-[#0F2744]/40 px-4 py-6 text-center transition-colors cursor-pointer">
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              onChange={handlePaymentScreenshotUpload}
+                              disabled={uploadingProof}
+                              className="hidden"
+                            />
+                            {uploadingProof ? (
+                              <>
+                                <Loader2 className="h-6 w-6 text-[#0F2744] animate-spin mb-2" />
+                                <span className="text-xs font-semibold text-slate-700">
+                                  Uploading screenshot...
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <div className="h-10 w-10 rounded-xl bg-white border border-slate-200 grid place-items-center mb-2 shadow-2xs">
+                                  <Upload className="h-4 w-4 text-slate-700" />
+                                </div>
+                                <span className="text-xs font-semibold text-slate-800">
+                                  Click to upload payment screenshot
+                                </span>
+                                <span className="mt-0.5 text-[11px] text-slate-400 flex items-center gap-1">
+                                  <ImageIcon className="h-3 w-3" />
+                                  PNG, JPG, or WEBP
+                                </span>
+                              </>
+                            )}
+                          </label>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </section>

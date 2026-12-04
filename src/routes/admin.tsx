@@ -78,6 +78,9 @@ import {
   Receipt,
   Briefcase,
   Activity,
+  Menu,
+  ChevronRight,
+  QrCode,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -123,6 +126,7 @@ import { AdminSeoView } from "@/components/admin/AdminSeoView";
 import { AdminLogsView } from "@/components/admin/AdminLogsView";
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
 import { AdminInternApplicationsView } from "@/components/admin/AdminInternApplicationsView";
+import { AdminInternPaymentsView } from "@/components/admin/AdminInternPaymentsView";
 import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView";
 import {
   getStoredApplications,
@@ -191,6 +195,7 @@ type AdminTab =
   | "projects"
   | "interns"
   | "internApplications"
+  | "internPayments"
   | "offerLetters"
   | "invoices"
   | "comms"
@@ -248,6 +253,8 @@ function AdminPage() {
   const { content, updateContent, updateSection, resetToDefaults } = useSiteContent();
 
   const [activeTab, setActiveTab] = useState<AdminTab>("analytics");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [navSearch, setNavSearch] = useState("");
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isSavingCloud, setIsSavingCloud] = useState(false);
 
@@ -1006,25 +1013,38 @@ function AdminPage() {
     setPickerTarget(null);
   };
 
-  const handleSaveAll = async () => {
-    setIsSavingCloud(true);
-    try {
-      saveSiteContent(content);
-      const ok = await syncSiteContentToCloud(content);
-      if (ok) {
-        setSaveSuccess(true);
-        toast.success("All website changes saved and published live to crearemind.in!");
-        setTimeout(() => setSaveSuccess(false), 3000);
-      } else {
-        toast.warning("Saved locally, but cloud database update was queued.");
-      }
-    } catch (err) {
-      console.error("Save error:", err);
-      toast.error("Error saving changes to cloud.");
-    } finally {
-      setIsSavingCloud(false);
+  const hasMountedContentRef = useRef(false);
+  const lastSyncedContentRef = useRef<string>("");
+
+  useEffect(() => {
+    if (!userIsAdmin) return;
+    const serialized = JSON.stringify(content);
+    if (!hasMountedContentRef.current) {
+      hasMountedContentRef.current = true;
+      lastSyncedContentRef.current = serialized;
+      return;
     }
-  };
+    if (serialized === lastSyncedContentRef.current) return;
+
+    saveSiteContent(content);
+    const timer = setTimeout(async () => {
+      setIsSavingCloud(true);
+      try {
+        const ok = await syncSiteContentToCloud(content);
+        if (ok) {
+          lastSyncedContentRef.current = serialized;
+          setSaveSuccess(true);
+          setTimeout(() => setSaveSuccess(false), 2000);
+        }
+      } catch (err) {
+        console.error("Auto-save error:", err);
+      } finally {
+        setIsSavingCloud(false);
+      }
+    }, 700);
+
+    return () => clearTimeout(timer);
+  }, [content, userIsAdmin]);
 
   const handleReset = () => {
     if (confirm("Reset all website photos, videos, and settings to original defaults?")) {
@@ -1132,48 +1152,255 @@ function AdminPage() {
     return true;
   });
 
-  // 4. Authorized Admin Dashboard
-  return (
-    <div className="min-h-screen flex flex-col antialiased bg-[#F8F7F4] text-[#111111]">
-      {/* Top Admin Navigation Bar */}
-      <header className="sticky top-0 z-40 border-b border-neutral-200 bg-white/95 backdrop-blur-md px-4 sm:px-8 py-3.5 shadow-xs">
-        <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Link to="/" className="text-sm font-bold tracking-tight text-neutral-900 hover:opacity-80 transition-opacity flex items-center gap-2.5">
-              <LogoMark variant="black" className="h-5 w-auto shrink-0" />
-              <span className="font-mono text-xs uppercase tracking-widest text-neutral-900 font-bold">CREARE MIND</span>
-            </Link>
-            <span className="h-4 w-px bg-neutral-200" />
-            <div className="flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-100 px-2.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-neutral-800 font-semibold">
-              <ShieldCheck className="h-3 w-3 text-neutral-900" />
+  // 4. Authorized Admin Dashboard — Studio Workspace Light Layout
+  const navGroups: Array<{
+    group: string;
+    items: Array<{ id: AdminTab; label: string; icon: typeof TrendingUp; count?: number }>;
+  }> = [
+    {
+      group: "Operations & Pipeline",
+      items: [
+        { id: "analytics", label: "Executive Analytics", icon: TrendingUp },
+        { id: "inquiries", label: "Client Inquiries", icon: Inbox, count: inquiriesList.length },
+        { id: "projects", label: "Projects & Milestones", icon: Briefcase, count: projectsList.length },
+        { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern").length },
+        { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
+        { id: "internPayments", label: "Intern Payments", icon: QrCode, count: applicationsList.filter((a) => Boolean(a.paymentReferenceId || a.paymentScreenshotUrl)).length },
+        { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
+        { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
+        { id: "comms", label: "WhatsApp Desk", icon: MessageSquare },
+      ],
+    },
+    {
+      group: "Growth & Security",
+      items: [
+        { id: "seo", label: "SEO & Search Console", icon: Search },
+        { id: "users", label: "User Management", icon: Users, count: usersList.length },
+        { id: "logs", label: "Admin Activity Logs", icon: Activity },
+      ],
+    },
+    {
+      group: "Website CMS & Media",
+      items: [
+        { id: "media", label: "Photos & Media", icon: ImageIcon, count: filteredMedia.length },
+        { id: "heroCards", label: "Hero 3D Showcase Cards", icon: Sparkles, count: (content.hero?.cards || DEFAULT_SITE_CONTENT.hero.cards).length },
+        { id: "services", label: "Our Services", icon: Globe, count: (content.services?.items || DEFAULT_SITE_CONTENT.services.items).length },
+        { id: "stream", label: "3D Work Stream", icon: Workflow, count: (content.streamImages?.items || DEFAULT_SITE_CONTENT.streamImages.items).length },
+        { id: "featureCards", label: "Growth Cards", icon: Sparkles, count: (content.featureCards?.items || DEFAULT_SITE_CONTENT.featureCards.items).length },
+        { id: "featureTabs", label: "Interactive Tabs", icon: Sliders, count: (content.featureTabs?.items || DEFAULT_SITE_CONTENT.featureTabs.items).length },
+        { id: "templates", label: "Templates Gallery", icon: Layers, count: content.templates.items.length },
+        { id: "hero", label: "Hero & Videos", icon: Film, count: content.hero.videos.length },
+        { id: "branding", label: "Site & Contacts", icon: Settings },
+      ],
+    },
+  ];
+
+  const navQuery = navSearch.trim().toLowerCase();
+  const filteredNavGroups = navQuery
+    ? navGroups
+        .map((g) => ({
+          ...g,
+          items: g.items.filter((item) => item.label.toLowerCase().includes(navQuery)),
+        }))
+        .filter((g) => g.items.length > 0)
+    : navGroups;
+
+  const activeNavMeta =
+    navGroups.flatMap((g) => g.items.map((item) => ({ ...item, group: g.group }))).find((i) => i.id === activeTab) ||
+    { id: "analytics" as AdminTab, label: "Executive Analytics", group: "Operations & Pipeline", icon: TrendingUp };
+
+  const renderSidebarContent = (onSelect?: () => void) => (
+    <div className="flex flex-col h-full bg-white">
+      {/* Brand Lockup */}
+      <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+        <Link
+          to="/"
+          className="flex items-center gap-2.5 hover:opacity-80 transition-opacity"
+        >
+          <LogoMark variant="black" className="h-5 w-auto shrink-0" />
+          <div className="leading-tight">
+            <span className="block font-mono text-[11px] uppercase tracking-[0.16em] text-slate-900 font-bold">
+              CREARE MIND
+            </span>
+            <span className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-medium text-[#8B122B]">
+              <ShieldCheck className="h-2.5 w-2.5" />
               <span>Admin Console</span>
+            </span>
+          </div>
+        </Link>
+        {onSelect && (
+          <button
+            onClick={onSelect}
+            className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+            aria-label="Close navigation"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Quick Filter */}
+      <div className="px-4 pt-3.5 pb-2 shrink-0">
+        <div className="relative">
+          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={navSearch}
+            onChange={(e) => setNavSearch(e.target.value)}
+            placeholder="Jump to section..."
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#8B122B]/40 transition-colors"
+          />
+        </div>
+      </div>
+
+      {/* Scrollable Navigation Groups */}
+      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
+        {filteredNavGroups.map((section) => (
+          <div key={section.group}>
+            <p className="px-3 pb-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-slate-400 font-semibold">
+              {section.group}
+            </p>
+            <nav className="space-y-0.5">
+              {section.items.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      onSelect?.();
+                    }}
+                    className={`relative w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-[12.5px] transition-all text-left cursor-pointer ${
+                      active
+                        ? "bg-[#8B122B]/[0.08] text-[#8B122B] font-semibold"
+                        : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium"
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#8B122B]" />
+                    )}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#8B122B]" : "text-slate-400"}`} />
+                      <span className="truncate">{tab.label}</span>
+                    </div>
+                    {typeof tab.count === "number" && (
+                      <span
+                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
+                          active
+                            ? "bg-[#8B122B] text-white"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        ))}
+      </div>
+
+      {/* Pinned Footer Status */}
+      <div className="p-3.5 border-t border-slate-100 bg-slate-50/70 space-y-2.5 shrink-0">
+        <div className="rounded-xl border border-slate-200/80 bg-white p-3 text-[11px] space-y-1">
+          <div className="flex items-center gap-1.5 text-slate-900 font-semibold">
+            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+            <span>Direct Publishing</span>
+          </div>
+          <p className="text-slate-500 leading-relaxed text-[10.5px]">
+            Changes sync live to the website &amp; Cloudinary CDN.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 px-1.5 text-[11px] text-slate-600 font-mono truncate">
+          <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
+          <span className="truncate">{user.email}</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className="admin-studio-shell min-h-screen flex bg-[#F5F6F8] text-slate-900 antialiased"
+      style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}
+    >
+      <style>{`
+        .admin-studio-shell,
+        .admin-studio-shell button,
+        .admin-studio-shell input,
+        .admin-studio-shell select,
+        .admin-studio-shell textarea {
+          font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+        }
+        .admin-studio-shell h1,
+        .admin-studio-shell h2 {
+          font-family: 'Fraunces', Georgia, serif;
+          letter-spacing: -0.02em;
+        }
+      `}</style>
+      {/* Desktop Fixed Left Rail */}
+      <aside className="hidden lg:block w-[272px] shrink-0 border-r border-slate-200/80 bg-white sticky top-0 h-screen">
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Mobile Slide-Over Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside className="relative z-10 w-[280px] max-w-[85vw] h-full border-r border-slate-200 bg-white shadow-2xl">
+            {renderSidebarContent(() => setMobileNavOpen(false))}
+          </aside>
+        </div>
+      )}
+
+      {/* Right Workspace Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Command Bar */}
+        <header className="sticky top-0 z-40 h-16 border-b border-slate-200/80 bg-white/90 backdrop-blur-md px-4 sm:px-7 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => setMobileNavOpen(true)}
+              className="lg:hidden inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+              aria-label="Open navigation"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+
+            <div className="flex items-center gap-2 text-xs min-w-0">
+              <span className="hidden sm:inline text-slate-400 font-medium truncate">
+                {activeNavMeta.group}
+              </span>
+              <ChevronRight className="hidden sm:inline h-3.5 w-3.5 text-slate-300 shrink-0" />
+              <span className="font-semibold text-slate-900 text-sm truncate">
+                {activeNavMeta.label}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 text-xs">
-            <span className="hidden md:inline-flex items-center gap-1.5 text-neutral-700 font-mono text-[11px] bg-neutral-100 border border-neutral-200 rounded-full px-3 py-1 font-medium">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {user.email}
-            </span>
-
-            <button
-              onClick={handleSaveAll}
-              disabled={isSavingCloud}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-all active:scale-95 cursor-pointer"
-            >
+          <div className="flex items-center gap-2 sm:gap-2.5 text-xs shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-600">
               {isSavingCloud ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : saveSuccess ? (
-                <Check className="h-3.5 w-3.5" />
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin text-[#8B122B]" />
+                  <span>Auto-saving...</span>
+                </>
               ) : (
-                <Save className="h-3.5 w-3.5" />
+                <>
+                  <Check className={`h-3 w-3 ${saveSuccess ? "text-emerald-600" : "text-emerald-500"}`} />
+                  <span>{saveSuccess ? "Saved live" : "Auto-save on"}</span>
+                </>
               )}
-              <span>{isSavingCloud ? "Publishing to Live Site..." : saveSuccess ? "Published Live!" : "Save Changes"}</span>
-            </button>
+            </span>
 
             <Link
               to="/profile"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 px-3 py-1.5 text-xs text-neutral-700 transition-colors shadow-xs font-medium"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-xs text-slate-700 transition-colors font-medium"
             >
               <span>Profile</span>
             </Link>
@@ -1182,158 +1409,16 @@ function AdminPage() {
               href="/"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 px-3 py-1.5 text-xs transition-colors shadow-xs font-medium"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-3 py-2 text-xs transition-colors font-medium"
             >
-              <Globe className="h-3.5 w-3.5 text-neutral-500" />
+              <Globe className="h-3.5 w-3.5 text-slate-500" />
               <span className="hidden sm:inline">Live Site</span>
             </a>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Admin Body */}
-      <div className="flex-1 mx-auto max-w-7xl 2xl:max-w-[1540px] w-full px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row gap-6 lg:gap-8">
-        {/* Left Sidebar Navigation */}
-        <aside className="w-full md:w-64 shrink-0 space-y-4">
-          {/* Operations & Pipeline */}
-          <div className="rounded-2xl border border-neutral-200 bg-white p-3 shadow-xs space-y-1">
-            <p className="px-3 pt-2 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-semibold">
-              Operations &amp; Pipeline
-            </p>
-            <nav className="space-y-1">
-              {[
-                { id: "analytics", label: "Executive Analytics", icon: TrendingUp },
-                { id: "inquiries", label: "Client Inquiries", icon: Inbox, count: inquiriesList.length },
-                { id: "projects", label: "Projects & Milestones", icon: Briefcase, count: projectsList.length },
-                { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern").length },
-                { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
-                { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
-                { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
-                { id: "comms", label: "WhatsApp Desk", icon: MessageSquare },
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id as AdminTab)}
-                    className={`w-full flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-xs font-medium transition-all text-left cursor-pointer ${
-                      active
-                        ? "bg-neutral-900 text-white font-semibold shadow-xs"
-                        : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Icon className="h-4 w-4" />
-                      <span>{tab.label}</span>
-                    </div>
-                    {typeof tab.count === "number" && (
-                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${active ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"}`}>
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          {/* Growth & Security */}
-          <div className="rounded-2xl border border-neutral-200 bg-white p-3 shadow-xs space-y-1">
-            <p className="px-3 pt-2 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-semibold">
-              Growth &amp; Security
-            </p>
-            <nav className="space-y-1">
-              {[
-                { id: "seo", label: "SEO & Search Console", icon: Search },
-                { id: "users", label: "User Management", icon: Users, count: usersList.length },
-                { id: "logs", label: "Admin Activity Logs", icon: Activity },
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id as AdminTab)}
-                    className={`w-full flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-xs font-medium transition-all text-left cursor-pointer ${
-                      active
-                        ? "bg-neutral-900 text-white font-semibold shadow-xs"
-                        : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Icon className="h-4 w-4" />
-                      <span>{tab.label}</span>
-                    </div>
-                    {typeof tab.count === "number" && (
-                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${active ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"}`}>
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          {/* Website CMS & Media */}
-          <div className="rounded-2xl border border-neutral-200 bg-white p-3 shadow-xs space-y-1">
-            <p className="px-3 pt-2 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-semibold">
-              Website CMS &amp; Media
-            </p>
-            <nav className="space-y-1">
-              {[
-                { id: "media", label: "Photos & Media", icon: ImageIcon, count: filteredMedia.length },
-                { id: "heroCards", label: "Hero 3D Showcase Cards", icon: Sparkles, count: (content.hero?.cards || DEFAULT_SITE_CONTENT.hero.cards).length },
-                { id: "services", label: "Our Services", icon: Globe, count: (content.services?.items || DEFAULT_SITE_CONTENT.services.items).length },
-                { id: "stream", label: "3D Work Stream", icon: Workflow, count: (content.streamImages?.items || DEFAULT_SITE_CONTENT.streamImages.items).length },
-                { id: "featureCards", label: "Growth Cards", icon: Sparkles, count: (content.featureCards?.items || DEFAULT_SITE_CONTENT.featureCards.items).length },
-                { id: "featureTabs", label: "Interactive Tabs", icon: Sliders, count: (content.featureTabs?.items || DEFAULT_SITE_CONTENT.featureTabs.items).length },
-                { id: "templates", label: "Templates Gallery", icon: Layers, count: content.templates.items.length },
-                { id: "hero", label: "Hero & Videos", icon: Film, count: content.hero.videos.length },
-                { id: "branding", label: "Site & Contacts", icon: Settings },
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id as AdminTab)}
-                    className={`w-full flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-xs font-medium transition-all text-left cursor-pointer ${
-                      active
-                        ? "bg-neutral-900 text-white font-semibold shadow-xs"
-                        : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Icon className="h-4 w-4" />
-                      <span>{tab.label}</span>
-                    </div>
-                    {typeof tab.count === "number" && (
-                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${active ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"}`}>
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          {/* Quick Info Box */}
-          <div className="rounded-2xl border border-neutral-200 bg-white p-4.5 text-xs space-y-2.5 shadow-xs">
-            <div className="flex items-center gap-2 text-neutral-900 font-semibold">
-              <Sparkles className="h-4 w-4 text-amber-500" />
-              <span>Direct Publishing</span>
-            </div>
-            <p className="text-neutral-500 leading-relaxed text-[11px]">
-              Edits made here update the website instantly. Photos and videos are securely delivered via Cloudinary global CDN.
-            </p>
-          </div>
-        </aside>
-
-        {/* Right Content Panel */}
-        <main className="flex-1 min-w-0">
+        {/* Main Workspace Canvas */}
+        <main className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-4 sm:px-7 py-7">
           
           {/* ============================================================ */}
           {/* TAB: EXECUTIVE ANALYTICS & PIPELINE                         */}
@@ -1393,6 +1478,14 @@ function AdminPage() {
                 setOfferLettersList((prev) => [record, ...prev.filter((o) => o.id !== record.id)]);
               }}
               adminEmail={user?.email || "admin@crearemind.in"}
+            />
+          )}
+
+          {activeTab === "internPayments" && (
+            <AdminInternPaymentsView
+              applications={applicationsList}
+              onApplicationsChange={(next) => setApplicationsList(next)}
+              onOpenApplications={() => setActiveTab("internApplications")}
             />
           )}
 

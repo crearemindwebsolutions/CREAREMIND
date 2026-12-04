@@ -20,6 +20,8 @@ export interface ManagedUser {
     mentorName?: string;
     startDate?: string;
     endDate?: string;
+    paymentReferenceId?: string;
+    paymentScreenshotUrl?: string;
   };
 }
 
