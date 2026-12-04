@@ -191,7 +191,7 @@ export async function handleSendOfferLetterRequest(
   }
 
   const fromEmail =
-    readEnvValue(env, "RESEND_FROM_EMAIL") || "Creare Mind Careers <onboarding@resend.dev>";
+    readEnvValue(env, "RESEND_FROM_EMAIL") || "Creare Mind Careers <career@crearemind.in>";
   const whatsappGroupUrl = "https://chat.whatsapp.com/DprA1Pmk3H33UIcbN9W7SO?s=cl&p=a&iam=2";
   const subject = `CREARE MIND Internship Offer Letter — ${body.roleTitle} (${body.id})`;
   const safeName = escapeHtml(body.candidateName || "Candidate");
