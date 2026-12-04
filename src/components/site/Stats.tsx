@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import DataRain from "@/components/ui/data-rain";
 
 function Count({ to, prefix = "", suffix = "" }: { to: number; prefix?: string; suffix?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -30,16 +29,9 @@ export function Stats() {
     { to: 99, p: "", s: "%", l: "Client Satisfaction Rate", hideOnMobile: false },
   ];
   return (
-    <section className="relative overflow-hidden bg-black px-5 pt-6 sm:pt-8 md:pt-10 pb-20 md:pb-28">
-      {/* Background Data Rain Animation */}
-      <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-        <DataRain fullscreen={false} className="h-full w-full" flowSpeed={0.9} obstacleRadius={45} count={140} />
-        {/* Soft edge blend into surrounding black page flow */}
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_40%,rgba(0,0,0,0.85)_100%)]" />
-      </div>
-
+    <section className="relative overflow-hidden px-5 pt-4 sm:pt-6 md:pt-8 pb-20 md:pb-28 text-white">
       <div className="relative z-10">
-        <p data-reveal className="mx-auto max-w-xl text-center text-base text-foreground/80">
+        <p data-reveal className="mx-auto max-w-xl text-center text-base text-white/80">
           Trusted by fast-growing businesses, retail shops, and founders to build software that performs.
         </p>
         <div data-reveal="stagger" className="mx-auto mt-12 grid max-w-4xl grid-cols-2 gap-6 text-center sm:mt-16 sm:gap-12 md:grid-cols-3">
@@ -48,7 +40,7 @@ export function Stats() {
               <p className="text-4xl font-normal tracking-tight sm:text-5xl md:text-[64px]">
                 <Count to={i.to} prefix={i.p} suffix={i.s} />
               </p>
-              <p className="mt-3 text-xs sm:mt-4 sm:text-[13px] text-foreground">{i.l}</p>
+              <p className="mt-3 text-xs sm:mt-4 sm:text-[13px] text-white/85">{i.l}</p>
             </div>
           ))}
         </div>

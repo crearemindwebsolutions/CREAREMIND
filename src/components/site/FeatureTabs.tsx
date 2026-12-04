@@ -4,6 +4,7 @@ import { linkFor } from "./registry";
 import { ArrowRight, Check, Play, Pause } from "lucide-react";
 import { useSiteContent } from "@/lib/site-content";
 import { AdaptiveMedia } from "@/components/ui/adaptive-media";
+import { Tabs } from "@/components/ui/vercel-tabs";
 
 import tplAgency from "@/assets/templates/tpl-agency.jpg";
 import tplFashion from "@/assets/templates/tpl-fashion.jpg";
@@ -259,7 +260,10 @@ export function FeatureTabs() {
 
   const sectionRef = useRef<HTMLElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const vercelTabs = useMemo(
+    () => items.map((c, i) => ({ id: String(i), label: c.tab })),
+    [items]
+  );
   const [active, setActive] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
@@ -303,14 +307,6 @@ export function FeatureTabs() {
     });
     if (best !== active) {
       setActive(best);
-      const tabEl = tabRefs.current[best];
-      const navEl = tabEl?.parentElement;
-      if (navEl && tabEl) {
-        navEl.scrollTo({
-          left: tabEl.offsetLeft - (navEl.clientWidth - tabEl.offsetWidth) / 2,
-          behavior: "smooth",
-        });
-      }
     }
   };
 
@@ -335,16 +331,6 @@ export function FeatureTabs() {
       left: c.offsetLeft - (el.clientWidth - c.offsetWidth) / 2,
       behavior: "smooth",
     });
-
-    // Safely scroll ONLY the horizontal category navbar container, NEVER the window/page
-    const tabEl = tabRefs.current[targetIdx];
-    const navEl = tabEl?.parentElement;
-    if (navEl && tabEl) {
-      navEl.scrollTo({
-        left: tabEl.offsetLeft - (navEl.clientWidth - tabEl.offsetWidth) / 2,
-        behavior: "smooth",
-      });
-    }
 
     window.clearTimeout(snapT.current);
     snapT.current = window.setTimeout(() => {
@@ -375,35 +361,21 @@ export function FeatureTabs() {
         </p>
       </div>
 
-      {/* Squarespace Minimalist Clean Category Navigation */}
+      {/* Vercel-Style Category Navigation */}
       <div className="sticky top-20 z-20 mt-8 sm:mt-10 flex justify-center px-4">
-        <nav
-          className="no-scrollbar flex max-w-full items-center gap-1 sm:gap-2 overflow-x-auto py-1"
+        <div
+          className="no-scrollbar flex max-w-full items-center overflow-x-auto pb-2.5 pt-1"
           style={{
             WebkitOverflowScrolling: "touch",
             overscrollBehaviorY: "auto",
           }}
         >
-          {items.map((c, i) => {
-            const isTabActive = active === i;
-            return (
-              <button
-                key={c.tab}
-                ref={(el) => {
-                  tabRefs.current[i] = el;
-                }}
-                onClick={() => toCard(i)}
-                className={`whitespace-nowrap px-4 py-1.5 sm:px-5 sm:py-2 text-[14px] sm:text-[15px] font-normal transition-all duration-300 rounded-full ${
-                  isTabActive
-                    ? "bg-ink/[0.09] text-ink font-medium"
-                    : "text-ink/65 hover:text-ink hover:bg-ink/[0.04]"
-                }`}
-              >
-                {c.tab}
-              </button>
-            );
-          })}
-        </nav>
+          <Tabs
+            tabs={vercelTabs}
+            activeTab={String(active)}
+            onTabChange={(tabId) => toCard(Number(tabId))}
+          />
+        </div>
       </div>
 
       {/* Squarespace-Style Carousel Track with Spatial Depth and Motion */}

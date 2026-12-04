@@ -19,6 +19,7 @@ import {
   DEFAULT_SITE_CONTENT,
 } from "@/lib/site-content";
 import { AdaptiveMedia } from "@/components/ui/adaptive-media";
+import AnimatedGradient from "@/components/ui/animated-gradient";
 import {
   uploadAndSaveMedia,
   uploadMultipleMedia,
@@ -207,7 +208,6 @@ type AdminTab =
   | "users"
   | "logs"
   | "media"
-  | "heroCards"
   | "services"
   | "stream"
   | "featureCards"
@@ -1213,7 +1213,6 @@ function AdminPage() {
       group: "Website CMS & Media",
       items: [
         { id: "media", label: "Photos & Media", icon: ImageIcon, count: filteredMedia.length },
-        { id: "heroCards", label: "Hero 3D Showcase Cards", icon: Sparkles, count: (content.hero?.cards || DEFAULT_SITE_CONTENT.hero.cards).length },
         { id: "services", label: "Our Services", icon: Globe, count: (content.services?.items || DEFAULT_SITE_CONTENT.services.items).length },
         { id: "stream", label: "3D Work Stream", icon: Workflow, count: (content.streamImages?.items || DEFAULT_SITE_CONTENT.streamImages.items).length },
         { id: "featureCards", label: "Growth Cards", icon: Sparkles, count: (content.featureCards?.items || DEFAULT_SITE_CONTENT.featureCards.items).length },
@@ -1351,9 +1350,41 @@ function AdminPage() {
   return (
     <MotionConfig reducedMotion="user">
     <div
-      className={`fy-root ${dark ? "fy-dark" : ""} w-full`}
+      className={`fy-root ${dark ? "fy-dark" : ""} relative w-full`}
     >
       <FernlyAdminStyles />
+      <AnimatedGradient
+        config={
+          dark
+            ? {
+                preset: "custom",
+                color1: "#0a0c10",
+                color2: "#172554",
+                color3: "#0f172a",
+                speed: 6,
+                scale: 0.35,
+                swirl: 45,
+                distortion: 4,
+                softness: 100,
+                shape: "Edge",
+                shapeSize: 40,
+              }
+            : {
+                preset: "custom",
+                color1: "#f5f6f5",
+                color2: "#dbeafe",
+                color3: "#e9ebe9",
+                speed: 6,
+                scale: 0.35,
+                swirl: 45,
+                distortion: 4,
+                softness: 100,
+                shape: "Edge",
+                shapeSize: 40,
+              }
+        }
+        style={{ position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none" }}
+      />
       <AnimatePresence>
         {showIntro && (
           <motion.div
@@ -1381,7 +1412,7 @@ function AdminPage() {
         )}
       </AnimatePresence>
 
-      <div className="flex min-h-[100dvh] w-full gap-[14px] p-2.5 sm:p-[14px] lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden">
+      <div className="relative z-10 flex min-h-[100dvh] w-full gap-[14px] p-2.5 sm:p-[14px] lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden">
         {/* Desktop Persistent Fernly Left Sidebar */}
         <motion.aside
           aria-label="Primary"
@@ -2816,148 +2847,6 @@ function AdminPage() {
           )}
 
           {/* ============================================================ */}
-          {/* TAB: HERO 3D SHOWCASE CARDS (BOTANICA, BOROUGH BARBER, ETC) */}
-          {/* ============================================================ */}
-          {activeTab === "heroCards" && (
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-200 pb-4">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-mono uppercase tracking-wider font-semibold mb-2">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Homepage 3D Hero Carousel</span>
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900">
-                    Hero 3D Showcase Cards
-                  </h2>
-                  <p className="text-xs text-neutral-500 mt-1 max-w-2xl leading-relaxed">
-                    Change the images, titles, and details for the 3D rotating cards displayed directly below the main hero title on the homepage (Botanica phone app mockup, Borough Barber, Balance wellness center, etc.).
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <a
-                    href="/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 px-3.5 py-2 text-xs font-semibold text-neutral-800 shadow-xs transition-all"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 text-neutral-600" />
-                    <span>View on Live Homepage</span>
-                  </a>
-                </div>
-              </div>
-
-              {/* Cards Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {(content.hero?.cards || DEFAULT_SITE_CONTENT.hero.cards).map((card, idx) => {
-                  const heroCards = content.hero?.cards || DEFAULT_SITE_CONTENT.hero.cards;
-                  return (
-                    <div
-                      key={card.id || idx}
-                      className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-4 shadow-xs hover:border-neutral-300 hover:shadow-sm transition-all flex flex-col justify-between"
-                    >
-                      <div className="space-y-3.5">
-                        {/* Header Badge */}
-                        <div className="flex items-center justify-between border-b border-neutral-100 pb-2.5">
-                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-neutral-600 bg-neutral-100 px-2.5 py-0.5 rounded-full">
-                            Card #{idx + 1}
-                          </span>
-                          <span className="text-xs font-bold text-neutral-900 truncate max-w-[170px]">
-                            {card.name || card.title}
-                          </span>
-                        </div>
-
-                        {/* Card Image Thumbnail with Hover Change Photo Overlay */}
-                        <div className="relative aspect-[16/9] w-full rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100 group shadow-xs">
-                          <AdaptiveMedia
-                            src={card.image}
-                            alt={card.name || card.title}
-                            className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-4">
-                            <button
-                              type="button"
-                              onClick={() => setPickerTarget({ section: "heroCard", index: idx })}
-                              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white hover:bg-neutral-100 px-3.5 py-2.5 text-xs font-semibold text-neutral-900 shadow-lg cursor-pointer transition-transform active:scale-95"
-                            >
-                              <Upload className="h-4 w-4" />
-                              <span>Change / Upload Photo</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Title & Subtitle inputs */}
-                        <div className="space-y-2.5">
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-500 mb-1 font-semibold">
-                              Card Title
-                            </label>
-                            <input
-                              type="text"
-                              value={card.title || card.name}
-                              onChange={(e) => {
-                                const updated = [...heroCards];
-                                updated[idx] = { ...updated[idx], title: e.target.value };
-                                updateSection("hero", { cards: updated });
-                              }}
-                              className="w-full h-8 rounded-lg border border-neutral-200 bg-[#FAF9F6] px-2.5 text-xs font-semibold text-neutral-900 outline-none focus:border-neutral-900 focus:bg-white transition-all"
-                              placeholder="e.g. Borough Barber"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-500 mb-1 font-semibold">
-                              Subtitle / Tagline
-                            </label>
-                            <input
-                              type="text"
-                              value={card.subtitle || ""}
-                              onChange={(e) => {
-                                const updated = [...heroCards];
-                                updated[idx] = { ...updated[idx], subtitle: e.target.value };
-                                updateSection("hero", { cards: updated });
-                              }}
-                              className="w-full h-8 rounded-lg border border-neutral-200 bg-[#FAF9F6] px-2.5 text-xs text-neutral-700 outline-none focus:border-neutral-900 focus:bg-white transition-all"
-                              placeholder="e.g. Precision Grooming"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-500 mb-1 font-semibold">
-                              Image URL / Cloudinary CDN
-                            </label>
-                            <div className="flex gap-2">
-                              <input
-                                type="text"
-                                value={card.image}
-                                onChange={(e) => {
-                                  const updated = [...heroCards];
-                                  updated[idx] = { ...updated[idx], image: e.target.value };
-                                  updateSection("hero", { cards: updated });
-                                }}
-                                placeholder="Paste image link or click Browse"
-                                className="w-full h-8 rounded-lg border border-neutral-200 bg-[#FAF9F6] px-2.5 text-xs text-neutral-800 outline-none focus:border-neutral-900 focus:bg-white font-mono transition-all"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setPickerTarget({ section: "heroCard", index: idx })}
-                                className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 px-3 text-xs font-semibold text-neutral-700 cursor-pointer"
-                                title="Pick from media library or upload"
-                              >
-                                Browse
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* ============================================================ */}
           {/* TAB: OUR SERVICES PAGE IMAGES & CONTENT                      */}
           {/* ============================================================ */}
           {activeTab === "services" && (
@@ -3920,135 +3809,6 @@ function AdminPage() {
                       </button>
                     </div>
                   ))}
-                </div>
-              </div>
-
-              {/* ============================================================ */}
-              {/* HERO 3D CAROUSEL SHOWCASE CARDS (Botanica, Borough Barber, Balance) */}
-              {/* ============================================================ */}
-              <div className="space-y-4 pt-6 border-t border-neutral-200">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-base font-semibold text-neutral-900">
-                      Hero 3D Showcase Cards ({(content.hero?.cards || DEFAULT_SITE_CONTENT.hero.cards).length})
-                    </h3>
-                    <p className="text-xs text-neutral-500 mt-0.5">
-                      Change the images, titles, and details for the rotating 3D cards displayed directly below the hero headline on the homepage.
-                    </p>
-                  </div>
-                  <a
-                    href="/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 px-3 py-1.5 text-xs font-semibold text-neutral-700 shadow-2xs transition-colors"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 text-neutral-500" />
-                    <span>View on Homepage</span>
-                  </a>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {(content.hero?.cards || DEFAULT_SITE_CONTENT.hero.cards).map((card, idx) => {
-                    const heroCards = content.hero?.cards || DEFAULT_SITE_CONTENT.hero.cards;
-                    return (
-                      <div
-                        key={card.id || idx}
-                        className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3.5 shadow-xs hover:border-neutral-300 hover:shadow-sm transition-all"
-                      >
-                        {/* Header badge */}
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-neutral-500 bg-neutral-100 px-2 py-0.5 rounded">
-                            Card #{idx + 1}
-                          </span>
-                          <span className="text-xs font-bold text-neutral-900 truncate max-w-[150px]">
-                            {card.name || card.title}
-                          </span>
-                        </div>
-
-                        {/* Card Image with Hover Change Photo button */}
-                        <div className="relative aspect-[16/9] w-full rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100 group">
-                          <AdaptiveMedia
-                            src={card.image}
-                            alt={card.name || card.title}
-                            className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-3">
-                            <button
-                              type="button"
-                              onClick={() => setPickerTarget({ section: "heroCard", index: idx })}
-                              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-neutral-100 px-3 py-2 text-xs font-semibold text-neutral-900 shadow-lg cursor-pointer transition-transform active:scale-95"
-                            >
-                              <Upload className="h-3.5 w-3.5" />
-                              <span>Change / Upload Photo</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Title & Subtitle inputs */}
-                        <div className="space-y-2">
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-500 mb-1 font-semibold">
-                              Card Title
-                            </label>
-                            <input
-                              type="text"
-                              value={card.title || card.name}
-                              onChange={(e) => {
-                                const updated = [...heroCards];
-                                updated[idx] = { ...updated[idx], title: e.target.value };
-                                updateSection("hero", { cards: updated });
-                              }}
-                              className="w-full h-8 rounded-lg border border-neutral-200 bg-[#FAF9F6] px-2.5 text-xs font-semibold text-neutral-900 outline-none focus:border-neutral-900 focus:bg-white transition-all"
-                              placeholder="e.g. Borough Barber"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-500 mb-1 font-semibold">
-                              Subtitle / Tagline
-                            </label>
-                            <input
-                              type="text"
-                              value={card.subtitle || ""}
-                              onChange={(e) => {
-                                const updated = [...heroCards];
-                                updated[idx] = { ...updated[idx], subtitle: e.target.value };
-                                updateSection("hero", { cards: updated });
-                              }}
-                              className="w-full h-8 rounded-lg border border-neutral-200 bg-[#FAF9F6] px-2.5 text-xs text-neutral-700 outline-none focus:border-neutral-900 focus:bg-white transition-all"
-                              placeholder="e.g. Precision Grooming"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-500 mb-1 font-semibold">
-                              Image URL / Cloudinary Link
-                            </label>
-                            <div className="flex gap-1.5">
-                              <input
-                                type="text"
-                                value={card.image}
-                                onChange={(e) => {
-                                  const updated = [...heroCards];
-                                  updated[idx] = { ...updated[idx], image: e.target.value };
-                                  updateSection("hero", { cards: updated });
-                                }}
-                                placeholder="Paste image link or upload"
-                                className="w-full h-7 rounded-lg border border-neutral-200 bg-[#FAF9F6] px-2 text-[11px] text-neutral-800 outline-none focus:border-neutral-900 focus:bg-white font-mono transition-all"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setPickerTarget({ section: "heroCard", index: idx })}
-                                className="shrink-0 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 px-2.5 text-[11px] font-semibold text-neutral-700 cursor-pointer"
-                              >
-                                Browse
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
                 </div>
               </div>
             </div>

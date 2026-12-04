@@ -8,6 +8,7 @@ import { ImageStreamSection } from "@/components/site/ImageStreamSection";
 import { Cta } from "@/components/site/Cta";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { HomeSkeleton } from "@/components/ui/SiteSkeletons";
+import AnimatedGradient from "@/components/ui/animated-gradient";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -54,8 +55,18 @@ function Index() {
   return (
     <>
       <main>
-        <Hero />
-        <Stats />
+        <div className="relative bg-[#07080a] overflow-hidden">
+          <AnimatedGradient
+            config={{ preset: "Prism", speed: 8 }}
+            noise={{ opacity: 0.14, scale: 1 }}
+            style={{ zIndex: 0 }}
+          />
+          <div className="scrim absolute inset-0 z-[1] pointer-events-none" />
+          <div className="relative z-10">
+            <Hero />
+            <Stats />
+          </div>
+        </div>
         <FeatureTabs />
         <FeatureCards />
         <GetStarted />

@@ -184,15 +184,6 @@ function RootShell({ children }: { children: ReactNode }) {
                   padding: 0 !important;
                 }
               }
-              /* Eliminate flash of unstyled video and media on page refresh */
-              video[data-hero-video]:not([data-active="true"]) {
-                opacity: 0 !important;
-                display: none !important;
-              }
-              video[data-hero-video][data-active="true"] {
-                opacity: 1 !important;
-                display: block !important;
-              }
             `,
           }}
         />
