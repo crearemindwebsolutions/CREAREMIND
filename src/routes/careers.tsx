@@ -464,10 +464,10 @@ export function CareersPage() {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
             <Link
               to="/instructions"
-              className="group rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs hover:border-[#8B122B]/40 transition-all flex flex-col justify-between space-y-4"
+              className="group rounded-2xl border border-neutral-200/90 bg-white p-4 sm:p-6 shadow-2xs hover:border-[#8B122B]/40 transition-all flex flex-col justify-between space-y-3 sm:space-y-4"
             >
               <div className="space-y-2.5">
                 <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#8B122B]/10 text-[#8B122B]">
@@ -486,7 +486,7 @@ export function CareersPage() {
 
             <Link
               to="/privacy"
-              className="group rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs hover:border-[#0F2744]/40 transition-all flex flex-col justify-between space-y-4"
+              className="group rounded-2xl border border-neutral-200/90 bg-white p-4 sm:p-6 shadow-2xs hover:border-[#0F2744]/40 transition-all flex flex-col justify-between space-y-3 sm:space-y-4"
             >
               <div className="space-y-2.5">
                 <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#0F2744]/10 text-[#0F2744]">
@@ -505,7 +505,7 @@ export function CareersPage() {
 
             <Link
               to="/terms"
-              className="group rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs hover:border-neutral-400 transition-all flex flex-col justify-between space-y-4"
+              className="col-span-2 md:col-span-1 group rounded-2xl border border-neutral-200/90 bg-white p-4 sm:p-6 shadow-2xs hover:border-neutral-400 transition-all flex flex-col justify-between space-y-3 sm:space-y-4"
             >
               <div className="space-y-2.5">
                 <div className="grid h-10 w-10 place-items-center rounded-xl bg-neutral-100 text-neutral-800">

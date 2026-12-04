@@ -262,6 +262,21 @@ export async function handleSendOfferLetterRequest(
             </div>
           </div>
 
+          <!-- LinkedIn Post Card -->
+          <div style="margin:0 0 22px;padding:18px;border-radius:10px;border:1px solid #1d4ed8;border-left:4px solid #3b82f6;background-color:#0c192c;">
+            <p style="margin:0 0 8px;font-size:15px;font-weight:700;color:#60a5fa;">
+              Share Your Achievement on LinkedIn
+            </p>
+            <p style="margin:0 0 14px;font-size:13.5px;line-height:1.55;color:#dbeafe;">
+              Post about your internship selection on <strong style="color:#ffffff;">LinkedIn</strong> and mention/tag <strong style="color:#ffffff;">@CREARE MIND</strong> so our team can engage with and celebrate your milestone!
+            </p>
+            <div style="text-align:center;">
+              <a href="https://www.linkedin.com/company/creare-mind/" style="display:inline-block;background-color:#2563eb;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:8px;font-size:13.5px;font-weight:700;">
+                Tag CREARE MIND on LinkedIn
+              </a>
+            </div>
+          </div>
+
           <p style="margin:0 0 14px;">
             We are excited to welcome you to the <strong style="color:#ffffff;">CREARE MIND community</strong>. We look forward to your learning, innovation, and valuable contributions throughout this internship journey.
           </p>
