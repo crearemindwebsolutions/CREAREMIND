@@ -3,6 +3,7 @@ import { Award, CheckCircle2, Download, FileCheck2, Image as ImageIcon, Loader2,
 import { toast } from "sonner";
 import type { InternProfile } from "@/lib/intern-data";
 import { fetchOfferLettersForIntern, type OfferLetterRecord } from "@/lib/offer-letters";
+import { supabasePublic } from "@/lib/supabase-public";
 import { OfferLetterPreview } from "@/components/admin/OfferLetterPreview";
 import { exportOfferLetterPdf, exportOfferLetterPng } from "@/lib/offer-letter.export";
 
@@ -20,18 +21,38 @@ export function InternOfferLetterView({ profile }: InternOfferLetterViewProps) {
 
   useEffect(() => {
     let active = true;
+    const load = () => {
+      fetchOfferLettersForIntern(profile.email, profile.id)
+        .then((list) => {
+          if (!active) return;
+          setOffers(list);
+          if (list[0]) setSelectedId((prev) => prev || list[0].id);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+
     setLoading(true);
-    fetchOfferLettersForIntern(profile.email, profile.id)
-      .then((list) => {
-        if (!active) return;
-        setOffers(list);
-        if (list[0]) setSelectedId(list[0].id);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    load();
+
+    const channel = supabasePublic
+      .channel(`intern_offer_sync_${(profile.email || "guest").replace(/[^a-z0-9]/g, "_")}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "media" },
+        (payload) => {
+          const rec = payload.new as { resource_type?: string } | undefined;
+          if (rec?.resource_type === "intern_offer_letter") {
+            load();
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
       active = false;
+      supabasePublic.removeChannel(channel);
     };
   }, [profile.email, profile.id]);
 

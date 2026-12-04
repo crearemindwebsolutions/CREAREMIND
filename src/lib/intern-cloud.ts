@@ -45,6 +45,56 @@ export interface CloudResourceItem extends ResourceItem {
   isDeleted?: boolean;
 }
 
+export interface CloudInternLeaveRequest {
+  id: string;
+  email: string;
+  date: string;
+  reason: string;
+  status: "Pending" | "Approved" | "Rejected";
+  reviewedBy?: string;
+  createdAt: string;
+  updatedAt?: number;
+  isDeleted?: boolean;
+}
+
+export interface CloudInternActivity {
+  id: string;
+  email: string;
+  title: string;
+  type: "task_completed" | "project_updated" | "feedback_received" | "system";
+  timestamp: string;
+  detail: string;
+  updatedAt?: number;
+  isDeleted?: boolean;
+}
+
+export interface CloudInternProfile {
+  email: string;
+  name?: string;
+  phone?: string;
+  bio?: string;
+  githubUrl?: string;
+  linkedinUrl?: string;
+  portfolioUrl?: string;
+  emergencyContact?: string;
+  skills?: string[];
+  updatedAt?: number;
+}
+
+/** Returns YYYY-MM-DD in Asia/Kolkata so Intern and Admin always agree on today's attendance key. */
+export function getTodayIstIsoDate(): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().split("T")[0] || "";
+  }
+}
+
 export interface InternPanelConfig {
   maintenanceMode: boolean;
   noticeBanner: string;
@@ -72,6 +122,9 @@ export interface InternWorkspaceSnapshot {
   announcements: CloudAnnouncementItem[];
   attendance: CloudAttendanceDay[];
   resources: CloudResourceItem[];
+  leaveRequests: CloudInternLeaveRequest[];
+  activities: CloudInternActivity[];
+  profiles: Record<string, CloudInternProfile>;
   panelConfig: InternPanelConfig;
 }
 
@@ -82,6 +135,9 @@ const INTERN_RESOURCE_TYPES = [
   "intern_announcement",
   "intern_attendance",
   "intern_resource",
+  "intern_leave",
+  "intern_activity",
+  "intern_profile",
   "intern_panel_config",
 ] as const;
 
@@ -136,6 +192,9 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
     announcements: [],
     attendance: [],
     resources: [...INITIAL_RESOURCES],
+    leaveRequests: [],
+    activities: [],
+    profiles: {},
     panelConfig: { ...DEFAULT_INTERN_PANEL_CONFIG },
   };
 
@@ -156,6 +215,9 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
     const rawAnnouncements: CloudAnnouncementItem[] = [];
     const rawAttendance: (CloudAttendanceDay & { id: string })[] = [];
     const rawResources: CloudResourceItem[] = [];
+    const rawLeaveRequests: CloudInternLeaveRequest[] = [];
+    const rawActivities: CloudInternActivity[] = [];
+    const profilesMap: Record<string, CloudInternProfile> = {};
     let foundConfig = false;
     let hasCloudResources = false;
 
@@ -188,6 +250,30 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
             hasCloudResources = true;
             if (parsed?.id) rawResources.push(parsed);
             break;
+          case "intern_leave":
+            if (parsed?.id && parsed?.email) {
+              rawLeaveRequests.push({
+                ...parsed,
+                email: String(parsed.email).trim().toLowerCase(),
+              });
+            }
+            break;
+          case "intern_activity":
+            if (parsed?.id && parsed?.email) {
+              rawActivities.push({
+                ...parsed,
+                email: String(parsed.email).trim().toLowerCase(),
+              });
+            }
+            break;
+          case "intern_profile":
+            if (parsed?.email) {
+              const em = String(parsed.email).trim().toLowerCase();
+              if (!profilesMap[em]) {
+                profilesMap[em] = { ...parsed, email: em };
+              }
+            }
+            break;
           case "intern_panel_config":
             if (!foundConfig && parsed) {
               foundConfig = true;
@@ -205,6 +291,9 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
     snapshot.schedule = dedupeById(rawSchedule);
     snapshot.announcements = dedupeById(rawAnnouncements);
     snapshot.attendance = dedupeById(rawAttendance).map(({ id: _id, ...rest }) => rest);
+    snapshot.leaveRequests = dedupeById(rawLeaveRequests);
+    snapshot.activities = dedupeById(rawActivities);
+    snapshot.profiles = profilesMap;
 
     if (hasCloudResources) {
       // Merge cloud resources (including tombstones) with INITIAL_RESOURCES
@@ -328,6 +417,33 @@ export async function deleteCloudResource(resId: string): Promise<boolean> {
 export async function saveInternPanelConfig(config: InternPanelConfig): Promise<boolean> {
   return upsertMediaRecord("intern_panel_config", "CREARE_INTERN_PANEL_CONFIG", "intern_panel_config", {
     ...config,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function saveCloudLeaveRequest(req: CloudInternLeaveRequest): Promise<boolean> {
+  const cleanEmail = req.email.trim().toLowerCase();
+  return upsertMediaRecord("intern_leave", `CREARE_INTERN_LEAVE_${req.id}`, cleanEmail, {
+    ...req,
+    email: cleanEmail,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function saveCloudInternActivity(act: CloudInternActivity): Promise<boolean> {
+  const cleanEmail = act.email.trim().toLowerCase();
+  return upsertMediaRecord("intern_activity", `CREARE_INTERN_ACT_${act.id}`, cleanEmail, {
+    ...act,
+    email: cleanEmail,
+    updatedAt: Date.now(),
+  });
+}
+
+export async function saveCloudInternProfile(profile: CloudInternProfile): Promise<boolean> {
+  const cleanEmail = profile.email.trim().toLowerCase();
+  return upsertMediaRecord("intern_profile", `CREARE_INTERN_PROF_${cleanEmail.replace(/[^a-z0-9]/g, "_")}`, cleanEmail, {
+    ...profile,
+    email: cleanEmail,
     updatedAt: Date.now(),
   });
 }

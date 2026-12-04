@@ -4,10 +4,16 @@ import {
   ArrowRight,
   Award,
   BookOpen,
+  Calendar,
   CheckCircle2,
   ClipboardList,
+  Clock,
+  FileCheck2,
   Laptop,
+  Layers,
+  Phone,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
@@ -19,7 +25,7 @@ export const Route = createFileRoute("/instructions")({
       {
         name: "description",
         content:
-          "Step-by-step application instructions, internship program rules, task submission workflow, and certification criteria at Creare Mind.",
+          "Creare Mind Internship common instructions: available domains, 1-month remote format, how to join, task evaluation, Certificate & LOR, and batch guidelines.",
       },
       { property: "og:site_name", content: "Creare Mind" },
       { property: "og:title", content: "Internship Instructions & Guidelines — Creare Mind" },
@@ -32,35 +38,51 @@ export const Route = createFileRoute("/instructions")({
   pendingComponent: PageSkeleton,
 });
 
+const DOMAINS = [
+  "Full Stack Development",
+  "Frontend Development",
+  "Backend Development",
+  "Mobile App Development / Flutter",
+  "AI Automations",
+  "UI/UX Design",
+];
+
 const STEPS = [
   {
     step: "01",
-    title: "Create Account & Sign In",
-    desc: "Sign in on Creare Mind using Google or your email before filling out the internship application.",
+    title: "Fill the Application Form",
+    desc: "Sign in and submit your internship application with accurate personal and domain details.",
   },
   {
     step: "02",
-    title: "Submit Accurate Application Details",
-    desc: "Enter your full name exactly as it should appear on your Offer Letter and Certificate, select your domain, and optionally attach your resume.",
+    title: "Share Your Details for Verification",
+    desc: "Provide your verification details so our team can confirm your enrollment and domain track.",
   },
   {
     step: "03",
-    title: "Receive Offer Letter & Workspace Access",
-    desc: "Once approved, your official Offer Letter is emailed to you and your Intern Dashboard (/intern) is unlocked automatically.",
+    title: "Receive Your Offer Letter",
+    desc: "Once verified and approved, you will receive your official Creare Mind Internship Offer Letter.",
   },
   {
     step: "04",
-    title: "Complete Assigned Tasks & Projects",
-    desc: "Log in to your Intern Dashboard, check daily tasks & milestones, and submit your GitHub / live demo links before deadlines.",
+    title: "Join Interns & Tasks Group / Portal",
+    desc: "You will be added to the Interns & Tasks Group and unlocked on the Intern Portal (/intern).",
   },
 ];
 
+const TASK_EVALUATION = [
+  "You will receive weekly tasks related to your chosen domain.",
+  "All tasks must be submitted on or before the assigned deadline.",
+  "Tasks are evaluated based on quality, creativity, and completion.",
+  "Incomplete or copied tasks will not be accepted.",
+  "You must complete all assigned tasks to be eligible for the Certificate.",
+];
+
 const RULES = [
-  "Maintain original code and honest project submissions — plagiarized work leads to immediate disqualification.",
-  "Mark daily attendance and check announcements in the Intern Dashboard and official WhatsApp group.",
-  "Use your registered email consistently across applications, task submissions, and offer letter verification.",
-  "Complete at least 3+ assigned practical deliverables during the 1-month tenure to qualify for the Completion Certificate.",
-  "Performance-based Letters of Recommendation (LoR) are awarded to interns demonstrating strong code quality and consistency.",
+  "Be respectful and professional in all groups and communications.",
+  "Do not share internal tasks, materials, or group links with outsiders.",
+  "If you face any issue, inform the team immediately — do not wait till the last date.",
+  "If you are unable to continue due to exams or personal reasons, inform us in advance so you can join the next batch.",
 ];
 
 export function InstructionsPage() {
@@ -72,7 +94,7 @@ export function InstructionsPage() {
       className="min-h-screen bg-[#FAF8F5] text-neutral-900 pt-28 sm:pt-32 pb-24 px-5 sm:px-8"
       style={bodyFont}
     >
-      <div className="mx-auto max-w-4xl space-y-12">
+      <div className="mx-auto max-w-4xl space-y-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             to="/careers"
@@ -94,24 +116,69 @@ export function InstructionsPage() {
         <header className="space-y-4">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#8B122B]/20 bg-[#8B122B]/5 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#8B122B]">
             <BookOpen className="h-3.5 w-3.5" />
-            Program Guidelines
+            Common Instructions for Interns
           </span>
           <h1
             className="text-3xl sm:text-5xl font-medium tracking-tight text-neutral-900 leading-[1.1]"
             style={displayFont}
           >
-            Internship Instructions &amp; Guidelines
+            Creare Mind Internship Guidelines
           </h1>
           <p className="text-sm sm:text-base text-neutral-600 leading-relaxed max-w-2xl">
-            Everything you need to know about applying, completing tasks on the Intern Dashboard, and earning your verified Creare Mind credentials.
+            Welcome to the Creare Mind Internship Program — a remote, task-based internship designed to give you real practical experience in your chosen domain.
           </p>
         </header>
 
-        {/* Step-by-Step Guide */}
-        <section className="space-y-5">
+        {/* 1 & 2: About Internship, Domains, Duration & Mode */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="md:col-span-2 rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 space-y-4 shadow-2xs">
+            <h2 className="text-lg font-medium text-neutral-900 flex items-center gap-2" style={displayFont}>
+              <Layers className="h-4.5 w-4.5 text-[#8B122B]" />
+              Available Domains
+            </h2>
+            <div className="grid grid-cols-2 gap-2.5">
+              {DOMAINS.map((domain) => (
+                <div
+                  key={domain}
+                  className="flex items-center gap-2 rounded-xl border border-neutral-100 bg-[#FAF8F5] px-3 py-2 text-xs font-medium text-neutral-800"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  <span>{domain}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 space-y-4 shadow-2xs">
+            <h2 className="text-lg font-medium text-neutral-900 flex items-center gap-2" style={displayFont}>
+              <Clock className="h-4.5 w-4.5 text-[#0F2744]" />
+              Duration &amp; Mode
+            </h2>
+            <ul className="space-y-2.5 text-xs text-neutral-700 leading-relaxed">
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#0F2744] shrink-0 mt-0.5" />
+                <span><strong>Duration:</strong> 1 Month</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#0F2744] shrink-0 mt-0.5" />
+                <span><strong>Mode:</strong> 100% Remote / Work From Home</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#0F2744] shrink-0 mt-0.5" />
+                <span><strong>Flexible Timings:</strong> Complete tasks at your own pace</span>
+              </li>
+            </ul>
+            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-3 py-2.5 text-[11.5px] text-emerald-900 leading-relaxed">
+              <strong>Training, Tasks, Guidance &amp; Mentorship</strong> are provided as part of the program with no hidden charges.
+            </div>
+          </div>
+        </section>
+
+        {/* 4: How to Join */}
+        <section className="space-y-4">
           <h2 className="text-xl sm:text-2xl font-medium text-neutral-900 flex items-center gap-2" style={displayFont}>
             <ClipboardList className="h-5 w-5 text-[#0F2744]" />
-            How the Program Works
+            How to Join
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {STEPS.map((item) => (
@@ -129,12 +196,57 @@ export function InstructionsPage() {
           </div>
         </section>
 
-        {/* Code of Conduct & Completion Rules */}
+        {/* 5 & 6: Tasks & Evaluation + Certificate & LOR */}
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 space-y-4 shadow-2xs">
+            <div className="flex items-center gap-2.5">
+              <FileCheck2 className="h-5 w-5 text-[#8B122B]" />
+              <h2 className="text-lg font-medium text-neutral-900" style={displayFont}>
+                Tasks &amp; Evaluation
+              </h2>
+            </div>
+            <ul className="space-y-2.5">
+              {TASK_EVALUATION.map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-xs sm:text-sm text-neutral-700 leading-relaxed">
+                  <CheckCircle2 className="h-4 w-4 text-[#8B122B] shrink-0 mt-0.5" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 space-y-4 shadow-2xs">
+            <div className="flex items-center gap-2.5">
+              <Award className="h-5 w-5 text-emerald-600" />
+              <h2 className="text-lg font-medium text-neutral-900" style={displayFont}>
+                Certificate &amp; LOR
+              </h2>
+            </div>
+            <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
+              On successful completion of all assigned tasks and evaluation, you will receive:
+            </p>
+            <ul className="space-y-2.5">
+              <li className="flex items-start gap-2.5 text-xs sm:text-sm text-neutral-800 font-medium leading-relaxed">
+                <Sparkles className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>Internship Completion Certificate</span>
+              </li>
+              <li className="flex items-start gap-2.5 text-xs sm:text-sm text-neutral-800 font-medium leading-relaxed">
+                <Sparkles className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>Letter of Recommendation (LOR) — Based on performance</span>
+              </li>
+            </ul>
+            <p className="text-xs text-neutral-500 leading-relaxed pt-1">
+              Certificates are issued only after full task completion and evaluation.
+            </p>
+          </div>
+        </section>
+
+        {/* 7: Rules & Discipline */}
         <section className="rounded-3xl border border-neutral-200 bg-white p-6 sm:p-8 space-y-5 shadow-2xs">
           <div className="flex items-center gap-2.5">
-            <Award className="h-5 w-5 text-emerald-600" />
+            <ShieldCheck className="h-5 w-5 text-[#0F2744]" />
             <h2 className="text-xl font-medium text-neutral-900" style={displayFont}>
-              Certification &amp; Conduct Rules
+              Rules &amp; Discipline
             </h2>
           </div>
 
@@ -146,6 +258,37 @@ export function InstructionsPage() {
               </li>
             ))}
           </ul>
+
+          {/* 8 & 9: Next Batch & Contact */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <div className="rounded-2xl border border-neutral-100 bg-[#FAF8F5] p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-neutral-900">
+                <Calendar className="h-4 w-4 text-[#8B122B]" />
+                <span>Next Batch</span>
+              </div>
+              <p className="text-xs text-neutral-600 leading-relaxed">
+                If you miss the current batch, you can join the next batch. Please message us in early January for next batch details.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-neutral-100 bg-[#FAF8F5] p-4 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-neutral-900">
+                <Phone className="h-4 w-4 text-[#0F2744]" />
+                <span>Contact Team Creare Mind</span>
+              </div>
+              <p className="text-xs text-neutral-600 leading-relaxed">
+                For any doubts related to tasks, certificate, or batch, reach out to{" "}
+                <a href="tel:9123599849" className="font-semibold text-[#0F2744] underline">
+                  9123599849
+                </a>
+                .
+              </p>
+            </div>
+          </div>
+
+          <p className="text-xs text-neutral-500 italic">
+            By joining, you agree to follow all the above instructions.
+          </p>
 
           <div className="pt-4 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-4 text-neutral-500">

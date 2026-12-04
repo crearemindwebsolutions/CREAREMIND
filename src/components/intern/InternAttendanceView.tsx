@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { AttendanceDay } from "@/lib/intern-data";
+import type { CloudInternLeaveRequest } from "@/lib/intern-cloud";
 
 interface InternAttendanceViewProps {
   attendance: AttendanceDay[];
@@ -19,6 +20,9 @@ interface InternAttendanceViewProps {
   checkInTime: string;
   checkOutTime: string;
   onToggleCheckIn: () => void;
+  allowSelfCheckIn?: boolean;
+  leaveRequests?: CloudInternLeaveRequest[];
+  onSubmitLeaveRequest?: (input: { date: string; reason: string }) => Promise<unknown>;
 }
 
 export function InternAttendanceView({
@@ -27,6 +31,9 @@ export function InternAttendanceView({
   checkInTime,
   checkOutTime,
   onToggleCheckIn,
+  allowSelfCheckIn = true,
+  leaveRequests = [],
+  onSubmitLeaveRequest,
 }: InternAttendanceViewProps) {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [leaveReason, setLeaveReason] = useState("");
@@ -40,15 +47,17 @@ export function InternAttendanceView({
       ? ((presentDays / totalWorkingDays) * 100).toFixed(1)
       : "100.0";
 
-  const handleApplyLeave = (e: React.FormEvent) => {
+  const handleApplyLeave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!leaveReason.trim()) return;
     setLeaveSubmitted(true);
-    setTimeout(() => {
-      setLeaveSubmitted(false);
+    try {
+      await onSubmitLeaveRequest?.({ date: leaveDate, reason: leaveReason });
       setShowLeaveModal(false);
       setLeaveReason("");
-      alert("Leave / Permission request submitted to mentor Gowthaman PR for review.");
-    }, 1200);
+    } finally {
+      setLeaveSubmitted(false);
+    }
   };
 
   return (
@@ -108,6 +117,36 @@ export function InternAttendanceView({
         </div>
       </div>
 
+      {/* Leave / Permission Requests History */}
+      {leaveRequests.length > 0 && (
+        <div className="rounded-xl border border-neutral-200/80 bg-white shadow-xs overflow-hidden">
+          <div className="border-b border-neutral-200 px-4 py-3 bg-neutral-50/70">
+            <h3 className="text-sm font-bold text-neutral-900">Submitted Leave / OD Requests</h3>
+          </div>
+          <div className="divide-y divide-neutral-100">
+            {leaveRequests.map((req) => (
+              <div key={req.id} className="px-4 py-3 flex items-center justify-between gap-4 text-xs">
+                <div>
+                  <p className="font-semibold text-neutral-900">{req.date}</p>
+                  <p className="text-neutral-500 mt-0.5">{req.reason}</p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold border ${
+                    req.status === "Approved"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : req.status === "Rejected"
+                      ? "bg-red-50 text-red-700 border-red-200"
+                      : "bg-amber-50 text-amber-700 border-amber-200"
+                  }`}
+                >
+                  {req.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 4 Attendance Statistics */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-neutral-200/80 bg-white p-4 shadow-xs">
@@ -162,12 +201,42 @@ export function InternAttendanceView({
         </div>
       </div>
 
+      {/* Leave / Permission Requests History */}
+      {leaveRequests.length > 0 && (
+        <div className="rounded-xl border border-neutral-200/80 bg-white shadow-xs overflow-hidden">
+          <div className="border-b border-neutral-200 px-4 py-3 bg-neutral-50/70">
+            <h3 className="text-sm font-bold text-neutral-900">Submitted Leave / OD Requests</h3>
+          </div>
+          <div className="divide-y divide-neutral-100">
+            {leaveRequests.map((req) => (
+              <div key={req.id} className="px-4 py-3 flex items-center justify-between gap-4 text-xs">
+                <div>
+                  <p className="font-semibold text-neutral-900">{req.date}</p>
+                  <p className="text-neutral-500 mt-0.5">{req.reason}</p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold border ${
+                    req.status === "Approved"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : req.status === "Rejected"
+                      ? "bg-red-50 text-red-700 border-red-200"
+                      : "bg-amber-50 text-amber-700 border-amber-200"
+                  }`}
+                >
+                  {req.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Monthly Attendance Log Table */}
       <div className="rounded-xl border border-neutral-200/80 bg-white shadow-xs overflow-hidden">
         <div className="flex items-center justify-between border-b border-neutral-200 p-4 bg-neutral-50/70">
           <div>
             <h3 className="text-sm font-bold text-neutral-900">
-              November 2026 Shift Log Sheet
+              Shift Log Sheet {!allowSelfCheckIn && <span className="ml-2 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">Self Check-In Locked by Admin</span>}
             </h3>
             <p className="text-[11px] text-neutral-500">
               Verified timestamps recorded through Creare Mind internal portal.
@@ -254,6 +323,36 @@ export function InternAttendanceView({
           </table>
         </div>
       </div>
+
+      {/* Leave / Permission Requests History */}
+      {leaveRequests.length > 0 && (
+        <div className="rounded-xl border border-neutral-200/80 bg-white shadow-xs overflow-hidden">
+          <div className="border-b border-neutral-200 px-4 py-3 bg-neutral-50/70">
+            <h3 className="text-sm font-bold text-neutral-900">Submitted Leave / OD Requests</h3>
+          </div>
+          <div className="divide-y divide-neutral-100">
+            {leaveRequests.map((req) => (
+              <div key={req.id} className="px-4 py-3 flex items-center justify-between gap-4 text-xs">
+                <div>
+                  <p className="font-semibold text-neutral-900">{req.date}</p>
+                  <p className="text-neutral-500 mt-0.5">{req.reason}</p>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold border ${
+                    req.status === "Approved"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : req.status === "Rejected"
+                      ? "bg-red-50 text-red-700 border-red-200"
+                      : "bg-amber-50 text-amber-700 border-amber-200"
+                  }`}
+                >
+                  {req.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Leave Application Modal */}
       {showLeaveModal && (

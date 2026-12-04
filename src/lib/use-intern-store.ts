@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
 import type { User } from "@supabase/supabase-js";
 import type { ManagedUser } from "./admin-users";
 import { supabasePublic } from "./supabase-public";
@@ -24,8 +25,13 @@ import {
   fetchInternWorkspaceSnapshot,
   saveCloudInternTask,
   saveCloudAttendance,
+  saveCloudLeaveRequest,
+  saveCloudInternActivity,
+  saveCloudInternProfile,
+  getTodayIstIsoDate,
   DEFAULT_INTERN_PANEL_CONFIG,
   type InternPanelConfig,
+  type CloudInternLeaveRequest,
 } from "./intern-cloud";
 
 interface UseInternStoreOptions {
@@ -136,6 +142,10 @@ export function useInternStore(options?: UseInternStoreOptions) {
     getFromStorage("panel_config", DEFAULT_INTERN_PANEL_CONFIG)
   );
 
+  const [leaveRequests, setLeaveRequests] = useState<CloudInternLeaveRequest[]>(() =>
+    getFromStorage("leave_requests", [])
+  );
+
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
 
   // Sync all intern workspace data from Supabase cloud
@@ -198,6 +208,38 @@ export function useInternStore(options?: UseInternStoreOptions) {
 
       setPanelConfig(snap.panelConfig);
       saveToStorage("panel_config", snap.panelConfig);
+
+      // Leave requests for this intern
+      const myLeaves = snap.leaveRequests.filter((l) => l.email === currentEmail);
+      setLeaveRequests(myLeaves);
+      saveToStorage("leave_requests", myLeaves);
+
+      // Cloud profile overrides (Bio, GitHub, LinkedIn, Portfolio, Phone, Skills)
+      const cloudProf = snap.profiles[currentEmail];
+      if (cloudProf) {
+        setProfileState((prev) => {
+          const merged = {
+            ...prev,
+            name: cloudProf.name || prev.name,
+            phone: cloudProf.phone || prev.phone,
+            bio: cloudProf.bio ?? prev.bio,
+            githubUrl: cloudProf.githubUrl ?? prev.githubUrl,
+            linkedinUrl: cloudProf.linkedinUrl ?? prev.linkedinUrl,
+            portfolioUrl: cloudProf.portfolioUrl ?? prev.portfolioUrl,
+            emergencyContact: cloudProf.emergencyContact ?? prev.emergencyContact,
+            skills: cloudProf.skills?.length ? cloudProf.skills : prev.skills,
+          };
+          saveToStorage("profile", merged);
+          return merged;
+        });
+      }
+
+      // Cloud activities for this intern
+      const myActs = snap.activities.filter((a) => a.email === currentEmail);
+      if (myActs.length > 0) {
+        setActivitiesState(myActs);
+        saveToStorage("activities", myActs);
+      }
     } catch (err) {
       console.warn("Failed to refresh intern workspace from cloud:", err);
     } finally {
@@ -231,8 +273,8 @@ export function useInternStore(options?: UseInternStoreOptions) {
     };
   }, [currentEmail, refreshFromCloud]);
 
-  // Derive check-in state from today's attendance record
-  const todayIso = new Date().toISOString().split("T")[0];
+  // Derive check-in state from today's attendance record (consistent IST date)
+  const todayIso = getTodayIstIsoDate();
   const todayRecord = attendance.find((a) => a.date === todayIso);
 
   const [isCheckedIn, setIsCheckedIn] = useState<boolean>(() => {
@@ -264,23 +306,52 @@ export function useInternStore(options?: UseInternStoreOptions) {
     }
   }, [todayRecord?.checkIn, todayRecord?.checkOut]);
 
-  const updateProfile = (updated: Partial<InternProfile>) => {
-    setProfileState((prev) => {
-      const next = { ...prev, ...updated };
-      saveToStorage("profile", next);
-      return next;
-    });
-  };
-
   const addActivity = (act: ActivityItem) => {
     setActivitiesState((prev) => {
       const next = [act, ...prev.slice(0, 19)];
       saveToStorage("activities", next);
       return next;
     });
+    if (currentEmail) {
+      saveCloudInternActivity({ ...act, email: currentEmail }).catch(() => {});
+    }
+  };
+
+  const updateProfile = (updated: Partial<InternProfile>) => {
+    setProfileState((prev) => {
+      const next = { ...prev, ...updated };
+      saveToStorage("profile", next);
+      if (currentEmail) {
+        saveCloudInternProfile({
+          email: currentEmail,
+          name: next.name,
+          phone: next.phone,
+          bio: next.bio,
+          githubUrl: next.githubUrl,
+          linkedinUrl: next.linkedinUrl,
+          portfolioUrl: next.portfolioUrl,
+          emergencyContact: next.emergencyContact,
+          skills: next.skills,
+        }).then((ok) => {
+          if (!ok) toast.error("Profile saved locally, but cloud sync failed.");
+        });
+      }
+      return next;
+    });
+    addActivity({
+      id: "ACT-" + Date.now(),
+      title: "Updated Intern Profile",
+      type: "system",
+      timestamp: "Just now",
+      detail: "Profile bio, portfolio links, or skills updated.",
+    });
   };
 
   const updateTaskStatus = (taskId: string, newStatus: InternTask["status"]) => {
+    if (!panelConfig.allowTaskStatusChange) {
+      toast.error("Task status updates are currently locked by the administrator.");
+      return;
+    }
     setTasksState((prev) => {
       const next = prev.map((t) => {
         if (t.id === taskId) {
@@ -288,7 +359,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
           saveCloudInternTask({
             ...updatedTask,
             assignedTo: (updatedTask as any).assignedTo || currentEmail,
-          }).catch(() => {});
+          }).then((ok) => {
+            if (!ok) toast.error("Failed to sync task status to cloud.");
+          });
           return updatedTask;
         }
         return t;
@@ -329,7 +402,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
           saveCloudInternTask({
             ...updatedTask,
             assignedTo: (updatedTask as any).assignedTo || currentEmail,
-          }).catch(() => {});
+          }).then((ok) => {
+            if (!ok) toast.error("Submission saved locally, but cloud sync failed.");
+          });
           return updatedTask;
         }
         return t;
@@ -356,12 +431,16 @@ export function useInternStore(options?: UseInternStoreOptions) {
   };
 
   const toggleCheckIn = () => {
+    if (!panelConfig.allowSelfCheckIn) {
+      toast.error("Self check-in / check-out is currently disabled by the administrator.");
+      return;
+    }
     const nowStr = new Date().toLocaleTimeString("en-US", {
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
     });
-    const currentToday = new Date().toISOString().split("T")[0] || todayIso || "";
+    const currentToday = getTodayIstIsoDate();
 
     if (isCheckedIn) {
       setIsCheckedIn(false);
@@ -425,7 +504,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
       });
 
       if (currentEmail) {
-        saveCloudAttendance({ ...updatedRow, email: currentEmail }).catch(() => {});
+        saveCloudAttendance({ ...updatedRow, email: currentEmail }).then((ok) => {
+          if (!ok) toast.error("Failed to sync check-in to cloud.");
+        });
       }
 
       addActivity({
@@ -436,6 +517,40 @@ export function useInternStore(options?: UseInternStoreOptions) {
         detail: `Attendance marked: Present at ${nowStr}.`,
       });
     }
+  };
+
+  const submitLeaveRequest = async (input: { date: string; reason: string }) => {
+    const req: CloudInternLeaveRequest = {
+      id: `LV-${Date.now().toString().slice(-6)}`,
+      email: currentEmail,
+      date: input.date,
+      reason: input.reason.trim(),
+      status: "Pending",
+      createdAt: new Date().toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }),
+    };
+    setLeaveRequests((prev) => {
+      const next = [req, ...prev];
+      saveToStorage("leave_requests", next);
+      return next;
+    });
+    const ok = await saveCloudLeaveRequest(req);
+    if (!ok) {
+      toast.error("Leave request saved locally, but cloud sync failed.");
+    } else {
+      toast.success("Leave / Permission request sent to Admin!");
+    }
+    addActivity({
+      id: "ACT-" + Date.now(),
+      title: `Leave Requested (${req.date})`,
+      type: "system",
+      timestamp: "Just now",
+      detail: req.reason,
+    });
+    return req;
   };
 
   return {
@@ -450,6 +565,8 @@ export function useInternStore(options?: UseInternStoreOptions) {
     markAnnouncementRead,
     activities,
     attendance,
+    leaveRequests,
+    submitLeaveRequest,
     resources,
     panelConfig,
     isCloudSyncing,

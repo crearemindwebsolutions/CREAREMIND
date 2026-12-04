@@ -41,7 +41,9 @@ import {
   saveCloudAttendance,
   saveCloudResource,
   deleteCloudResource,
+  saveCloudLeaveRequest,
   saveInternPanelConfig,
+  getTodayIstIsoDate,
   DEFAULT_INTERN_PANEL_CONFIG,
   type CloudInternTask,
   type CloudInternProject,
@@ -49,6 +51,9 @@ import {
   type CloudAnnouncementItem,
   type CloudAttendanceDay,
   type CloudResourceItem,
+  type CloudInternLeaveRequest,
+  type CloudInternActivity,
+  type CloudInternProfile,
   type InternPanelConfig,
 } from "@/lib/intern-cloud";
 
@@ -126,6 +131,9 @@ export function AdminInternsView({
   const [announcements, setAnnouncements] = useState<CloudAnnouncementItem[]>([]);
   const [attendance, setAttendance] = useState<CloudAttendanceDay[]>([]);
   const [resources, setResources] = useState<CloudResourceItem[]>([]);
+  const [leaveRequests, setLeaveRequests] = useState<CloudInternLeaveRequest[]>([]);
+  const [internActivities, setInternActivities] = useState<CloudInternActivity[]>([]);
+  const [internProfiles, setInternProfiles] = useState<Record<string, CloudInternProfile>>({});
   const [panelConfig, setPanelConfig] = useState<InternPanelConfig>(DEFAULT_INTERN_PANEL_CONFIG);
 
   // Filters
@@ -206,8 +214,8 @@ export function AdminInternsView({
   const [attCheckIn, setAttCheckIn] = useState("09:30 AM");
   const [attCheckOut, setAttCheckOut] = useState("06:00 PM");
 
-  const loadSnapshot = useCallback(async () => {
-    setLoading(true);
+  const loadSnapshot = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const snap = await fetchInternWorkspaceSnapshot();
       setTasks(snap.tasks);
@@ -216,16 +224,19 @@ export function AdminInternsView({
       setAnnouncements(snap.announcements);
       setAttendance(snap.attendance);
       setResources(snap.resources);
+      setLeaveRequests(snap.leaveRequests);
+      setInternActivities(snap.activities);
+      setInternProfiles(snap.profiles);
       setPanelConfig(snap.panelConfig);
     } catch {
-      toast.error("Failed to load intern workspace data");
+      if (!silent) toast.error("Failed to load intern workspace data");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadSnapshot();
+    loadSnapshot(false);
     const channel = supabasePublic
       .channel("admin_intern_sync_channel")
       .on(
@@ -234,13 +245,15 @@ export function AdminInternsView({
         (payload) => {
           const rec = payload.new as { resource_type?: string } | undefined;
           if (rec?.resource_type?.startsWith("intern_")) {
-            loadSnapshot();
+            loadSnapshot(true);
           }
         }
       )
       .subscribe();
 
+    const interval = setInterval(() => loadSnapshot(true), 20000);
     return () => {
+      clearInterval(interval);
       supabasePublic.removeChannel(channel);
     };
   }, [loadSnapshot]);
@@ -273,7 +286,7 @@ export function AdminInternsView({
     showAttendanceModal,
   ]);
 
-  const todayIso = new Date().toISOString().split("T")[0] || "";
+  const todayIso = getTodayIstIsoDate();
   const checkedInTodayCount = attendance.filter(
     (a) => a.date === todayIso && a.status === "present"
   ).length;
@@ -852,6 +865,8 @@ export function AdminInternsView({
                 const internTasks = tasks.filter((t) => t.assignedTo === emailLower);
                 const completedCount = internTasks.filter((t) => t.status === "Completed").length;
                 const todayAtt = attendance.find((a) => a.email === emailLower && a.date === todayIso);
+                const cloudProf = internProfiles[emailLower];
+                const internActCount = internActivities.filter((a) => a.email === emailLower).length;
 
                 return (
                   <div
@@ -873,11 +888,40 @@ export function AdminInternsView({
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-neutral-500">{intern.email}</p>
+                        <p className="text-xs text-neutral-500">
+                          {intern.email}
+                          {(cloudProf?.phone || intern.phone) && (cloudProf?.phone || intern.phone) !== "—"
+                            ? ` · ${cloudProf?.phone || intern.phone}`
+                            : ""}
+                        </p>
                         <p className="text-[11px] text-neutral-600 mt-1">
                           {intern.internDetails?.roleTitle || "Engineering Intern"} ·{" "}
                           {intern.internDetails?.department || "Creare Mind Engineering"}
                         </p>
+                        {(cloudProf?.githubUrl || cloudProf?.linkedinUrl || cloudProf?.portfolioUrl || internActCount > 0) && (
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[10.5px]">
+                            {cloudProf?.githubUrl && (
+                              <a href={cloudProf.githubUrl} target="_blank" rel="noreferrer" className="text-neutral-700 underline hover:text-neutral-900">
+                                GitHub
+                              </a>
+                            )}
+                            {cloudProf?.linkedinUrl && (
+                              <a href={cloudProf.linkedinUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline hover:text-blue-900">
+                                LinkedIn
+                              </a>
+                            )}
+                            {cloudProf?.portfolioUrl && (
+                              <a href={cloudProf.portfolioUrl} target="_blank" rel="noreferrer" className="text-emerald-700 underline hover:text-emerald-900">
+                                Portfolio
+                              </a>
+                            )}
+                            {internActCount > 0 && (
+                              <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600 font-mono">
+                                {internActCount} activity log(s)
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -1173,6 +1217,102 @@ export function AdminInternsView({
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {/* Leave / Permission Requests from Interns */}
+          {leaveRequests.length > 0 && (
+            <div className="rounded-xl border border-neutral-200 bg-white overflow-hidden">
+              <div className="border-b border-neutral-200 bg-neutral-50 px-4 py-2.5 flex items-center justify-between">
+                <span className="text-xs font-bold text-neutral-900">
+                  Intern Leave &amp; OD Requests ({leaveRequests.filter((l) => l.status === "Pending").length} pending)
+                </span>
+              </div>
+              <div className="divide-y divide-neutral-100">
+                {leaveRequests.map((req) => (
+                  <div key={req.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div>
+                      <p className="font-semibold text-neutral-900">
+                        {getInternName(req.email)} <span className="font-mono text-[10px] text-neutral-400">({req.date})</span>
+                      </p>
+                      <p className="text-neutral-500 mt-0.5">{req.reason}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+                          req.status === "Approved"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : req.status === "Rejected"
+                            ? "bg-red-50 text-red-700 border-red-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                        }`}
+                      >
+                        {req.status}
+                      </span>
+                      {req.status === "Pending" && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const updated: CloudInternLeaveRequest = {
+                                ...req,
+                                status: "Approved",
+                                reviewedBy: adminEmail,
+                              };
+                              setLeaveRequests((prev) => prev.map((x) => (x.id === req.id ? updated : x)));
+                              await saveCloudLeaveRequest(updated);
+                              toast.success(`Approved leave for ${getInternName(req.email)}`);
+                            }}
+                            className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const updated: CloudInternLeaveRequest = {
+                                ...req,
+                                status: "Rejected",
+                                reviewedBy: adminEmail,
+                              };
+                              setLeaveRequests((prev) => prev.map((x) => (x.id === req.id ? updated : x)));
+                              await saveCloudLeaveRequest(updated);
+                              toast.info(`Rejected leave for ${getInternName(req.email)}`);
+                            }}
+                            className="rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-700 cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Recent Intern Activity Feed */}
+          {internActivities.length > 0 && (
+            <div className="rounded-xl border border-neutral-200 bg-white overflow-hidden">
+              <div className="border-b border-neutral-200 bg-neutral-50 px-4 py-2.5">
+                <span className="text-xs font-bold text-neutral-900">
+                  Live Intern Activity Stream ({internActivities.length})
+                </span>
+              </div>
+              <div className="divide-y divide-neutral-100 max-h-64 overflow-y-auto">
+                {internActivities.slice(0, 15).map((act) => (
+                  <div key={act.id} className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-neutral-900 truncate">
+                        {getInternName(act.email)} — {act.title}
+                      </p>
+                      <p className="text-[11px] text-neutral-500 truncate">{act.detail}</p>
+                    </div>
+                    <span className="text-[10px] font-mono text-neutral-400 shrink-0">{act.timestamp}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

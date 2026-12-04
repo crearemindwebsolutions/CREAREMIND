@@ -251,7 +251,12 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   const isAdminUser = managedUser?.role === "Super Admin" || managedUser?.role === "Admin";
   const isSuspended =
     !isAdminUser &&
-    Boolean(user?.email && store.panelConfig.suspendedEmails.includes(user.email.trim().toLowerCase()));
+    Boolean(
+      user?.email &&
+        store.panelConfig.suspendedEmails.some(
+          (e) => e.trim().toLowerCase() === user.email!.trim().toLowerCase()
+        )
+    );
   const isMaintenanceBlocked = !isAdminUser && store.panelConfig.maintenanceMode;
 
   if (isSuspended || isMaintenanceBlocked) {
@@ -370,6 +375,9 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               checkInTime={store.checkInTime}
               checkOutTime={store.checkOutTime}
               onToggleCheckIn={store.toggleCheckIn}
+              allowSelfCheckIn={store.panelConfig.allowSelfCheckIn}
+              leaveRequests={store.leaveRequests}
+              onSubmitLeaveRequest={store.submitLeaveRequest}
             />
           )}
 
