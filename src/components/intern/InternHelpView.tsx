@@ -73,11 +73,11 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
           </p>
           <div className="pt-2 flex flex-col gap-1.5 text-xs text-neutral-700">
             <a
-              href="mailto:gowthamandharshan4@gmail.com"
+              href="mailto:gowthaman@crearemind.in"
               className="flex items-center gap-2 hover:text-neutral-900 transition-colors"
             >
               <Mail className="h-3.5 w-3.5 text-neutral-400" />
-              <span>gowthamandharshan4@gmail.com</span>
+              <span>gowthaman@crearemind.in</span>
             </a>
             <a
               href="https://wa.me/916382068495"
@@ -91,15 +91,15 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
           </div>
         </div>
 
-        {/* Mentor 2: Dheepan Raj */}
+        {/* Mentor 2: Pirem Anandh */}
         <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs space-y-3">
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-neutral-900 text-white font-bold text-sm shadow-xs font-mono">
-              DR
+              PA
             </div>
             <div>
-              <h3 className="text-sm font-bold text-neutral-900">Dheepan Raj</h3>
-              <p className="text-xs text-neutral-500">Technical Co-Founder &amp; Product</p>
+              <h3 className="text-sm font-bold text-neutral-900">Pirem Anandh</h3>
+              <p className="text-xs text-neutral-500">Product &amp; Design Mentor</p>
             </div>
           </div>
           <p className="text-xs text-neutral-600 leading-relaxed">
@@ -107,11 +107,11 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
           </p>
           <div className="pt-2 flex flex-col gap-1.5 text-xs text-neutral-700">
             <a
-              href="mailto:crearemindwebsolutions@gmail.com"
+              href="mailto:piremanandh@crearemind.in"
               className="flex items-center gap-2 hover:text-neutral-900 transition-colors"
             >
               <Mail className="h-3.5 w-3.5 text-neutral-400" />
-              <span>crearemindwebsolutions@gmail.com</span>
+              <span>piremanandh@crearemind.in</span>
             </a>
             <span className="flex items-center gap-2 text-neutral-500">
               <Phone className="h-3.5 w-3.5 text-neutral-400" />
