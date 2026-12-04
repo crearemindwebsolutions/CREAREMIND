@@ -80,7 +80,6 @@ import {
   Activity,
   Menu,
   ChevronRight,
-  QrCode,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -126,7 +125,6 @@ import { AdminSeoView } from "@/components/admin/AdminSeoView";
 import { AdminLogsView } from "@/components/admin/AdminLogsView";
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
 import { AdminInternApplicationsView } from "@/components/admin/AdminInternApplicationsView";
-import { AdminInternPaymentsView } from "@/components/admin/AdminInternPaymentsView";
 import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView";
 import {
   getStoredApplications,
@@ -195,7 +193,6 @@ type AdminTab =
   | "projects"
   | "interns"
   | "internApplications"
-  | "internPayments"
   | "offerLetters"
   | "invoices"
   | "comms"
@@ -1165,7 +1162,6 @@ function AdminPage() {
         { id: "projects", label: "Projects & Milestones", icon: Briefcase, count: projectsList.length },
         { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern").length },
         { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
-        { id: "internPayments", label: "Intern Payments", icon: QrCode, count: applicationsList.filter((a) => Boolean(a.paymentReferenceId || a.paymentScreenshotUrl)).length },
         { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
         { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
         { id: "comms", label: "WhatsApp Desk", icon: MessageSquare },
@@ -1478,14 +1474,6 @@ function AdminPage() {
                 setOfferLettersList((prev) => [record, ...prev.filter((o) => o.id !== record.id)]);
               }}
               adminEmail={user?.email || "admin@crearemind.in"}
-            />
-          )}
-
-          {activeTab === "internPayments" && (
-            <AdminInternPaymentsView
-              applications={applicationsList}
-              onApplicationsChange={(next) => setApplicationsList(next)}
-              onOpenApplications={() => setActiveTab("internApplications")}
             />
           )}
 
