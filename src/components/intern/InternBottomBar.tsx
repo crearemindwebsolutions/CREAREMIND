@@ -40,33 +40,32 @@ export function InternBottomBar({
 
   return (
     <>
-      {/* Fixed Bottom Utility Bar in Creare Mind Colors */}
-      <footer className="fixed bottom-0 left-0 right-0 z-40 flex h-9 items-center justify-end border-t border-neutral-200/90 bg-white/95 px-3 sm:px-6 backdrop-blur-md text-[11px] font-medium text-neutral-600 select-none">
+      {/* Fixed Bottom Utility Bar in Fernly Blue Theme */}
+      <footer className="fixed bottom-0 left-0 right-0 z-40 flex h-9 items-center justify-end border-t border-[var(--border)] bg-[var(--card)]/95 px-3 sm:px-6 backdrop-blur-md text-[11px] font-medium text-[var(--muted-foreground)] select-none">
         {/* Right Links */}
         <div className="flex items-center gap-3.5 sm:gap-5">
-          {/* Offer Letter Status in Creare Mind Signature Styling */}
           <button
             onClick={() => setShowOfferModal(true)}
-            className="flex items-center gap-1.5 font-semibold text-neutral-900 hover:text-neutral-700 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 font-semibold text-[var(--foreground)] hover:text-[#1951fc] transition-colors cursor-pointer"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            <FileText className="h-3.5 w-3.5 text-neutral-700" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#1951fc]" />
+            <FileText className="h-3.5 w-3.5 text-[#1951fc]" />
             <span>Offer Letter Status</span>
           </button>
 
           <button
             onClick={() => setShowFeedbackModal(true)}
-            className="hidden sm:flex items-center gap-1.5 hover:text-neutral-900 transition-colors cursor-pointer"
+            className="hidden sm:flex items-center gap-1.5 hover:text-[var(--foreground)] transition-colors cursor-pointer"
           >
-            <MessageCircle className="h-3.5 w-3.5 text-neutral-400" />
+            <MessageCircle className="h-3.5 w-3.5" />
             <span>Feedback</span>
           </button>
 
           <button
             onClick={onOpenHelp}
-            className="flex items-center gap-1.5 hover:text-neutral-900 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 hover:text-[var(--foreground)] transition-colors cursor-pointer"
           >
-            <HelpCircle className="h-3.5 w-3.5 text-neutral-400" />
+            <HelpCircle className="h-3.5 w-3.5" />
             <span className="hidden md:inline">Need Help?</span>
           </button>
         </div>
@@ -74,7 +73,7 @@ export function InternBottomBar({
 
       {/* Offer Letter Status Modal */}
       {showOfferModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-xs">
+        <div className="fy-intern-content fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#03195b]/40 backdrop-blur-xs">
           <div className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-100">
             <div className="flex items-start justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2.5">
@@ -154,7 +153,7 @@ export function InternBottomBar({
 
       {/* Feedback Modal */}
       {showFeedbackModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-xs">
+        <div className="fy-intern-content fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#03195b]/40 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between">
               <div>

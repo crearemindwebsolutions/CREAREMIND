@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { getAdminLogs, type AdminLogEntry } from "@/lib/admin-logs";
+import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 
 export function AdminLogsView() {
   const [logs, setLogs] = useState<AdminLogEntry[]>(() => getAdminLogs());
@@ -74,9 +75,9 @@ export function AdminLogsView() {
               Immutable Admin History
             </span>
           </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
-            Admin Activity Logs
-          </h1>
+          <div className="mt-2">
+            <FernlyRiseTitle text="Admin Activity Logs" />
+          </div>
           <p className="mt-1 text-xs text-neutral-500">
             Monitor administrative operations, client status updates, and content modifications.
           </p>

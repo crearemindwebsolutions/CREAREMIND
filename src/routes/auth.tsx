@@ -18,6 +18,24 @@ import {
 } from "@/components/ui/input-otp";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 
+const AUTH_HERO_IMAGE =
+  "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=85";
+
+const GoogleColorIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s12-5.373 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-2.641-.21-5.236-.611-7.743z" />
+    <path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z" />
+    <path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z" />
+    <path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l6.19 5.238C42.022 35.026 44 30.038 44 24c0-2.641-.21-5.236-.611-7.743z" />
+  </svg>
+);
+
+const AuthGlassInput = ({ children }: { children: React.ReactNode }) => (
+  <div className="rounded-2xl border border-ink/15 bg-ink/[0.03] backdrop-blur-sm transition-colors focus-within:border-blue-500/70 focus-within:bg-blue-500/[0.06]">
+    {children}
+  </div>
+);
+
 interface PasswordRules {
   minLength: boolean;
   hasUpper: boolean;
@@ -499,384 +517,424 @@ function AuthPage() {
     if (error) setMsg({ ok: false, t: error.message ?? "Google sign-in failed" });
   };
 
-  const input = "h-12 w-full border border-ink/20 bg-paper px-4 text-sm text-ink outline-none transition-colors focus:border-ink";
+  const glassField =
+    "w-full bg-transparent text-sm p-4 rounded-2xl text-ink placeholder:text-ink-muted/70 focus:outline-none";
 
   return (
-    <section className="grid min-h-screen place-items-center bg-paper px-5 pb-20 pt-32 text-ink">
-      <div className="w-full max-w-md">
-        {mode === "otp" ? (
-          <div>
-            <h1 className="text-4xl font-medium tracking-tight md:text-5xl">Verify your email</h1>
-            <p className="mt-3 text-sm text-ink-muted">
-              Enter the 6-digit code sent to <strong className="text-ink">{email}</strong>.
-            </p>
-
-            <form onSubmit={verifyOtp} className="mt-8 space-y-6">
-              <div className="flex flex-col items-center gap-3">
-                <InputOTP maxLength={6} value={otp} onChange={(val) => setOtp(val)}>
-                  <InputOTPGroup className="gap-2">
-                    <InputOTPSlot index={0} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={1} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={2} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={3} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={4} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={5} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                  </InputOTPGroup>
-                </InputOTP>
-                <button
-                  type="button"
-                  onClick={handlePasteClipboard}
-                  className="inline-flex items-center gap-1.5 text-xs text-ink-muted transition-colors hover:text-ink"
-                >
-                  <ClipboardPaste className="h-3.5 w-3.5" />
-                  Paste code from clipboard
-                </button>
-              </div>
-
-              <button
-                type="submit"
-                disabled={busy || otp.length < 6}
-                className="btn-ink w-full justify-center disabled:opacity-50"
-              >
-                {busy ? "Verifying…" : "Confirm & Sign In"}
-              </button>
-            </form>
-
-            {msg && (
-              <div className="mt-4 space-y-2.5">
-                <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
-                  {msg.t}
+    <div className="min-h-[100dvh] w-full bg-paper text-ink pt-24 pb-10 px-4 sm:px-8 flex items-center">
+      <div className="mx-auto flex w-full max-w-6xl flex-col md:flex-row items-center gap-8 lg:gap-12">
+      {/* Left column: auth form */}
+      <section className="flex-1 w-full flex items-center justify-center py-4">
+        <div className="w-full max-w-md">
+          {mode === "otp" ? (
+            <div className="flex flex-col gap-6">
+              <div>
+                <h1 className="animate-element animate-delay-100 text-4xl md:text-5xl font-semibold tracking-tight leading-tight">
+                  Verify your email
+                </h1>
+                <p className="animate-element animate-delay-200 mt-2 text-sm text-ink-muted">
+                  Enter the 6-digit code sent to <strong className="text-ink">{email}</strong>.
                 </p>
-                {showGooglePasswordSetup && mode === "in" && (
+              </div>
+
+              <form onSubmit={verifyOtp} className="space-y-5">
+                <div className="animate-element animate-delay-300 flex flex-col items-center gap-3">
+                  <InputOTP maxLength={6} value={otp} onChange={(val) => setOtp(val)}>
+                    <InputOTPGroup className="gap-2">
+                      <InputOTPSlot index={0} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={1} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={2} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={3} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={4} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={5} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                    </InputOTPGroup>
+                  </InputOTP>
                   <button
                     type="button"
-                    disabled={busy}
-                    onClick={requestPasswordReset}
-                    className="inline-flex items-center justify-center rounded-md border border-ink/25 bg-paper-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-50"
+                    onClick={handlePasteClipboard}
+                    className="inline-flex items-center gap-1.5 text-xs text-ink-muted transition-colors hover:text-ink cursor-pointer"
                   >
-                    {busy ? "Sending code…" : "Set Password via Email Code"}
+                    <ClipboardPaste className="h-3.5 w-3.5" />
+                    Paste code from clipboard
                   </button>
-                )}
-              </div>
-            )}
+                </div>
 
-            <div className="mt-6 flex items-center justify-between text-xs text-ink-muted">
-              <button
-                type="button"
-                onClick={resendOtp}
-                disabled={busy}
-                className="text-ink underline underline-offset-4 disabled:opacity-50"
-              >
-                Resend code
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMode("up"); setMsg(null); }}
-                className="hover:text-ink"
-              >
-                Change email
-              </button>
-            </div>
-          </div>
-        ) : mode === "forgot" ? (
-          <div>
-            <h1 className="text-4xl font-medium tracking-tight md:text-5xl">Forgot password?</h1>
-            <p className="mt-3 text-sm text-ink-muted">
-              Enter your email address and we&apos;ll send you a 6-digit recovery code.
-            </p>
-
-            <form onSubmit={requestPasswordReset} className="mt-8 space-y-4">
-              <input
-                required
-                type="email"
-                placeholder="Email address"
-                aria-label="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={input}
-              />
-              <button disabled={busy} className="btn-ink w-full justify-center disabled:opacity-50">
-                {busy ? "Sending code…" : "Send Recovery Code"}
-              </button>
-            </form>
-
-            {msg && (
-              <div className="mt-4 space-y-2.5">
-                <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
-                  {msg.t}
-                </p>
-                {showGooglePasswordSetup && mode === "in" && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={requestPasswordReset}
-                    className="inline-flex items-center justify-center rounded-md border border-ink/25 bg-paper-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {busy ? "Sending code…" : "Set Password via Email Code"}
-                  </button>
-                )}
-              </div>
-            )}
-
-            <p className="mt-8 text-sm text-ink-muted">
-              Remember your password?{" "}
-              <button
-                type="button"
-                onClick={() => { setMode("in"); setMsg(null); }}
-                className="text-ink underline underline-offset-4"
-              >
-                Sign in
-              </button>
-            </p>
-          </div>
-        ) : mode === "reset" ? (
-          <div>
-            <h1 className="text-4xl font-medium tracking-tight md:text-5xl">Reset password</h1>
-            <p className="mt-3 text-sm text-ink-muted">
-              Enter the 6-digit code sent to <strong className="text-ink">{email}</strong> and pick a new password.
-            </p>
-
-            <form onSubmit={handlePasswordReset} className="mt-8 space-y-6">
-              <div className="flex flex-col items-center gap-3">
-                <InputOTP maxLength={6} value={otp} onChange={(val) => setOtp(val)}>
-                  <InputOTPGroup className="gap-2">
-                    <InputOTPSlot index={0} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={1} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={2} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={3} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={4} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                    <InputOTPSlot index={5} className="h-12 w-12 border-ink/20 text-lg text-ink" />
-                  </InputOTPGroup>
-                </InputOTP>
                 <button
-                  type="button"
-                  onClick={handlePasteClipboard}
-                  className="inline-flex items-center gap-1.5 text-xs text-ink-muted transition-colors hover:text-ink"
+                  type="submit"
+                  disabled={busy || otp.length < 6}
+                  className="animate-element animate-delay-400 w-full rounded-2xl bg-ink py-4 font-medium text-paper hover:bg-ink/90 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <ClipboardPaste className="h-3.5 w-3.5" />
-                  Paste code from clipboard
+                  {busy ? "Verifying…" : "Confirm & Sign In"}
                 </button>
-              </div>
+              </form>
 
-              <div className="relative">
-                <input
-                  required
-                  type={showNewPassword ? "text" : "password"}
-                  placeholder="New password"
-                  aria-label="New password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className={`${input} pr-11`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowNewPassword((v) => !v)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink focus:outline-none"
-                  aria-label={showNewPassword ? "Hide password" : "Show password"}
-                  title={showNewPassword ? "Hide password" : "Show password"}
-                >
-                  {showNewPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-
-              <PasswordStrengthIndicator
-                rules={newPasswordRules}
-                score={newPasswordScore}
-                value={newPassword}
-              />
-
-              <button
-                type="submit"
-                disabled={busy || otp.length < 6 || !isNewPasswordValid}
-                className="btn-ink w-full justify-center disabled:opacity-50"
-              >
-                {busy ? "Updating password…" : "Update Password & Sign In"}
-              </button>
-            </form>
-
-            {msg && (
-              <div className="mt-4 space-y-2.5">
-                <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
-                  {msg.t}
-                </p>
-                {showGooglePasswordSetup && mode === "in" && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={requestPasswordReset}
-                    className="inline-flex items-center justify-center rounded-md border border-ink/25 bg-paper-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {busy ? "Sending code…" : "Set Password via Email Code"}
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div className="mt-6 flex items-center justify-between text-xs text-ink-muted">
-              <button
-                type="button"
-                onClick={requestPasswordReset}
-                disabled={busy}
-                className="text-ink underline underline-offset-4 disabled:opacity-50"
-              >
-                Resend code
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMode("in"); setMsg(null); }}
-                className="hover:text-ink"
-              >
-                Back to sign in
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div>
-            <h1 className="text-4xl font-medium tracking-tight md:text-5xl">
-              {mode === "in" ? "Welcome back" : "Create your account"}
-            </h1>
-            <p className="mt-3 text-sm text-ink-muted">
-              {mode === "in" ? "Sign in to access your account." : "Create your account to get started with Creare Mind."}
-            </p>
-
-            <button
-              onClick={google}
-              className="mt-8 flex h-12 w-full items-center justify-center gap-3 border border-ink/20 text-sm font-medium transition-colors hover:bg-paper-2"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
-                <path
-                  fill="currentColor"
-                  d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3zM12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22zM6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14zM12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 5.9 12 5.9z"
-                />
-              </svg>
-              Continue with Google
-            </button>
-            <div className="my-6 flex items-center gap-4 text-xs text-ink-muted">
-              <span className="h-px flex-1 bg-ink/15" />or<span className="h-px flex-1 bg-ink/15" />
-            </div>
-
-            <form onSubmit={submit} className="space-y-3">
-              {mode === "up" && (
-                <input
-                  required
-                  placeholder="Full name"
-                  aria-label="Full name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className={input}
-                />
-              )}
-              <input
-                required
-                type="email"
-                placeholder="Email"
-                aria-label="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={input}
-              />
-              <div className="relative">
-                <input
-                  required
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Password"
-                  aria-label="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={`${input} pr-11`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-ink focus:outline-none"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  title={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-
-              {mode === "up" && (
-                <>
-                  <input
-                    required
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Confirm password"
-                    aria-label="Confirm password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className={input}
-                  />
-                  <PasswordStrengthIndicator
-                    rules={passwordRules}
-                    score={passwordScore}
-                    value={password}
-                  />
-                </>
-              )}
-
-              {mode === "in" && (
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="button"
-                    onClick={() => { setMode("forgot"); setMsg(null); }}
-                    className="text-xs text-ink-muted hover:text-ink underline underline-offset-4"
-                  >
-                    Forgot password?
-                  </button>
+              {msg && (
+                <div className="space-y-2.5">
+                  <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
+                    {msg.t}
+                  </p>
                 </div>
               )}
 
-              <button
-                disabled={busy || (mode === "up" && (!isPasswordValid || password !== confirmPassword))}
-                className="btn-ink w-full justify-center disabled:opacity-50"
-              >
-                {busy ? "Please wait…" : mode === "in" ? "Sign in" : "Create account"}
-              </button>
-            </form>
-            {msg && (
-              <div className="mt-4 space-y-2.5">
-                <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
-                  {msg.t}
+              <div className="flex items-center justify-between text-xs text-ink-muted">
+                <button
+                  type="button"
+                  onClick={resendOtp}
+                  disabled={busy}
+                  className="text-ink underline underline-offset-4 disabled:opacity-50 cursor-pointer"
+                >
+                  Resend code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMode("up"); setMsg(null); }}
+                  className="hover:text-ink cursor-pointer"
+                >
+                  Change email
+                </button>
+              </div>
+            </div>
+          ) : mode === "forgot" ? (
+            <div className="flex flex-col gap-6">
+              <div>
+                <h1 className="animate-element animate-delay-100 text-4xl md:text-5xl font-semibold tracking-tight leading-tight">
+                  Forgot password?
+                </h1>
+                <p className="animate-element animate-delay-200 mt-2 text-sm text-ink-muted">
+                  Enter your email address and we&apos;ll send you a 6-digit recovery code.
                 </p>
-                {showGooglePasswordSetup && mode === "in" && (
+              </div>
+
+              <form onSubmit={requestPasswordReset} className="space-y-5">
+                <div className="animate-element animate-delay-300">
+                  <label className="text-sm font-medium text-ink-muted block mb-1.5">Email Address</label>
+                  <AuthGlassInput>
+                    <input
+                      required
+                      type="email"
+                      placeholder="Email address"
+                      aria-label="Email address"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={glassField}
+                    />
+                  </AuthGlassInput>
+                </div>
+                <button
+                  disabled={busy}
+                  className="animate-element animate-delay-400 w-full rounded-2xl bg-ink py-4 font-medium text-paper hover:bg-ink/90 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {busy ? "Sending code…" : "Send Recovery Code"}
+                </button>
+              </form>
+
+              {msg && (
+                <div className="space-y-2.5">
+                  <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
+                    {msg.t}
+                  </p>
+                </div>
+              )}
+
+              <p className="text-center text-sm text-ink-muted">
+                Remember your password?{" "}
+                <button
+                  type="button"
+                  onClick={() => { setMode("in"); setMsg(null); }}
+                  className="text-blue-600 hover:underline transition-colors cursor-pointer font-medium"
+                >
+                  Sign in
+                </button>
+              </p>
+            </div>
+          ) : mode === "reset" ? (
+            <div className="flex flex-col gap-6">
+              <div>
+                <h1 className="animate-element animate-delay-100 text-4xl md:text-5xl font-semibold tracking-tight leading-tight">
+                  Reset password
+                </h1>
+                <p className="animate-element animate-delay-200 mt-2 text-sm text-ink-muted">
+                  Enter the 6-digit code sent to <strong className="text-ink">{email}</strong> and pick a new password.
+                </p>
+              </div>
+
+              <form onSubmit={handlePasswordReset} className="space-y-5">
+                <div className="animate-element animate-delay-300 flex flex-col items-center gap-3">
+                  <InputOTP maxLength={6} value={otp} onChange={(val) => setOtp(val)}>
+                    <InputOTPGroup className="gap-2">
+                      <InputOTPSlot index={0} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={1} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={2} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={3} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={4} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                      <InputOTPSlot index={5} className="h-12 w-12 rounded-xl border-ink/20 text-lg text-ink" />
+                    </InputOTPGroup>
+                  </InputOTP>
                   <button
                     type="button"
-                    disabled={busy}
-                    onClick={requestPasswordReset}
-                    className="inline-flex items-center justify-center rounded-md border border-ink/25 bg-paper-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-50"
+                    onClick={handlePasteClipboard}
+                    className="inline-flex items-center gap-1.5 text-xs text-ink-muted transition-colors hover:text-ink cursor-pointer"
                   >
-                    {busy ? "Sending code…" : "Set Password via Email Code"}
+                    <ClipboardPaste className="h-3.5 w-3.5" />
+                    Paste code from clipboard
                   </button>
-                )}
-              </div>
-            )}
+                </div>
 
-            <p className="mt-8 text-sm text-ink-muted">
-              {mode === "in" ? "New here? " : "Already have an account? "}
+                <div className="animate-element animate-delay-400">
+                  <label className="text-sm font-medium text-ink-muted block mb-1.5">New Password</label>
+                  <AuthGlassInput>
+                    <div className="relative">
+                      <input
+                        required
+                        type={showNewPassword ? "text" : "password"}
+                        placeholder="New password"
+                        aria-label="New password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        className={`${glassField} pr-12`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((v) => !v)}
+                        className="absolute inset-y-0 right-3 flex items-center text-ink-muted hover:text-ink transition-colors cursor-pointer"
+                        aria-label={showNewPassword ? "Hide password" : "Show password"}
+                      >
+                        {showNewPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                      </button>
+                    </div>
+                  </AuthGlassInput>
+                </div>
+
+                <PasswordStrengthIndicator
+                  rules={newPasswordRules}
+                  score={newPasswordScore}
+                  value={newPassword}
+                />
+
+                <button
+                  type="submit"
+                  disabled={busy || otp.length < 6 || !isNewPasswordValid}
+                  className="w-full rounded-2xl bg-ink py-4 font-medium text-paper hover:bg-ink/90 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {busy ? "Updating password…" : "Update Password & Sign In"}
+                </button>
+              </form>
+
+              {msg && (
+                <div className="space-y-2.5">
+                  <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
+                    {msg.t}
+                  </p>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between text-xs text-ink-muted">
+                <button
+                  type="button"
+                  onClick={requestPasswordReset}
+                  disabled={busy}
+                  className="text-ink underline underline-offset-4 disabled:opacity-50 cursor-pointer"
+                >
+                  Resend code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMode("in"); setMsg(null); }}
+                  className="hover:text-ink cursor-pointer"
+                >
+                  Back to sign in
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-6">
+              <div>
+                <h1 className="animate-element animate-delay-100 text-4xl md:text-5xl font-semibold tracking-tight leading-tight">
+                  {mode === "in" ? (
+                    <>
+                      <span className="font-light tracking-tighter">Welcome</span> back
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-light tracking-tighter">Create</span> account
+                    </>
+                  )}
+                </h1>
+                <p className="animate-element animate-delay-200 mt-2 text-sm text-ink-muted">
+                  {mode === "in"
+                    ? "Access your account and continue your journey with Creare Mind"
+                    : "Create your account to get started with Creare Mind."}
+                </p>
+              </div>
+
+              <form onSubmit={submit} className="space-y-5">
+                {mode === "up" && (
+                  <div className="animate-element animate-delay-200">
+                    <label className="text-sm font-medium text-ink-muted block mb-1.5">Full Name</label>
+                    <AuthGlassInput>
+                      <input
+                        required
+                        placeholder="Full name"
+                        aria-label="Full name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        className={glassField}
+                      />
+                    </AuthGlassInput>
+                  </div>
+                )}
+
+                <div className="animate-element animate-delay-300">
+                  <label className="text-sm font-medium text-ink-muted block mb-1.5">Email Address</label>
+                  <AuthGlassInput>
+                    <input
+                      required
+                      type="email"
+                      placeholder="Enter your email address"
+                      aria-label="Email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={glassField}
+                    />
+                  </AuthGlassInput>
+                </div>
+
+                <div className="animate-element animate-delay-400">
+                  <label className="text-sm font-medium text-ink-muted block mb-1.5">Password</label>
+                  <AuthGlassInput>
+                    <div className="relative">
+                      <input
+                        required
+                        type={showPassword ? "text" : "password"}
+                        placeholder="Enter your password"
+                        aria-label="Password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className={`${glassField} pr-12`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute inset-y-0 right-3 flex items-center text-ink-muted hover:text-ink transition-colors cursor-pointer"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        title={showPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                      </button>
+                    </div>
+                  </AuthGlassInput>
+                </div>
+
+                {mode === "up" && (
+                  <>
+                    <div>
+                      <label className="text-sm font-medium text-ink-muted block mb-1.5">Confirm Password</label>
+                      <AuthGlassInput>
+                        <input
+                          required
+                          type={showPassword ? "text" : "password"}
+                          placeholder="Confirm password"
+                          aria-label="Confirm password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          className={glassField}
+                        />
+                      </AuthGlassInput>
+                    </div>
+                    <PasswordStrengthIndicator
+                      rules={passwordRules}
+                      score={passwordScore}
+                      value={password}
+                    />
+                  </>
+                )}
+
+                {mode === "in" && (
+                  <div className="animate-element animate-delay-500 flex items-center justify-between text-sm">
+                    <label className="flex items-center gap-2.5 cursor-pointer">
+                      <input type="checkbox" name="rememberMe" className="h-4 w-4 rounded border-ink/25 accent-blue-600" />
+                      <span className="text-ink/80">Keep me signed in</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => { setMode("forgot"); setMsg(null); }}
+                      className="hover:underline text-blue-600 transition-colors cursor-pointer font-medium"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy || (mode === "up" && (!isPasswordValid || password !== confirmPassword))}
+                  className="animate-element animate-delay-600 w-full rounded-2xl bg-ink py-4 font-medium text-paper hover:bg-ink/90 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {busy ? "Please wait…" : mode === "in" ? "Sign in" : "Create account"}
+                </button>
+              </form>
+
+              {msg && (
+                <div className="space-y-2.5">
+                  <p role="status" className={`text-sm ${msg.ok ? "text-ink" : "text-destructive"}`}>
+                    {msg.t}
+                  </p>
+                  {showGooglePasswordSetup && mode === "in" && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={requestPasswordReset}
+                      className="inline-flex items-center justify-center rounded-xl border border-ink/20 bg-paper-2 px-3.5 py-2 text-xs font-semibold text-ink hover:bg-ink hover:text-paper transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {busy ? "Sending code…" : "Set Password via Email Code"}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="animate-element animate-delay-700 relative flex items-center justify-center">
+                <span className="w-full border-t border-ink/15" />
+                <span className="px-4 text-xs text-ink-muted bg-paper absolute">Or continue with</span>
+              </div>
+
               <button
                 type="button"
-                onClick={() => {
-                  setMode(mode === "in" ? "up" : "in");
-                  setMsg(null);
-                  setShowPassword(false);
-                }}
-                className="text-ink underline underline-offset-4"
+                onClick={google}
+                className="animate-element animate-delay-800 w-full flex items-center justify-center gap-3 border border-ink/15 rounded-2xl py-4 text-sm font-medium hover:bg-paper-2 transition-colors cursor-pointer"
               >
-                {mode === "in" ? "Create an account" : "Sign in"}
+                <GoogleColorIcon />
+                Continue with Google
               </button>
-            </p>
-          </div>
-        )}
+
+              <p className="animate-element animate-delay-900 text-center text-sm text-ink-muted">
+                {mode === "in" ? "New to our platform? " : "Already have an account? "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode(mode === "in" ? "up" : "in");
+                    setMsg(null);
+                    setShowPassword(false);
+                  }}
+                  className="text-blue-600 hover:underline transition-colors cursor-pointer font-medium"
+                >
+                  {mode === "in" ? "Create an account" : "Sign in"}
+                </button>
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Right column: compact hero visual (no overlapping header, no floating feedbacks) */}
+      <section className="hidden md:flex flex-1 items-center justify-center">
+        <div
+          className="animate-slide-right animate-delay-300 relative w-full max-w-lg h-[480px] lg:h-[540px] rounded-3xl bg-cover bg-center overflow-hidden shadow-xl border border-ink/10"
+          style={{ backgroundImage: `url(${AUTH_HERO_IMAGE})` }}
+        >
+          <div className="absolute inset-0 bg-gradient-to-t from-[#03195b]/45 via-transparent to-transparent" />
+        </div>
+      </section>
       </div>
-    </section>
+    </div>
   );
 }

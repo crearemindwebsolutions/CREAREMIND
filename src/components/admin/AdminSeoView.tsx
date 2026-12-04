@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { recordAdminLog } from "@/lib/admin-logs";
+import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 
 interface AdminSeoViewProps {
   adminEmail: string;
@@ -55,9 +56,9 @@ export function AdminSeoView({ adminEmail }: AdminSeoViewProps) {
               Googlebot &amp; Bingbot Ready
             </span>
           </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
-            SEO &amp; Google Search Console
-          </h1>
+          <div className="mt-2">
+            <FernlyRiseTitle text="SEO & Google Search Console" />
+          </div>
           <p className="mt-1 text-xs text-neutral-500">
             Fine-tune search engine appearance, rich snippet metadata, canonical URLs, and sitemap crawling.
           </p>

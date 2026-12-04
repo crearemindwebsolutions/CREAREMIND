@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { LogoMark } from "@/components/site/Logo";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { useSession } from "@/hooks/use-session";
 import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
@@ -80,7 +80,17 @@ import {
   Activity,
   Menu,
   ChevronRight,
+  Sun,
+  Moon,
+  Flag,
 } from "lucide-react";
+import { AnimatePresence, MotionConfig, motion, useAnimate, useReducedMotion } from "motion/react";
+import {
+  FernlyAdminStyles,
+  FY_INOUT,
+  FY_OUT,
+  fyViewV,
+} from "@/components/admin/corbel-theme";
 import { toast } from "sonner";
 import {
   getStoredInquiries,
@@ -120,7 +130,6 @@ import { recordAdminLog } from "@/lib/admin-logs";
 import { AdminAnalyticsView } from "@/components/admin/AdminAnalyticsView";
 import { AdminProjectsView } from "@/components/admin/AdminProjectsView";
 import { AdminInvoicesView } from "@/components/admin/AdminInvoicesView";
-import { AdminCommsView } from "@/components/admin/AdminCommsView";
 import { AdminSeoView } from "@/components/admin/AdminSeoView";
 import { AdminLogsView } from "@/components/admin/AdminLogsView";
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
@@ -136,7 +145,7 @@ import {
   fetchOfferLettersFromCloud,
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
-import { AdminSkeleton } from "@/components/ui/SiteSkeletons";
+import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -146,7 +155,6 @@ export const Route = createFileRoute("/admin")({
     ],
   }),
   component: AdminPage,
-  pendingComponent: AdminSkeleton,
   errorComponent: ({ error, reset }) => {
     return (
       <div className="min-h-screen bg-[#F8F7F4] text-neutral-900 grid place-items-center p-6">
@@ -195,7 +203,6 @@ type AdminTab =
   | "internApplications"
   | "offerLetters"
   | "invoices"
-  | "comms"
   | "seo"
   | "users"
   | "logs"
@@ -250,8 +257,36 @@ function AdminPage() {
   const { content, updateContent, updateSection, resetToDefaults } = useSiteContent();
 
   const [activeTab, setActiveTab] = useState<AdminTab>("analytics");
+  const [corbelTheme, setCorbelTheme] = useState<"light" | "dark">("light");
+  const [showIntro, setShowIntro] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    if (!showIntro) return;
+    const t = window.setTimeout(() => setShowIntro(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [showIntro]);
   const [navSearch, setNavSearch] = useState("");
+  const [railScope, animateRail] = useAnimate<HTMLSpanElement>();
+  const navBtnRefs = useRef<Partial<Record<AdminTab, HTMLButtonElement | null>>>({});
+  const lastRailY = useRef<number | null>(null);
+  const reduceMotion = useReducedMotion();
+
+  useLayoutEffect(() => {
+    const el = navBtnRefs.current[activeTab];
+    const rail = railScope.current;
+    if (!el || !rail) return;
+    const y = el.offsetTop + (el.offsetHeight - 40) / 2;
+    if (lastRailY.current === null || reduceMotion) {
+      animateRail(rail, { y, opacity: 1 }, { duration: 0 });
+      if (lastRailY.current === null && !reduceMotion) {
+        animateRail(rail, { scaleY: [0, 1] }, { duration: 0.6, delay: 0.35, ease: FY_OUT });
+      }
+    } else {
+      animateRail(rail, { y }, { duration: 0.5, ease: FY_INOUT });
+    }
+    lastRailY.current = y;
+  }, [activeTab, reduceMotion, animateRail, railScope, navSearch, userIsAdmin, ready, roleLoading]);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isSavingCloud, setIsSavingCloud] = useState(false);
 
@@ -1050,9 +1085,9 @@ function AdminPage() {
     }
   };
 
-  // 1. Loading State (Light Theme)
+  // 1. Loading State (no skeleton)
   if (!ready || roleLoading) {
-    return <AdminSkeleton />;
+    return <div className="min-h-screen bg-[#e8eff8]" />;
   }
 
   // 2. Not Logged In -> Redirect Card (Light Theme)
@@ -1164,7 +1199,6 @@ function AdminPage() {
         { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
         { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
         { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
-        { id: "comms", label: "WhatsApp Desk", icon: MessageSquare },
       ],
     },
     {
@@ -1206,20 +1240,32 @@ function AdminPage() {
     { id: "analytics" as AdminTab, label: "Executive Analytics", group: "Operations & Pipeline", icon: TrendingUp };
 
   const renderSidebarContent = (onSelect?: () => void) => (
-    <div className="flex flex-col h-full bg-white">
+    <div className="flex flex-col h-full">
       {/* Brand Lockup */}
-      <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-        <Link
-          to="/"
-          className="flex items-center gap-2.5 hover:opacity-80 transition-opacity"
-        >
-          <LogoMark variant="black" className="h-5 w-auto shrink-0" />
-          <div className="leading-tight">
-            <span className="block font-mono text-[11px] uppercase tracking-[0.16em] text-slate-900 font-bold">
-              CREARE MIND
+      <div className="flex items-center justify-between gap-3 px-[24px] shrink-0">
+        <Link to="/" className="flex items-center gap-3 hover:opacity-85 transition-opacity min-w-0">
+          <span
+            role="img"
+            aria-label="Creare Mind"
+            className="inline-block h-7 w-11 flex-none"
+            style={{
+              background: "var(--fy-mark)",
+              WebkitMaskImage: "url('/logo-black.png')",
+              maskImage: "url('/logo-black.png')",
+              WebkitMaskSize: "contain",
+              maskSize: "contain",
+              WebkitMaskRepeat: "no-repeat",
+              maskRepeat: "no-repeat",
+              WebkitMaskPosition: "center",
+              maskPosition: "center",
+            }}
+          />
+          <div className="leading-tight min-w-0">
+            <span className="block truncate text-[18px] font-semibold tracking-[-0.03em] text-foreground">
+              Creare Mind
             </span>
-            <span className="inline-flex items-center gap-1 mt-0.5 text-[10px] font-medium text-[#8B122B]">
-              <ShieldCheck className="h-2.5 w-2.5" />
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--fy-mark)]">
+              <ShieldCheck className="h-3 w-3" />
               <span>Admin Console</span>
             </span>
           </div>
@@ -1227,7 +1273,7 @@ function AdminPage() {
         {onSelect && (
           <button
             onClick={onSelect}
-            className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+            className="lg:hidden p-1.5 rounded-full text-muted-foreground hover:bg-card hover:text-foreground cursor-pointer"
             aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
@@ -1235,186 +1281,211 @@ function AdminPage() {
         )}
       </div>
 
-      {/* Quick Filter */}
-      <div className="px-4 pt-3.5 pb-2 shrink-0">
-        <div className="relative">
-          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={navSearch}
-            onChange={(e) => setNavSearch(e.target.value)}
-            placeholder="Jump to section..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#8B122B]/40 transition-colors"
+      {/* Scrollable Nav Groups with Fernly Animated Rail */}
+      <div className="relative mt-6 flex-1 overflow-y-auto fy-scroll">
+        {!onSelect && (
+          <span
+            ref={railScope}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-0 z-[1] h-10 w-[5px] origin-center rounded-r-md bg-[var(--fy-700)] opacity-0"
           />
-        </div>
-      </div>
-
-      {/* Scrollable Navigation Groups */}
-      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
-        {filteredNavGroups.map((section) => (
-          <div key={section.group}>
-            <p className="px-3 pb-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-slate-400 font-semibold">
+        )}
+        {filteredNavGroups.map((section, gi) => (
+          <div key={section.group} className={gi ? "mt-5" : ""}>
+            <p className="px-6 pb-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--fy-faint)]">
               {section.group}
             </p>
-            <nav className="space-y-0.5">
+            <ul>
               {section.items.map((tab) => {
                 const Icon = tab.icon;
                 const active = activeTab === tab.id;
                 return (
-                  <button
-                    key={tab.id}
-                    onClick={() => {
-                      setActiveTab(tab.id);
-                      onSelect?.();
-                    }}
-                    className={`relative w-full flex items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-[12.5px] transition-all text-left cursor-pointer ${
-                      active
-                        ? "bg-[#8B122B]/[0.08] text-[#8B122B] font-semibold"
-                        : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium"
-                    }`}
-                  >
-                    {active && (
-                      <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#8B122B]" />
-                    )}
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#8B122B]" : "text-slate-400"}`} />
-                      <span className="truncate">{tab.label}</span>
-                    </div>
-                    {typeof tab.count === "number" && (
-                      <span
-                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full shrink-0 ${
-                          active
-                            ? "bg-[#8B122B] text-white"
-                            : "bg-slate-100 text-slate-600"
+                  <li key={tab.id}>
+                    <button
+                      ref={(el) => {
+                        if (!onSelect) navBtnRefs.current[tab.id] = el;
+                      }}
+                      type="button"
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => {
+                        setActiveTab(tab.id);
+                        onSelect?.();
+                      }}
+                      className={`fy-focus-in relative flex w-full items-center gap-3 px-6 py-2.5 text-left text-[14.5px] transition-colors duration-200 cursor-pointer ${
+                        active
+                          ? "font-semibold text-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Icon
+                        className={`h-[19px] w-[19px] flex-none transition-colors ${
+                          active ? "text-[var(--fy-mark)]" : ""
                         }`}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
+                        strokeWidth={1.8}
+                      />
+                      <span className="truncate">{tab.label}</span>
+                      {typeof tab.count === "number" && (
+                        <span
+                          className={`ml-auto rounded-md px-[7px] py-0.5 text-[10.5px] font-semibold ${
+                            active
+                              ? "bg-[#3781fc] text-white"
+                              : "bg-card text-muted-foreground border border-border"
+                          }`}
+                        >
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  </li>
                 );
               })}
-            </nav>
+            </ul>
           </div>
         ))}
-      </div>
-
-      {/* Pinned Footer Status */}
-      <div className="p-3.5 border-t border-slate-100 bg-slate-50/70 space-y-2.5 shrink-0">
-        <div className="rounded-xl border border-slate-200/80 bg-white p-3 text-[11px] space-y-1">
-          <div className="flex items-center gap-1.5 text-slate-900 font-semibold">
-            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-            <span>Direct Publishing</span>
-          </div>
-          <p className="text-slate-500 leading-relaxed text-[10.5px]">
-            Changes sync live to the website &amp; Cloudinary CDN.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 px-1.5 text-[11px] text-slate-600 font-mono truncate">
-          <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
-          <span className="truncate">{user.email}</span>
-        </div>
       </div>
     </div>
   );
 
+  const dark = corbelTheme === "dark";
+
   return (
+    <MotionConfig reducedMotion="user">
     <div
-      className="admin-studio-shell min-h-screen flex bg-[#F5F6F8] text-slate-900 antialiased"
-      style={{ fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" }}
+      className={`fy-root ${dark ? "fy-dark" : ""} w-full`}
     >
-      <style>{`
-        .admin-studio-shell,
-        .admin-studio-shell button,
-        .admin-studio-shell input,
-        .admin-studio-shell select,
-        .admin-studio-shell textarea {
-          font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-        }
-        .admin-studio-shell h1,
-        .admin-studio-shell h2 {
-          font-family: 'Fraunces', Georgia, serif;
-          letter-spacing: -0.02em;
-        }
-      `}</style>
-      {/* Desktop Fixed Left Rail */}
-      <aside className="hidden lg:block w-[272px] shrink-0 border-r border-slate-200/80 bg-white sticky top-0 h-screen">
-        {renderSidebarContent()}
-      </aside>
+      <FernlyAdminStyles />
+      <AnimatePresence>
+        {showIntro && (
+          <motion.div
+            key="admin-glass-intro"
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.45, ease: "easeOut" }}
+            className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#eef2f9]"
+          >
+            <GlassIconReveal
+              logo="/logo-hd.jpg"
+              label="Creare Mind"
+              look="light"
+              background="#eef2f9"
+              logoColor="#1951fc"
+              originalColors={false}
+              loop={false}
+              speed={1.3}
+              tileSize={260}
+              logoScale={0.62}
+              finalScale={0.82}
+              className="h-full w-full"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {/* Mobile Slide-Over Drawer */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs"
-            onClick={() => setMobileNavOpen(false)}
-          />
-          <aside className="relative z-10 w-[280px] max-w-[85vw] h-full border-r border-slate-200 bg-white shadow-2xl">
-            {renderSidebarContent(() => setMobileNavOpen(false))}
-          </aside>
-        </div>
-      )}
+      <div className="flex min-h-[100dvh] w-full gap-[14px] p-2.5 sm:p-[14px] lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden">
+        {/* Desktop Persistent Fernly Left Sidebar */}
+        <motion.aside
+          aria-label="Primary"
+          initial={{ opacity: 0, x: -24 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.65, ease: FY_OUT }}
+          className="fy-scroll hidden h-full w-[224px] flex-none flex-col overflow-y-auto overscroll-contain rounded-[26px] bg-muted pb-[18px] pt-[22px] lg:flex xl:w-[252px]"
+        >
+          {renderSidebarContent()}
+        </motion.aside>
 
-      {/* Right Workspace Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Command Bar */}
-        <header className="sticky top-0 z-40 h-16 border-b border-slate-200/80 bg-white/90 backdrop-blur-md px-4 sm:px-7 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        {/* Mobile Slide-Over Drawer */}
+        {mobileNavOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <div
+              className="fixed inset-0 bg-black/35 backdrop-blur-xs"
+              onClick={() => setMobileNavOpen(false)}
+            />
+            <aside className="relative z-10 w-[280px] max-w-[85vw] h-full bg-muted py-5 shadow-2xl overflow-y-auto rounded-r-[26px]">
+              {renderSidebarContent(() => setMobileNavOpen(false))}
+            </aside>
+          </div>
+        )}
+
+        {/* Right Main Column */}
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:gap-[14px] lg:min-h-0">
+          {/* Fernly Top Header */}
+          <motion.header
+            initial={{ opacity: 0, y: -14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, ease: FY_OUT, delay: 0.06 }}
+            className="relative z-30 flex items-center gap-2 rounded-[22px] bg-muted p-2.5 sm:gap-3 sm:rounded-[26px] sm:px-4 sm:py-3"
+          >
             <button
+              type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden inline-flex items-center justify-center h-9 w-9 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="lg:hidden grid h-11 w-11 flex-none place-items-center rounded-full bg-card text-foreground cursor-pointer"
               aria-label="Open navigation"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-5 w-5" />
             </button>
 
-            <div className="flex items-center gap-2 text-xs min-w-0">
-              <span className="hidden sm:inline text-slate-400 font-medium truncate">
-                {activeNavMeta.group}
+            {/* Search Pill */}
+            <form role="search" className="relative min-w-0 flex-1 sm:max-w-[380px]" onSubmit={(e) => e.preventDefault()}>
+              <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-foreground" aria-hidden="true" />
+              <input
+                type="search"
+                autoComplete="off"
+                value={navSearch}
+                onChange={(e) => setNavSearch(e.target.value)}
+                placeholder="Search sections..."
+                className="h-11 w-full rounded-full border-0 bg-card pl-11 pr-4 text-[15px] text-foreground outline-none placeholder:text-[var(--fy-faint)] focus-visible:shadow-[0_0_0_3px_var(--muted),0_0_0_5px_var(--fy-600)] sm:h-12 sm:pl-12"
+              />
+            </form>
+
+            {/* Right Controls */}
+            <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
+              <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-card px-3.5 py-2 text-xs font-medium text-muted-foreground">
+                {isSavingCloud ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--fy-mark)]" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[var(--fy-mark)]" />
+                    <span>{saveSuccess ? "Saved live" : "Auto-save on"}</span>
+                  </>
+                )}
               </span>
-              <ChevronRight className="hidden sm:inline h-3.5 w-3.5 text-slate-300 shrink-0" />
-              <span className="font-semibold text-slate-900 text-sm truncate">
-                {activeNavMeta.label}
-              </span>
+
+              <Link
+                to="/profile"
+                className="fy-focus hidden sm:inline-flex h-11 items-center rounded-full bg-card px-4 text-sm font-medium text-foreground hover:bg-[var(--fy-soft)] transition-colors"
+              >
+                Profile
+              </Link>
+
+              <a
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="fy-focus fy-primary inline-flex h-11 items-center gap-2 rounded-full px-4 sm:px-5 text-sm font-medium"
+              >
+                <Globe className="h-4 w-4" />
+                <span className="hidden sm:inline">Live Site</span>
+              </a>
             </div>
-          </div>
+          </motion.header>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 text-xs shrink-0">
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-medium text-slate-600">
-              {isSavingCloud ? (
-                <>
-                  <Loader2 className="h-3 w-3 animate-spin text-[#8B122B]" />
-                  <span>Auto-saving...</span>
-                </>
-              ) : (
-                <>
-                  <Check className={`h-3 w-3 ${saveSuccess ? "text-emerald-600" : "text-emerald-500"}`} />
-                  <span>{saveSuccess ? "Saved live" : "Auto-save on"}</span>
-                </>
-              )}
-            </span>
-
-            <Link
-              to="/profile"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-2 text-xs text-slate-700 transition-colors font-medium"
+          {/* Fernly Main Scrollable Board */}
+          <motion.main
+            layoutScroll
+            className="fy-scroll fy-workspace-body min-w-0 flex-1 rounded-[22px] bg-muted px-2.5 pb-12 pt-5 sm:rounded-[26px] sm:px-[22px] lg:min-h-0 lg:overflow-y-auto lg:pb-[22px]"
+          >
+            <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              variants={fyViewV}
+              initial="hidden"
+              animate="show"
+              exit="exit"
+              className="lg:flex lg:min-h-full lg:flex-col"
             >
-              <span>Profile</span>
-            </Link>
-
-            <a
-              href="/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 px-3 py-2 text-xs transition-colors font-medium"
-            >
-              <Globe className="h-3.5 w-3.5 text-slate-500" />
-              <span className="hidden sm:inline">Live Site</span>
-            </a>
-          </div>
-        </header>
-
-        {/* Main Workspace Canvas */}
-        <main className="flex-1 min-w-0 w-full max-w-[1440px] mx-auto px-4 sm:px-7 py-7">
           
           {/* ============================================================ */}
           {/* TAB: EXECUTIVE ANALYTICS & PIPELINE                         */}
@@ -1493,16 +1564,6 @@ function AdminPage() {
             <AdminInvoicesView
               invoices={invoicesList}
               onInvoicesChange={(updated) => setInvoicesList(updated)}
-              adminEmail={user?.email || "admin@crearemind.in"}
-            />
-          )}
-
-          {/* ============================================================ */}
-          {/* TAB: WHATSAPP DESK & CLIENT MESSAGING                       */}
-          {/* ============================================================ */}
-          {activeTab === "comms" && (
-            <AdminCommsView
-              inquiries={inquiriesList}
               adminEmail={user?.email || "admin@crearemind.in"}
             />
           )}
@@ -4180,7 +4241,10 @@ function AdminPage() {
               </div>
             </div>
           )}
-        </main>
+          </motion.div>
+          </AnimatePresence>
+        </motion.main>
+        </div>
       </div>
 
       {/* Asset Picker Modal (Select from Media Library or URL) */}
@@ -4347,6 +4411,7 @@ function AdminPage() {
         </div>
       )}
     </div>
+    </MotionConfig>
   );
 }
 

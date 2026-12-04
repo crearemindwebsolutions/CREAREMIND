@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { AttendanceDay } from "@/lib/intern-data";
 import type { CloudInternLeaveRequest } from "@/lib/intern-cloud";
+import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternAttendanceViewProps {
   attendance: AttendanceDay[];
@@ -61,7 +62,13 @@ export function InternAttendanceView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full">
+      <div className="mb-1">
+        <FernlyRiseTitle text="Attendance" />
+        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+          Daily shift check-ins, attendance history, and leave / OD requests.
+        </p>
+      </div>
       {/* Top Banner & Check-In Action Card */}
       <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">

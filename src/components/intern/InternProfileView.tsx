@@ -18,6 +18,7 @@ import {
   Camera,
 } from "lucide-react";
 import type { InternProfile } from "@/lib/intern-data";
+import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternProfileViewProps {
   profile: InternProfile;
@@ -67,7 +68,13 @@ export function InternProfileView({
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 w-full">
+      <div className="mb-1">
+        <FernlyRiseTitle text="Profile" />
+        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+          Manage your personal details, portfolio links, and engineering skills.
+        </p>
+      </div>
       {/* Top Profile Card */}
       <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">

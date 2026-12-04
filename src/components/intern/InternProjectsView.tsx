@@ -14,6 +14,7 @@ import {
   Target,
 } from "lucide-react";
 import type { InternProject } from "@/lib/intern-data";
+import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternProjectsViewProps {
   projects: InternProject[];
@@ -34,7 +35,13 @@ export function InternProjectsView({
   }, [projects, selectedProject]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full">
+      <div className="mb-1">
+        <FernlyRiseTitle text="Projects" />
+        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+          High-velocity digital engineering initiatives you are contributing to at Creare Mind.
+        </p>
+      </div>
       {/* Top Header Card */}
       <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

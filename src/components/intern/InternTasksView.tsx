@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { FernlyRiseTitle } from "./fernly-theme";
 import {
   Search,
   Filter,
@@ -64,6 +65,12 @@ export function InternTasksView({
 
   return (
     <div className="space-y-5">
+      <div className="mb-1">
+        <FernlyRiseTitle text="My Work" />
+        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+          Track assigned deliverables, update progress, and submit your work for mentor review.
+        </p>
+      </div>
       {/* Top Filter and View Mode Bar */}
       <div className="rounded-xl border border-neutral-200/80 bg-white p-4 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">

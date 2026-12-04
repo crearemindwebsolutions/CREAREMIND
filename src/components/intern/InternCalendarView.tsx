@@ -12,6 +12,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import type { ScheduleItem } from "@/lib/intern-data";
+import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternCalendarViewProps {
   schedule: ScheduleItem[];
@@ -27,7 +28,13 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
   const novemberDays = Array.from({ length: 30 }, (_, i) => i + 1);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full">
+      <div className="mb-1">
+        <FernlyRiseTitle text="Calendar" />
+        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+          Standups, sprint reviews, task deliverables, and mentor syncs.
+        </p>
+      </div>
       {/* Calendar Header */}
       <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

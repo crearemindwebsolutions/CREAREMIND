@@ -19,6 +19,7 @@ import {
   Ban,
 } from "lucide-react";
 import { toast } from "sonner";
+import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
   fetchOfferLettersFromCloud,
   issueAndSendOfferLetter,
@@ -365,13 +366,13 @@ export function AdminOfferLettersView({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-mono font-semibold text-indigo-700 mb-1.5">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--fy-soft)] border border-[var(--fy-400)]/35 px-2.5 py-0.5 text-[10px] font-semibold text-[var(--fy-text)] mb-1.5">
             <FileCheck2 className="h-3 w-3" />
             OFFICIAL CREDENTIALS · OFFER LETTERS
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900">
-            Internship Offer Letters
-          </h2>
+          <div className="mt-1">
+            <FernlyRiseTitle text="Internship Offer Letters" />
+          </div>
           <p className="text-xs text-neutral-500 mt-0.5">
             Dispatched from <span className="font-mono font-semibold text-neutral-800">{CAREER_SENDER_EMAIL}</span> — generate, preview A4 PDF/PNG, publish to intern workspace, or revise.
           </p>

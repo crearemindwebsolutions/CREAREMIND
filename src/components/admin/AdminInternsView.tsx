@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
   Users,
   ListTodo,
@@ -583,9 +584,9 @@ export function AdminInternsView({
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
             INTERN OPERATIONS &amp; TASK ENGINE
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900">
-            Interns, Tasks &amp; Workspace Control
-          </h2>
+          <div className="mt-1">
+            <FernlyRiseTitle text="Interns, Tasks & Workspace Control" />
+          </div>
           <p className="text-xs text-neutral-500 mt-0.5">
             Assign tasks, review deliverables, manage projects, schedules, attendance, and control the live /intern portal.
           </p>

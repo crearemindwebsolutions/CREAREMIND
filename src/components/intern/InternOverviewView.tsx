@@ -1,32 +1,412 @@
-import React from "react";
+import React, { useId, useLayoutEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import {
-  User,
-  Briefcase,
-  Info,
-  CheckCircle2,
-  Zap,
+  ArrowUpRight,
   Calendar,
+  CheckCircle2,
   Clock,
-  ArrowRight,
-  ChevronRight,
-  Sparkles,
+  FolderKanban,
+  ListTodo,
+  Plus,
 } from "lucide-react";
 import type {
   InternProfile,
   InternTask,
   InternProject,
   ScheduleItem,
+  AttendanceDay,
+  ActivityItem,
 } from "@/lib/intern-data";
 import type { InternNavTab } from "./InternSidebar";
+import {
+  FY_E_INOUT,
+  FY_E_OUT,
+  FY_E_P4,
+  FernlyCountUp,
+  FernlyMagnetic,
+  FernlyRiseTitle,
+  fyCardV,
+  fyFileV,
+  fyRowV,
+  useFernlyCountUp,
+} from "./fernly-theme";
 
 interface InternOverviewViewProps {
   profile: InternProfile;
   tasks: InternTask[];
   projects: InternProject[];
   schedule: ScheduleItem[];
+  attendance?: AttendanceDay[];
+  activities?: ActivityItem[];
   onSelectTab: (tab: InternNavTab) => void;
   onOpenTaskModal: (task: InternTask) => void;
   onOpenProjectModal: () => void;
+}
+
+const DAY_LABELS = [
+  { d: "S", full: "Sunday" },
+  { d: "M", full: "Monday" },
+  { d: "T", full: "Tuesday" },
+  { d: "W", full: "Wednesday" },
+  { d: "T", full: "Thursday" },
+  { d: "F", full: "Friday" },
+  { d: "S", full: "Saturday" },
+];
+
+function getWeekDayBars(
+  attendance: AttendanceDay[],
+  tasks: InternTask[],
+  activities: ActivityItem[],
+  completionRate: number
+) {
+  const now = new Date();
+  const todayIdx = now.getDay(); // 0 (Sun) .. 6 (Sat)
+  const sunday = new Date(now);
+  sunday.setHours(12, 0, 0, 0);
+  sunday.setDate(now.getDate() - todayIdx);
+
+  const attByDate = new Map(attendance.map((a) => [a.date, a]));
+  const activeTasksCount = tasks.filter(
+    (t) => t.status === "In Progress" || t.status === "Under Review" || t.status === "Completed"
+  ).length;
+
+  return DAY_LABELS.map((meta, idx) => {
+    const d = new Date(sunday);
+    d.setDate(sunday.getDate() + idx);
+    const isoDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+      d.getDate()
+    ).padStart(2, "0")}`;
+
+    const isFuture = idx > todayIdx;
+    const isToday = idx === todayIdx;
+    const att = attByDate.get(isoDate);
+
+    let score = 0;
+    if (!isFuture) {
+      if (att?.status === "present") {
+        score += att.checkOut ? 70 : 50;
+      } else if (att?.status === "leave" || att?.status === "holiday") {
+        score += 35;
+      }
+      if (isToday) {
+        score = Math.min(
+          100,
+          score +
+            Math.round(completionRate * 0.3) +
+            Math.min(20, activities.length * 5) +
+            (activeTasksCount > 0 && score === 0 ? 20 : 0)
+        );
+      } else if (score > 0 && completionRate > 0) {
+        score = Math.min(100, score + Math.round(completionRate * 0.25));
+      }
+    }
+
+    const kind: "plan" | "mid" | "light" | "dark" = isFuture
+      ? "plan"
+      : isToday
+        ? "dark"
+        : score >= 60
+          ? "mid"
+          : "light";
+
+    return {
+      ...meta,
+      v: score,
+      visualHeight: Math.max(18, score),
+      kind,
+      isToday,
+    };
+  });
+}
+
+function FernlyStatCard({
+  title,
+  value,
+  note,
+  hero,
+  onOpen,
+}: {
+  title: string;
+  value: number;
+  note: string;
+  hero?: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <motion.article
+      variants={fyCardV}
+      whileHover={{ y: -4, transition: { duration: 0.4, ease: FY_E_OUT } }}
+      className={`relative flex min-h-[146px] flex-col rounded-[20px] p-[18px] shadow-[var(--fy-shadow)] sm:p-5 ${
+        hero ? "fy-hero" : "bg-[var(--card)] text-[var(--card-foreground)]"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2.5">
+        <h2 className="text-[14.5px] font-medium tracking-[-0.015em] sm:text-[16px]">
+          {title}
+        </h2>
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open ${title}`}
+          className={`fy-focus grid h-[32px] w-[32px] flex-none place-items-center rounded-full transition-[transform,background-color,color] duration-300 hover:rotate-45 sm:h-[36px] sm:w-[36px] cursor-pointer ${
+            hero
+              ? "bg-[#f1f8f3] text-[var(--fy-950)] hover:bg-[var(--fy-400)]"
+              : "shadow-[inset_0_0_0_1.5px_currentColor] hover:bg-[var(--foreground)] hover:text-[var(--card)]"
+          }`}
+        >
+          <ArrowUpRight className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+        </button>
+      </div>
+      <p className="mb-2 mt-auto pt-3 text-[38px] font-semibold leading-none tracking-[-0.04em] sm:text-[46px]">
+        <FernlyCountUp value={value} />
+      </p>
+      <p
+        className={`text-[12px] sm:text-[13px] ${
+          hero ? "text-[#cbe9fd]" : "text-[var(--muted-foreground)]"
+        }`}
+      >
+        {note}
+      </p>
+    </motion.article>
+  );
+}
+
+function WeeklyBarsCard({
+  completionRate,
+  attendance,
+  tasks,
+  activities,
+}: {
+  completionRate: number;
+  attendance: AttendanceDay[];
+  tasks: InternTask[];
+  activities: ActivityItem[];
+}) {
+  const cardRef = useRef<HTMLElement | null>(null);
+  const barRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const tipRef = useRef<HTMLDivElement | null>(null);
+  const bars = getWeekDayBars(attendance, tasks, activities, completionRate);
+  const todayIdx = new Date().getDay();
+  const [sel, setSel] = useState(todayIdx);
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const id = useId();
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const c = cardRef.current;
+      const b = barRefs.current[sel];
+      const t = tipRef.current;
+      if (!c || !b || !t) return;
+      const cr = c.getBoundingClientRect();
+      const br = b.getBoundingClientRect();
+      setPos({
+        x: br.left + br.width / 2 - cr.left - t.offsetWidth / 2,
+        y: br.top - cr.top - t.offsetHeight - 10,
+      });
+    };
+    place();
+    const c = cardRef.current;
+    if (!c || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(place);
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [sel, completionRate, attendance.length, tasks.length, activities.length]);
+
+  const b = bars[sel] ?? bars[0];
+  return (
+    <motion.section
+      ref={(el: HTMLElement | null) => {
+        cardRef.current = el;
+      }}
+      variants={fyCardV}
+      aria-labelledby={`${id}-h`}
+      className="relative flex min-w-0 flex-col rounded-[20px] bg-[var(--card)] p-[18px] shadow-[var(--fy-shadow)] sm:p-5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id={`${id}-h`}
+          className="text-[18px] font-medium tracking-[-0.02em] text-[var(--foreground)]"
+        >
+          Weekly Activity
+        </h2>
+        <span className="rounded-full bg-[var(--fy-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--fy-text)]">
+          {completionRate}% done
+        </span>
+      </div>
+      <ol className="mt-5 grid min-h-[165px] flex-1 grid-cols-7 gap-2 sm:gap-3">
+        {bars.map((bar, i) => (
+          <li key={bar.full} className="grid min-w-0 grid-rows-[1fr_auto] gap-2.5">
+            <button
+              ref={(el) => {
+                barRefs.current[i] = el;
+              }}
+              type="button"
+              aria-label={`${bar.full}, ${bar.v}%`}
+              aria-pressed={sel === i}
+              onPointerEnter={() => setSel(i)}
+              onFocus={() => setSel(i)}
+              onClick={() => setSel(i)}
+              style={{ height: `${bar.visualHeight}%` }}
+              className="fy-focus relative min-h-8 w-full self-end overflow-hidden rounded-full cursor-pointer"
+            >
+              <motion.span
+                initial={{ y: "101%" }}
+                animate={{ y: "0%" }}
+                transition={{
+                  duration: 0.9,
+                  ease: FY_E_P4,
+                  delay: 0.25 + i * 0.06,
+                }}
+                className={`absolute inset-0 rounded-[inherit] transition-[filter] hover:brightness-110 ${
+                  bar.kind === "plan"
+                    ? "fy-hatch"
+                    : bar.kind === "mid"
+                      ? "bg-[var(--fy-700)]"
+                      : bar.kind === "light"
+                        ? "bg-[var(--fy-400)]"
+                        : "bg-[var(--fy-strong)]"
+                }`}
+              />
+            </button>
+            <span
+              aria-hidden="true"
+              className={`text-center text-xs sm:text-sm ${
+                sel === i
+                  ? "font-semibold text-[var(--foreground)]"
+                  : "text-[var(--fy-faint)]"
+              }`}
+            >
+              {bar.d}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <motion.div
+        ref={tipRef}
+        aria-hidden="true"
+        animate={{ x: pos.x, y: pos.y }}
+        transition={{ duration: 0.35, ease: FY_E_OUT }}
+        className="fy-stem pointer-events-none absolute left-0 top-0 z-[2] whitespace-nowrap rounded-[7px] bg-[var(--card)] px-2 py-[3px] text-[11px] font-semibold text-[var(--foreground)] shadow-[0_0_0_1px_var(--border),0_6px_16px_-8px_rgb(19_26_21/0.35)]"
+      >
+        {b.kind === "plan" ? "Planned " : b.isToday ? "Today " : ""}
+        {b.v}%
+      </motion.div>
+    </motion.section>
+  );
+}
+
+function TaskProgressGauge({
+  completed,
+  inProgress,
+  pending,
+}: {
+  completed: number;
+  inProgress: number;
+  pending: number;
+}) {
+  const raw = useId();
+  const pid = `fy-intern-hatch-${raw.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const total = completed + inProgress + pending || 1;
+  const pct = useFernlyCountUp(Math.round((completed / total) * 100), {
+    duration: 1.1,
+    delay: 0.3,
+  });
+
+  const share = (n: number) => (n / total) * 100;
+  let at = 0;
+  const segs = (
+    [
+      { k: "ended", len: share(completed), color: "var(--fy-700)" },
+      { k: "running", len: share(inProgress), color: "var(--fy-strong)" },
+      { k: "pending", len: share(pending), color: `url(#${pid})` },
+    ] as const
+  ).map((s) => {
+    const res = { ...s, off: -at };
+    at += s.len;
+    return res;
+  });
+
+  const D = "M32 120a98 98 0 0 1 196 0";
+
+  return (
+    <motion.section
+      variants={fyCardV}
+      className="flex flex-col rounded-[20px] bg-[var(--card)] p-[18px] shadow-[var(--fy-shadow)] sm:p-5"
+    >
+      <h2 className="text-[18px] font-medium tracking-[-0.02em] text-[var(--foreground)]">
+        Task Progress
+      </h2>
+      <div className="relative mx-auto mt-3 grid w-full max-w-[270px] flex-1 place-items-end">
+        <svg
+          viewBox="0 0 260 142"
+          className="h-auto w-full overflow-visible"
+          aria-hidden="true"
+        >
+          <defs>
+            <pattern id={pid} patternUnits="userSpaceOnUse" width="8" height="8">
+              <rect width="8" height="8" style={{ fill: "var(--card)" }} />
+              <path
+                d="M-2 2l4-4M0 8l8-8M6 10l4-4"
+                style={{ stroke: "var(--fy-hatch)", strokeWidth: 2 }}
+              />
+            </pattern>
+          </defs>
+          <path
+            d={D}
+            pathLength={100}
+            fill="none"
+            strokeWidth={42}
+            strokeLinecap="round"
+            style={{ stroke: "var(--muted)" }}
+          />
+          {[...segs].reverse().map((s, i) => (
+            <motion.path
+              key={s.k}
+              d={D}
+              pathLength={100}
+              fill="none"
+              strokeWidth={42}
+              strokeLinecap="round"
+              style={{ stroke: s.color }}
+              initial={{ strokeDasharray: "0 100", strokeDashoffset: 0, opacity: 0 }}
+              animate={{
+                strokeDasharray: `${s.len} 100`,
+                strokeDashoffset: s.off,
+                opacity: s.len < 0.5 ? 0 : 1,
+              }}
+              transition={{
+                duration: 1.1,
+                ease: FY_E_INOUT,
+                delay: 0.3 + (2 - i) * 0.08,
+              }}
+            />
+          ))}
+        </svg>
+        <p className="absolute inset-x-0 bottom-0 grid justify-items-center">
+          <span className="text-[40px] font-semibold leading-none tracking-[-0.05em] text-[var(--foreground)]">
+            {Math.round(pct)}%
+          </span>
+          <span className="mt-1 text-[12.5px] text-[var(--muted-foreground)]">
+            Tasks Completed
+          </span>
+        </p>
+      </div>
+      <ul className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[12.5px] text-[var(--muted-foreground)]">
+        <li className="inline-flex items-center gap-2">
+          <span className="h-3.5 w-3.5 rounded-full bg-[var(--fy-700)]" />
+          Completed ({completed})
+        </li>
+        <li className="inline-flex items-center gap-2">
+          <span className="h-3.5 w-3.5 rounded-full bg-[var(--fy-strong)]" />
+          In Progress ({inProgress})
+        </li>
+        <li className="inline-flex items-center gap-2">
+          <span className="fy-sw-hatch h-3.5 w-3.5 rounded-full" />
+          Pending ({pending})
+        </li>
+      </ul>
+    </motion.section>
+  );
 }
 
 export function InternOverviewView({
@@ -34,247 +414,286 @@ export function InternOverviewView({
   tasks,
   projects,
   schedule,
+  attendance = [],
+  activities = [],
   onSelectTab,
   onOpenTaskModal,
   onOpenProjectModal,
 }: InternOverviewViewProps) {
-  // Dynamic greeting based on current local hour
   const hour = new Date().getHours();
   const greeting =
     hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-
-  // Formatted date matching "Saturday, November 14, 2026"
-  const formattedDate = new Date().toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-
-  const initials = (profile.name || "Intern")
-    .split(" ")
-    .filter(Boolean)
-    .map((p) => p[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2) || "IN";
-
   const firstName = profile.name ? profile.name.split(" ")[0] : "Intern";
 
-  const activeProjectsCount = projects.filter((p) => p.status !== "Completed").length;
-  const dueTodayCount = tasks.filter((t) => t.status !== "Completed").length;
-  const completedThisWeekCount = tasks.filter((t) => t.status === "Completed").length;
+  const totalTasks = tasks.length;
+  const completedTasks = tasks.filter((t) => t.status === "Completed").length;
+  const inProgressTasks = tasks.filter(
+    (t) => t.status === "In Progress" || t.status === "Under Review"
+  ).length;
+  const pendingTasks = tasks.filter(
+    (t) => t.status === "Not Started" || (t.status as string) === "To Do"
+  ).length;
+  const completionRate = totalTasks
+    ? Math.round((completedTasks / totalTasks) * 100)
+    : 0;
 
   return (
     <div className="space-y-5">
-      {/* 1. Welcome Card Matching Creare Mind Web Colors */}
-      <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            {/* Signature Creare Mind Black / Charcoal Initials Circle */}
-            <div className="grid h-12 w-12 place-items-center rounded-full bg-neutral-900 text-white font-['Plus_Jakarta_Sans',sans-serif] font-bold text-sm shadow-xs shrink-0 ring-1 ring-neutral-800">
-              {initials}
-            </div>
-
-            <div>
-              <h2 className="text-base sm:text-lg font-bold tracking-tight text-neutral-900 leading-tight">
-                {greeting}, {firstName}
-              </h2>
-
-              <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-neutral-500">
-                <span className="flex items-center gap-1.5 font-medium text-neutral-700">
-                  <User className="h-3.5 w-3.5 text-neutral-400" />
-                  {profile.role || "Intern Engineer"}
-                </span>
-                <span className="text-neutral-300">&bull;</span>
-                <span className="flex items-center gap-1.5 text-neutral-500">
-                  <Briefcase className="h-3.5 w-3.5 text-neutral-400" />
-                  {profile.company || "Creare Mind Engineering"}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="text-left sm:text-right">
-            <span className="text-xs font-normal text-neutral-400">
-              {formattedDate}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Four Metric KPI Cards (2x2 Grid with Creare Mind Color Palette & Modern Geometric Numbers) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Card 1: MY ACTIVE PROJECTS */}
-        <div
-          onClick={() => onSelectTab("projects")}
-          className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs hover:border-neutral-300 transition-all cursor-pointer group"
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-              MY ACTIVE PROJECTS
-            </span>
-            <div className="grid h-8 w-8 place-items-center rounded-xl bg-neutral-100 text-neutral-700 group-hover:bg-neutral-900 group-hover:text-white transition-colors">
-              <Briefcase className="h-4 w-4" />
-            </div>
-          </div>
-
-          <div className="mt-3">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 tabular-nums">
-              {projects.length > 0 ? activeProjectsCount : "—"}
-            </span>
-          </div>
-
-          <div className="mt-2 text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            <span>{projects.length > 0 ? `${activeProjectsCount} Active` : "Not available yet"}</span>
-          </div>
-        </div>
-
-        {/* Card 2: TASKS DUE TODAY */}
-        <div
-          onClick={() => onSelectTab("work")}
-          className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs hover:border-neutral-300 transition-all cursor-pointer group"
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-              TASKS DUE TODAY
-            </span>
-            <div className="grid h-8 w-8 place-items-center rounded-xl bg-neutral-100 text-neutral-700 group-hover:bg-neutral-900 group-hover:text-white transition-colors">
-              <Info className="h-4 w-4" />
-            </div>
-          </div>
-
-          <div className="mt-3">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 tabular-nums">
-              {dueTodayCount}
-            </span>
-          </div>
-
-          <div className="mt-2 text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            <span>From your workspace</span>
-          </div>
-        </div>
-
-        {/* Card 3: COMPLETED THIS WEEK */}
-        <div
-          onClick={() => onSelectTab("work")}
-          className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs hover:border-neutral-300 transition-all cursor-pointer group"
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-              COMPLETED THIS WEEK
-            </span>
-            <div className="grid h-8 w-8 place-items-center rounded-xl bg-neutral-100 text-neutral-700 group-hover:bg-neutral-900 group-hover:text-white transition-colors">
-              <CheckCircle2 className="h-4 w-4" />
-            </div>
-          </div>
-
-          <div className="mt-3">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 tabular-nums">
-              {completedThisWeekCount}
-            </span>
-          </div>
-
-          <div className="mt-2 text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            <span>From your workspace</span>
-          </div>
-        </div>
-
-        {/* Card 4: TEAM VELOCITY */}
-        <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs hover:border-neutral-300 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-              TEAM VELOCITY
-            </span>
-            <div className="grid h-8 w-8 place-items-center rounded-xl bg-neutral-100 text-neutral-700">
-              <Zap className="h-4 w-4" />
-            </div>
-          </div>
-
-          <div className="mt-3">
-            <span className="font-['Plus_Jakarta_Sans',sans-serif] text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 tabular-nums">
-              —
-            </span>
-          </div>
-
-          <div className="mt-2 text-xs font-semibold text-emerald-600 flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            <span>Not available yet</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. My Productivity This Week Card */}
-      <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs space-y-2">
-        <h3 className="text-sm font-bold text-neutral-900">
-          My Productivity This Week
-        </h3>
-        <p className="text-xs text-neutral-400">
-          Productivity data has not been recorded yet.
-        </p>
-      </div>
-
-      {/* 4. Active Tasks & Quick Jump Section */}
-      <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs space-y-4">
-        <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
-          <div>
-            <h3 className="text-sm font-bold text-neutral-900">Sprint Assignments</h3>
-            <p className="text-xs text-neutral-400">
-              Current tasks ready for implementation and review.
-            </p>
-          </div>
-          <button
-            onClick={() => onSelectTab("work")}
-            className="text-xs font-semibold text-neutral-900 hover:underline cursor-pointer"
+      {/* Fernly Header + Magnetic CTAs */}
+      <div className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div>
+          <FernlyRiseTitle text={`${greeting}, ${firstName}`} />
+          <motion.p
+            variants={fyFileV}
+            className="mt-1.5 text-sm text-[var(--muted-foreground)]"
           >
-            View All Tasks &rarr;
-          </button>
+            {profile.role || "Intern Engineer"} · Everything you’re shipping in one calm workspace.
+          </motion.p>
+        </div>
+        <motion.div
+          variants={fyFileV}
+          className="flex w-full flex-wrap gap-3 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none"
+        >
+          <FernlyMagnetic
+            className="fy-primary"
+            onClick={() => onSelectTab("work")}
+          >
+            <ListTodo className="h-4.5 w-4.5" />
+            My Work
+          </FernlyMagnetic>
+          <FernlyMagnetic
+            className="fy-ghost"
+            onClick={() => onSelectTab("attendance")}
+          >
+            <Clock className="h-4.5 w-4.5" />
+            Attendance
+          </FernlyMagnetic>
+        </motion.div>
+      </div>
+
+      {/* 4 Fernly Stat Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <FernlyStatCard
+          hero
+          title="Total Tasks"
+          value={totalTasks}
+          note={`${projects.length} active projects`}
+          onOpen={() => onSelectTab("work")}
+        />
+        <FernlyStatCard
+          title="Completed"
+          value={completedTasks}
+          note="Verified deliverables"
+          onOpen={() => onSelectTab("work")}
+        />
+        <FernlyStatCard
+          title="In Progress"
+          value={inProgressTasks}
+          note="Active & under review"
+          onOpen={() => onSelectTab("work")}
+        />
+        <FernlyStatCard
+          title="Pending"
+          value={pendingTasks}
+          note="Queued to start"
+          onOpen={() => onSelectTab("work")}
+        />
+      </div>
+
+      {/* Main Bento Grid: Weekly Activity + Upcoming Schedule + Projects */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-5 flex flex-col">
+          <WeeklyBarsCard
+            completionRate={completionRate}
+            attendance={attendance}
+            tasks={tasks}
+            activities={activities}
+          />
         </div>
 
-        <div className="space-y-2.5">
-          {tasks.length === 0 ? (
-            <div className="py-8 text-center text-neutral-400 text-xs space-y-1">
-              <p className="font-semibold text-neutral-700">No active sprint tasks assigned</p>
-              <p className="text-[11px] text-neutral-400">
-                Sprint tasks assigned by your engineering mentor will appear here.
-              </p>
-            </div>
-          ) : (
-            tasks.slice(0, 3).map((task) => (
-              <div
-                key={task.id}
-                onClick={() => onOpenTaskModal(task)}
-                className="flex items-center justify-between p-3 rounded-xl border border-neutral-100 hover:border-neutral-200 hover:bg-neutral-50/60 transition-all cursor-pointer group"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-neutral-400 font-semibold font-mono">
-                      {task.id}
+        {/* Upcoming Tasks & Schedule */}
+        <motion.section
+          variants={fyCardV}
+          className="lg:col-span-4 flex flex-col rounded-[20px] bg-[var(--card)] p-[18px] shadow-[var(--fy-shadow)] sm:p-5"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[18px] font-medium tracking-[-0.02em] text-[var(--foreground)]">
+              Priority Tasks
+            </h2>
+            <button
+              type="button"
+              onClick={() => onSelectTab("work")}
+              className="fy-chip fy-focus inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-medium text-[var(--foreground)] cursor-pointer"
+            >
+              View all
+            </button>
+          </div>
+          <ul className="mt-4 grid gap-2.5 flex-1">
+            {tasks.slice(0, 4).map((t, i) => (
+              <motion.li key={t.id} custom={i} variants={fyRowV}>
+                <button
+                  type="button"
+                  onClick={() => onOpenTaskModal(t)}
+                  className="fy-focus flex w-full items-center gap-3 rounded-xl bg-[var(--muted)] p-3 text-left transition-colors hover:bg-[var(--fy-soft)] cursor-pointer"
+                >
+                  <CheckCircle2
+                    className={`h-4.5 w-4.5 flex-none ${
+                      t.status === "Completed"
+                        ? "text-[var(--fy-mark)]"
+                        : "text-[var(--fy-faint)]"
+                    }`}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-[var(--foreground)]">
+                      {t.title}
                     </span>
-                    <span className="rounded bg-neutral-100 px-1.5 py-0.2 text-[9.5px] font-semibold text-neutral-700">
-                      {task.priority}
+                    <span className="block text-xs text-[var(--muted-foreground)]">
+                      {t.status} · Due {t.dueDate || "TBD"}
                     </span>
-                    <span className="text-neutral-300 text-[10px]">&bull;</span>
-                    <span className="text-[11px] text-neutral-500 truncate">{task.project}</span>
-                  </div>
-                  <h4 className="mt-0.5 text-xs sm:text-sm font-semibold text-neutral-900 group-hover:text-neutral-700 transition-colors truncate">
-                    {task.title}
-                  </h4>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[10px] font-medium text-neutral-700">
-                    {task.status}
                   </span>
-                  <ChevronRight className="h-4 w-4 text-neutral-400 group-hover:text-neutral-700" />
-                </div>
-              </div>
-            ))
-          )}
+                </button>
+              </motion.li>
+            ))}
+            {tasks.length === 0 && (
+              <li className="py-8 text-center text-xs text-[var(--fy-faint)]">
+                No tasks assigned yet.
+              </li>
+            )}
+          </ul>
+        </motion.section>
+
+        {/* Projects & Swirl Quick Card */}
+        <div className="lg:col-span-3 flex flex-col gap-4">
+          <motion.section
+            variants={fyCardV}
+            className="flex-1 rounded-[20px] bg-[var(--card)] p-[18px] shadow-[var(--fy-shadow)] sm:p-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[18px] font-medium tracking-[-0.02em] text-[var(--foreground)]">
+                Projects
+              </h2>
+              <button
+                type="button"
+                onClick={onOpenProjectModal}
+                className="fy-chip fy-focus inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-medium text-[var(--foreground)] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                View
+              </button>
+            </div>
+            <ul className="mt-4 grid gap-3">
+              {projects.slice(0, 4).map((p, i) => (
+                <motion.li
+                  key={p.id}
+                  custom={i}
+                  variants={fyRowV}
+                  className="flex items-center gap-3"
+                >
+                  <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-[var(--fy-soft)] text-[var(--fy-text)]">
+                    <FolderKanban className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-[var(--foreground)]">
+                      {p.name}
+                    </span>
+                    <span className="block text-xs text-[var(--fy-faint)]">
+                      {p.status} · {p.progress}%
+                    </span>
+                  </span>
+                </motion.li>
+              ))}
+              {projects.length === 0 && (
+                <li className="text-xs text-[var(--fy-faint)]">
+                  No projects assigned yet.
+                </li>
+              )}
+            </ul>
+          </motion.section>
+
+          <motion.section
+            variants={fyCardV}
+            className="fy-swirl rounded-[20px] p-5 shadow-[var(--fy-shadow)]"
+          >
+            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.08em] text-[#cbe9fd]">
+              <Calendar className="h-3.5 w-3.5" />
+              <span>Upcoming Session</span>
+            </div>
+            <p className="mt-2.5 text-base font-semibold leading-snug">
+              {schedule[0]?.title || "Check Calendar for Upcoming Sessions"}
+            </p>
+            <p className="mt-1 text-xs text-[#cbe9fd]">
+              {schedule[0]
+                ? `${schedule[0].date} · ${schedule[0].time}`
+                : "Stay synced with studio milestones"}
+            </p>
+            <button
+              type="button"
+              onClick={() => onSelectTab("calendar")}
+              className="mt-4 inline-flex w-full items-center justify-center rounded-full bg-[#f1f8f3] px-4 py-2 text-xs font-semibold text-[var(--fy-950)] hover:bg-[var(--fy-400)] transition-colors cursor-pointer"
+            >
+              Open Calendar
+            </button>
+          </motion.section>
         </div>
+      </div>
+
+      {/* Bottom Row: Task Progress Gauge */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <TaskProgressGauge
+            completed={completedTasks}
+            inProgress={inProgressTasks}
+            pending={pendingTasks}
+          />
+        </div>
+        <motion.section
+          variants={fyCardV}
+          className="lg:col-span-7 flex flex-col justify-between rounded-[20px] bg-[var(--card)] p-[18px] shadow-[var(--fy-shadow)] sm:p-5"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-[18px] font-medium tracking-[-0.02em] text-[var(--foreground)]">
+              Quick Actions
+            </h2>
+          </div>
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => onSelectTab("work")}
+              className="fy-focus rounded-2xl bg-[var(--muted)] p-4 text-left hover:bg-[var(--fy-soft)] transition-colors cursor-pointer"
+            >
+              <p className="text-sm font-semibold text-[var(--foreground)]">
+                Submit Deliverable
+              </p>
+              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                Upload GitHub &amp; live demo links
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectTab("attendance")}
+              className="fy-focus rounded-2xl bg-[var(--muted)] p-4 text-left hover:bg-[var(--fy-soft)] transition-colors cursor-pointer"
+            >
+              <p className="text-sm font-semibold text-[var(--foreground)]">
+                Check In / Leave
+              </p>
+              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                Log daily attendance or request OD
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectTab("offer-letter")}
+              className="fy-focus rounded-2xl bg-[var(--muted)] p-4 text-left hover:bg-[var(--fy-soft)] transition-colors cursor-pointer"
+            >
+              <p className="text-sm font-semibold text-[var(--foreground)]">
+                Offer Letter
+              </p>
+              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                View &amp; download official credentials
+              </p>
+            </button>
+          </div>
+        </motion.section>
       </div>
     </div>
   );

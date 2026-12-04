@@ -20,6 +20,7 @@ import {
   type CommsTemplate,
 } from "@/lib/admin-comms";
 import type { ClientInquiry } from "@/lib/inquiries";
+import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import { recordAdminLog } from "@/lib/admin-logs";
 
 interface AdminCommsViewProps {
@@ -92,9 +93,9 @@ export function AdminCommsView({ inquiries, adminEmail }: AdminCommsViewProps) {
               WhatsApp Cloud Bridge
             </span>
           </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
-            WhatsApp &amp; Communication Center
-          </h1>
+          <div className="mt-2">
+            <FernlyRiseTitle text="WhatsApp & Communication Center" />
+          </div>
           <p className="mt-1 text-xs text-neutral-500">
             Fast 1-click professional message dispatch for proposals, payment reminders, and milestone demos.
           </p>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
   DollarSign,
   Plus,
@@ -329,9 +330,9 @@ export function AdminInvoicesView({
               UPI 6382068495@upi Active
             </span>
           </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
-            Quotations &amp; GST Invoices
-          </h1>
+          <div className="mt-2">
+            <FernlyRiseTitle text="Quotations & GST Invoices" />
+          </div>
           <p className="mt-1 text-xs text-neutral-500">
             Generate printable GST tax invoices, formal quotations, and dispatch payment receipts.
           </p>

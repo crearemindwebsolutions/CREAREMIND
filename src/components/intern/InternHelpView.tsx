@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { InternProfile } from "@/lib/intern-data";
+import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternHelpViewProps {
   profile: InternProfile;
@@ -40,7 +41,13 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
   ];
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 w-full">
+      <div className="mb-1">
+        <FernlyRiseTitle text="Help Center" />
+        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+          Support, mentor contacts, and studio engineering guidelines.
+        </p>
+      </div>
       {/* Header Banner */}
       <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs">
         <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-800 border border-neutral-200">
@@ -168,7 +175,13 @@ export function InternSettingsView({
   const [reviewAlerts, setReviewAlerts] = useState(true);
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 w-full">
+      <div className="mb-1">
+        <FernlyRiseTitle text="Settings" />
+        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+          Manage your notification preferences and portal session.
+        </p>
+      </div>
       <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs">
         <h2 className="text-lg font-bold text-neutral-900">Account &amp; Notification Settings</h2>
         <p className="mt-0.5 text-xs text-neutral-500">

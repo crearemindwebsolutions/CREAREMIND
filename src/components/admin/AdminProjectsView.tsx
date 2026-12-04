@@ -19,6 +19,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
   type AdminProject,
   type ProjectStage,
@@ -216,9 +217,9 @@ export function AdminProjectsView({
               {projects.length} Total Engagements
             </span>
           </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
-            Projects &amp; Milestone Tracker
-          </h1>
+          <div className="mt-2">
+            <FernlyRiseTitle text="Projects & Milestone Tracker" />
+          </div>
           <p className="mt-1 text-xs text-neutral-500">
             Manage client deliverables, milestone checklists, deadlines, and staging deployment links.
           </p>

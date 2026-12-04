@@ -6,6 +6,7 @@ import { fetchOfferLettersForIntern, type OfferLetterRecord } from "@/lib/offer-
 import { supabasePublic } from "@/lib/supabase-public";
 import { OfferLetterPreview } from "@/components/admin/OfferLetterPreview";
 import { exportOfferLetterPdf, exportOfferLetterPng } from "@/lib/offer-letter.export";
+import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternOfferLetterViewProps {
   profile: InternProfile;
@@ -108,7 +109,13 @@ export function InternOfferLetterView({ profile }: InternOfferLetterViewProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full">
+      <div className="mb-1 print:hidden">
+        <FernlyRiseTitle text="Offer Letter" />
+        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+          Preview and download your official Creare Mind Internship Offer Letter.
+        </p>
+      </div>
       {/* Header Summary Card */}
       <div className="rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 print:hidden">
         <div className="space-y-1.5">

@@ -1,24 +1,21 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { Link } from "@tanstack/react-router";
+import { motion, useAnimate, useReducedMotion } from "motion/react";
 import {
-  MessageSquare,
-  Home,
-  Newspaper,
-  Film,
-  ListTodo,
-  Calendar,
-  SunMedium,
+  LayoutDashboard,
+  SquareCheckBig,
+  CalendarDays,
   FolderKanban,
   Clock,
-  Flag,
-  Search,
-  Settings,
-  X,
-  Sparkles,
   FileCheck2,
+  Settings,
+  LifeBuoy,
+  UserRound,
+  Flag,
+  X,
 } from "lucide-react";
 import type { InternProfile } from "@/lib/intern-data";
-import { LogoMark } from "@/components/site/Logo";
+import { FY_E_INOUT, FY_E_OUT } from "./fernly-theme";
 
 export type InternNavTab =
   | "home"
@@ -45,6 +42,8 @@ interface InternSidebarProps {
   searchPageQuery: string;
   onSearchPageChange: (q: string) => void;
   disabledTabs?: string[];
+  openTasksCount?: number;
+  completionPct?: number;
 }
 
 export function InternSidebar({
@@ -52,237 +51,237 @@ export function InternSidebar({
   onSelectTab,
   isOpenMobile,
   onCloseMobile,
-  profile,
   searchPageQuery,
-  onSearchPageChange,
   disabledTabs = [],
+  openTasksCount = 0,
+  completionPct = 0,
 }: InternSidebarProps) {
+  const reduce = useReducedMotion();
+  const [railScope, runRail] = useAnimate<HTMLSpanElement>();
+  const btnRefs = useRef<Partial<Record<InternNavTab, HTMLButtonElement | null>>>({});
+  const lastY = useRef<number | null>(null);
+
   const disabledSet = new Set(disabledTabs);
   const q = searchPageQuery.trim().toLowerCase();
   const matchesFilter = (id: string, label: string) =>
     !disabledSet.has(id) && (!q || label.toLowerCase().includes(q));
 
-  const topNavItems = [
-    { id: "home" as const, label: "Home", icon: Home, isHome: true },
-  ];
-
-  const workNavItems = [
-    { id: "work" as const, label: "My Work", icon: ListTodo },
-    { id: "calendar" as const, label: "Calendar", icon: Calendar },
-    { id: "projects" as const, label: "My Projects", icon: FolderKanban },
+  const menuItems = [
+    { id: "home" as const, label: "Dashboard", icon: LayoutDashboard },
+    { id: "work" as const, label: "My Work", icon: SquareCheckBig },
+    { id: "calendar" as const, label: "Calendar", icon: CalendarDays },
+    { id: "projects" as const, label: "Projects", icon: FolderKanban },
+    { id: "attendance" as const, label: "Attendance", icon: Clock },
     { id: "offer-letter" as const, label: "Offer Letter", icon: FileCheck2 },
   ].filter((item) => matchesFilter(item.id, item.label));
 
-  const timeNavItems = [
-    { id: "attendance" as const, label: "Attendance", icon: Clock },
+  const generalItems = [
+    { id: "profile" as const, label: "Profile", icon: UserRound },
+    { id: "settings" as const, label: "Settings", icon: Settings },
+    { id: "help" as const, label: "Help", icon: LifeBuoy },
   ].filter((item) => matchesFilter(item.id, item.label));
+
+  const groups = [
+    { id: "menu", label: "Menu", items: menuItems },
+    { id: "general", label: "General", items: generalItems },
+  ].filter((g) => g.items.length > 0);
+
+  useLayoutEffect(() => {
+    const el = btnRefs.current[currentTab];
+    const rail = railScope.current;
+    if (!el || !rail) return;
+    const y = el.offsetTop + (el.offsetHeight - 36) / 2;
+    if (lastY.current === null || reduce) {
+      runRail(rail, { y, opacity: 1 }, { duration: 0 });
+      if (lastY.current === null && !reduce) {
+        runRail(rail, { scaleY: [0, 1] }, { duration: 0.55, delay: 0.25, ease: FY_E_OUT });
+      }
+    } else {
+      runRail(rail, { y }, { duration: 0.45, ease: FY_E_INOUT });
+    }
+    lastY.current = y;
+  }, [currentTab, reduce, runRail, railScope]);
+
+  const navContent = (isMobileDrawer: boolean) => (
+    <>
+      <div className="flex items-center justify-between gap-3 px-[24px]">
+        <Link
+          to="/"
+          className="flex items-center gap-3 min-w-0 transition-opacity hover:opacity-85"
+          onClick={onCloseMobile}
+        >
+          <span
+            role="img"
+            aria-label="Creare Mind"
+            className="inline-block h-7 w-11 flex-none"
+            style={{
+              backgroundColor: "#1951fc",
+              WebkitMaskImage: "url('/logo-black.png')",
+              maskImage: "url('/logo-black.png')",
+              WebkitMaskSize: "contain",
+              maskSize: "contain",
+              WebkitMaskRepeat: "no-repeat",
+              maskRepeat: "no-repeat",
+              WebkitMaskPosition: "center",
+              maskPosition: "center",
+            }}
+          />
+          <div className="min-w-0">
+            <span className="block truncate text-[19px] font-semibold tracking-[-0.03em] text-[var(--foreground)]">
+              Creare Mind
+            </span>
+            <span className="block truncate text-[11px] font-medium text-[var(--fy-faint)]">
+              Intern Workspace
+            </span>
+          </div>
+        </Link>
+
+        {isMobileDrawer && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="fy-focus grid h-9 w-9 place-items-center rounded-full text-[var(--muted-foreground)] hover:bg-[var(--card)] lg:hidden cursor-pointer"
+            aria-label="Close menu"
+          >
+            <X className="h-4.5 w-4.5" />
+          </button>
+        )}
+      </div>
+
+      <div className="relative mt-6 flex-1">
+        {!isMobileDrawer && (
+          <span
+            ref={railScope}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-0 z-[1] h-9 w-[5px] origin-center rounded-r-md bg-[var(--fy-700)] opacity-0"
+          />
+        )}
+        {groups.map((g, gi) => (
+          <nav
+            key={g.id}
+            aria-label={g.label}
+            className={gi ? "mt-5" : ""}
+          >
+            <p className="px-7 pb-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--fy-faint)]">
+              {g.label}
+            </p>
+            <ul>
+              {g.items.map((n) => {
+                const on = n.id === currentTab;
+                const Icon = n.icon;
+                return (
+                  <li key={n.id}>
+                    <button
+                      ref={
+                        !isMobileDrawer
+                          ? (el) => {
+                              btnRefs.current[n.id] = el;
+                            }
+                          : undefined
+                      }
+                      type="button"
+                      aria-current={on ? "page" : undefined}
+                      onClick={() => {
+                        onSelectTab(n.id);
+                        onCloseMobile();
+                      }}
+                      className={`fy-focus-in relative flex w-full items-center gap-3.5 px-7 py-2.5 text-left text-[15px] transition-colors duration-200 cursor-pointer ${
+                        on
+                          ? "font-semibold text-[var(--foreground)]"
+                          : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                      }`}
+                    >
+                      <Icon
+                        className={`h-[20px] w-[20px] flex-none transition-colors ${
+                          on ? "text-[var(--fy-mark)]" : ""
+                        }`}
+                        strokeWidth={1.75}
+                      />
+                      <span className="truncate">{n.label}</span>
+                      {n.id === "work" && openTasksCount > 0 && (
+                        <motion.span
+                          key={openTasksCount}
+                          initial={{ scale: 0.7 }}
+                          animate={{ scale: 1 }}
+                          transition={{ type: "spring", bounce: 0, duration: 0.4 }}
+                          className="ml-auto rounded-md bg-[var(--fy-950)] px-[7px] py-0.5 text-[10.5px] font-semibold text-[#f0f7f2]"
+                        >
+                          {openTasksCount}
+                        </motion.span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        ))}
+      </div>
+
+      {/* Fernly Swirl Sprint Progress Card */}
+      <div className="fy-swirl mx-[16px] mt-6 rounded-[20px] px-4 pb-4 pt-[18px]">
+        <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-[#eef6f1] text-[#071a10]">
+          <Flag className="h-[14px] w-[14px]" strokeWidth={2} />
+        </span>
+        <p className="mt-3 text-[17px] font-medium leading-[1.2] tracking-[-0.02em]">
+          Internship Sprint
+        </p>
+        <p className="mt-1.5 text-xs text-[#cbe9fd]">
+          {openTasksCount} open {openTasksCount === 1 ? "task" : "tasks"} · {completionPct}% shipped
+        </p>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[rgb(238_246_241/0.18)]">
+          <motion.div
+            className="h-full origin-left rounded-full bg-[#eef6f1]"
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: Math.max(0.04, completionPct / 100) }}
+            transition={{ duration: 0.9, ease: FY_E_OUT, delay: 0.35 }}
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            onSelectTab("work");
+            onCloseMobile();
+          }}
+          className="mt-4 block w-full rounded-full bg-[var(--fy-800)] p-2.5 text-center text-[13px] font-semibold text-inherit transition-colors hover:bg-[var(--fy-700)] focus-visible:outline-none focus-visible:shadow-[0_0_0_2px_#eef6f1] cursor-pointer"
+        >
+          Open board
+        </button>
+      </div>
+    </>
+  );
 
   return (
     <>
       {/* Mobile Backdrop */}
       {isOpenMobile && (
         <div
-          className="fixed inset-0 z-40 bg-neutral-900/40 backdrop-blur-2xs lg:hidden"
+          className="fixed inset-0 z-40 bg-[rgb(13_24_17/0.4)] backdrop-blur-[2px] lg:hidden"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
       )}
 
-      {/* Persistent Left Sidebar - Creare Mind Warm Luxury Styling */}
+      {/* Mobile Drawer */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 flex w-60 flex-col border-r border-neutral-200/90 bg-white transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
-          isOpenMobile ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+        aria-label="Mobile navigation"
+        className={`fy-scroll fixed top-2.5 bottom-2.5 left-2.5 z-50 flex w-[256px] flex-col overflow-y-auto overscroll-contain rounded-[26px] bg-[var(--muted)] pb-[18px] pt-[20px] shadow-[var(--fy-pop)] transition-transform duration-200 ease-out lg:hidden ${
+          isOpenMobile ? "translate-x-0" : "-translate-x-[120%]"
         }`}
       >
-        {/* Top Logo Section: Creare Mind Brand */}
-        <div className="flex items-center justify-between p-4 pb-3 border-b border-neutral-100">
-          <Link
-            to="/"
-            className="flex items-center gap-3 transition-opacity hover:opacity-85 min-w-0"
-            onClick={onCloseMobile}
-          >
-            <LogoMark variant="black" className="h-6 w-auto shrink-0" />
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-0.5">
-                <span className="font-sans text-sm font-bold tracking-tight text-neutral-900 truncate">
-                  CREARE MIND
-                </span>
-              </div>
-              <p className="truncate text-[10.5px] text-neutral-400 leading-tight">
-                Engineering Studio · Workspace
-              </p>
-            </div>
-          </Link>
-
-          <button
-            onClick={onCloseMobile}
-            className="grid h-7 w-7 place-items-center rounded-lg text-neutral-400 hover:bg-neutral-100 lg:hidden cursor-pointer"
-            aria-label="Close menu"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Find a Page Search Input */}
-        <div className="px-3 pt-3 pb-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
-            <input
-              type="text"
-              value={searchPageQuery}
-              onChange={(e) => onSearchPageChange(e.target.value)}
-              placeholder="Find a page..."
-              className="w-full rounded-lg border border-neutral-200/90 bg-white py-1.5 pl-8.5 pr-2.5 text-xs text-neutral-900 placeholder-neutral-400 focus:border-neutral-900 focus:outline-hidden transition-all shadow-2xs"
-            />
-          </div>
-        </div>
-
-        {/* Nav Sections Scrollable */}
-        <div className="flex-1 overflow-y-auto px-2.5 py-1.5 space-y-4">
-          {/* Top Group: Community, Home, Feed, Reels */}
-          <div className="space-y-0.5">
-            {topNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = currentTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    onSelectTab(item.id);
-                    onCloseMobile();
-                  }}
-                  className={`group flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-neutral-900 text-white font-semibold shadow-xs"
-                      : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 font-medium"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon
-                      className={`h-4 w-4 ${
-                        isActive ? "text-white stroke-[2.2]" : "text-neutral-400 group-hover:text-neutral-700"
-                      }`}
-                    />
-                    <span>{item.label}</span>
-                  </div>
-
-                  {isActive && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* MY WORK Group */}
-          <div className="space-y-0.5">
-            <p className="px-3 pb-1 text-[10px] font-mono font-semibold uppercase tracking-wider text-neutral-400">
-              MY WORK
-            </p>
-            {workNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = currentTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    onSelectTab(item.id);
-                    onCloseMobile();
-                  }}
-                  className={`group flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-neutral-900 text-white font-semibold shadow-xs"
-                      : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 font-medium"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon
-                      className={`h-4 w-4 ${
-                        isActive ? "text-white stroke-[2.2]" : "text-neutral-400 group-hover:text-neutral-700"
-                      }`}
-                    />
-                    <span>{item.label}</span>
-                  </div>
-
-                  {isActive && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* MY TIME Group */}
-          <div className="space-y-0.5">
-            <p className="px-3 pb-1 text-[10px] font-mono font-semibold uppercase tracking-wider text-neutral-400">
-              MY TIME
-            </p>
-            {timeNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = currentTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => {
-                    onSelectTab(item.id);
-                    onCloseMobile();
-                  }}
-                  className={`group flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs transition-all cursor-pointer ${
-                    isActive
-                      ? "bg-neutral-900 text-white font-semibold shadow-xs"
-                      : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 font-medium"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon
-                      className={`h-4 w-4 ${
-                        isActive ? "text-white stroke-[2.2]" : "text-neutral-400 group-hover:text-neutral-700"
-                      }`}
-                    />
-                    <span>{item.label}</span>
-                  </div>
-
-                  {isActive && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Sidebar Footer User Pill */}
-        <div className="p-3 border-t border-neutral-100 bg-neutral-50/50">
-          <div
-            onClick={() => {
-              onSelectTab("profile");
-              onCloseMobile();
-            }}
-            className="flex items-center justify-between rounded-xl p-1.5 transition-colors hover:bg-white cursor-pointer group"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="grid h-8 w-8 place-items-center rounded-full bg-neutral-900 text-white text-[11px] font-['Plus_Jakarta_Sans',sans-serif] font-bold shrink-0">
-                {(profile.name || "Intern")
-                  .split(" ")
-                  .filter(Boolean)
-                  .map((p) => p[0])
-                  .join("")
-                  .toUpperCase()
-                  .slice(0, 2) || "IN"}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-neutral-900 group-hover:text-neutral-700 transition-colors">
-                  {profile.name}
-                </p>
-                <p className="truncate text-[10px] text-neutral-400">Account settings</p>
-              </div>
-            </div>
-
-            <Settings className="h-4 w-4 text-neutral-400 group-hover:text-neutral-700 shrink-0" />
-          </div>
-        </div>
+        {navContent(true)}
       </aside>
+
+      {/* Desktop Fernly Sidebar */}
+      <motion.aside
+        aria-label="Primary"
+        initial={{ opacity: 0, x: -20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.6, ease: FY_E_OUT }}
+        className="fy-scroll hidden h-full w-[232px] flex-none flex-col overflow-y-auto overscroll-contain rounded-[26px] bg-[var(--muted)] pb-[18px] pt-[22px] lg:flex xl:w-[252px]"
+      >
+        {navContent(false)}
+      </motion.aside>
     </>
   );
 }

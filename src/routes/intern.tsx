@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type CSSProperties } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useSession } from "@/hooks/use-session";
 import {
   isInternOrAdmin,
@@ -24,8 +25,8 @@ import { InternProfileView } from "@/components/intern/InternProfileView";
 import { InternHelpView, InternSettingsView } from "@/components/intern/InternHelpView";
 import { InternOfferLetterView } from "@/components/intern/InternOfferLetterView";
 import { InternTaskDetailModal } from "@/components/intern/InternTaskDetailModal";
-import { InternBottomBar } from "@/components/intern/InternBottomBar";
-import { InternSkeleton } from "@/components/ui/SiteSkeletons";
+import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
+import { FERNLY_INTERN_STYLE, fyViewV } from "@/components/intern/fernly-theme";
 import { ShieldCheck, Lock, AlertCircle, ArrowRight, UserX, Loader2, ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/intern")({
@@ -41,7 +42,6 @@ export const Route = createFileRoute("/intern")({
     ],
   }),
   component: InternWorkspaceGate,
-  pendingComponent: InternSkeleton,
 });
 
 function InternWorkspaceGate() {
@@ -78,9 +78,9 @@ function InternWorkspaceGate() {
     };
   }, [user?.email, ready]);
 
-  // Loading state while auth session or cloud directory resolves
+  // Clean backdrop while auth session or cloud directory resolves (no skeleton)
   if (!ready || isVerifying) {
-    return <InternSkeleton />;
+    return <div className="min-h-screen w-full bg-[#eef2f9]" />;
   }
 
   // 1. Not Authenticated: Show friendly authentication required card
@@ -226,20 +226,39 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   const [searchQuery, setSearchQuery] = useState("");
   const [searchPageQuery, setSearchPageQuery] = useState("");
   const [selectedTaskModal, setSelectedTaskModal] = useState<InternTask | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [showIntro, setShowIntro] = useState(true);
+
+  useEffect(() => {
+    if (!showIntro) return;
+    const t = window.setTimeout(() => setShowIntro(false), 3000);
+    return () => window.clearTimeout(t);
+  }, [showIntro]);
+
+  const openTasksCount = store.tasks.filter((t) => t.status !== "Completed").length;
+  const completionPct = store.tasks.length
+    ? Math.round(
+        (store.tasks.filter((t) => t.status === "Completed").length /
+          store.tasks.length) *
+          100
+      )
+    : 0;
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     document.documentElement.classList.remove("dark");
-    document.documentElement.style.setProperty("background-color", "#F8F7F4", "important");
-    document.body.style.setProperty("background-color", "#F8F7F4", "important");
-    document.body.style.setProperty("color", "#111111", "important");
+    const bg = theme === "dark" ? "#070b17" : "#eef2f9";
+    const fg = theme === "dark" ? "#e9f0fd" : "#0b1426";
+    document.documentElement.style.setProperty("background-color", bg, "important");
+    document.body.style.setProperty("background-color", bg, "important");
+    document.body.style.setProperty("color", fg, "important");
     return () => {
       document.documentElement.classList.add("dark");
       document.documentElement.style.setProperty("background-color", "#07080a", "important");
       document.body.style.setProperty("background-color", "#07080a", "important");
       document.body.style.setProperty("color", "#ffffff", "important");
     };
-  }, []);
+  }, [theme]);
 
   // If search query is typed, switch to work if on home
   useEffect(() => {
@@ -289,53 +308,98 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   }
 
   return (
-    <div className="flex min-h-screen font-sans antialiased bg-[#F8F7F4] text-[#111111] selection:bg-neutral-900 selection:text-white">
-      {/* 1. Persistent Left Sidebar */}
-      <InternSidebar
-        currentTab={currentTab}
-        onSelectTab={(tab) => {
-          setCurrentTab(tab);
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }}
-        isOpenMobile={isOpenMobile}
-        onCloseMobile={() => setIsOpenMobile(false)}
-        profile={store.profile}
-        searchPageQuery={searchPageQuery}
-        onSearchPageChange={setSearchPageQuery}
-        disabledTabs={store.panelConfig.disabledTabs}
-      />
+    <MotionConfig reducedMotion="user">
+      <div
+        className={`fy-root ${theme === "dark" ? "fy-dark" : ""} w-full`}
+        style={{ "--fy-a": "#1951fc" } as CSSProperties}
+      >
+        <style>{FERNLY_INTERN_STYLE}</style>
+        <AnimatePresence>
+          {showIntro && (
+            <motion.div
+              key="intern-glass-intro"
+              initial={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.45, ease: "easeOut" }}
+              className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#eef2f9]"
+            >
+              <GlassIconReveal
+                logo="/logo-hd.jpg"
+                label="Creare Mind"
+                look="light"
+                background="#eef2f9"
+                logoColor="#1951fc"
+                originalColors={false}
+                loop={false}
+                speed={1.3}
+                tileSize={260}
+                logoScale={0.62}
+                finalScale={0.82}
+                className="h-full w-full"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="flex min-h-[100dvh] w-full gap-3 p-2 sm:p-3 lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden">
+          {/* 1. Persistent Fernly Left Sidebar */}
+          <InternSidebar
+            currentTab={currentTab}
+            onSelectTab={(tab) => {
+              setCurrentTab(tab);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            isOpenMobile={isOpenMobile}
+            onCloseMobile={() => setIsOpenMobile(false)}
+            profile={store.profile}
+            searchPageQuery={searchPageQuery}
+            onSearchPageChange={setSearchPageQuery}
+            disabledTabs={store.panelConfig.disabledTabs}
+            openTasksCount={openTasksCount}
+            completionPct={completionPct}
+          />
 
-      {/* 2. Main Content Wrapper */}
-      <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
-        {/* Top Header Bar */}
-        <InternHeader
-          currentTab={currentTab}
-          onSelectTab={(tab) => {
-            setCurrentTab(tab);
-            window.scrollTo({ top: 0, behavior: "smooth" });
-          }}
-          onOpenMobileSidebar={() => setIsOpenMobile(true)}
-          profile={store.profile}
-          announcements={store.announcements}
-          onMarkAnnouncementRead={store.markAnnouncementRead}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-        />
+          {/* 2. Main Content Wrapper */}
+          <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:gap-[14px] lg:min-h-0">
+            {/* Fernly Floating Top Header Bar */}
+            <InternHeader
+              currentTab={currentTab}
+              onSelectTab={(tab) => {
+                setCurrentTab(tab);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              onOpenMobileSidebar={() => setIsOpenMobile(true)}
+              profile={store.profile}
+              announcements={store.announcements}
+              onMarkAnnouncementRead={store.markAnnouncementRead}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+            />
 
-        {store.panelConfig.noticeBanner && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs font-medium text-amber-900 text-center">
-            {store.panelConfig.noticeBanner}
-          </div>
-        )}
+            {store.panelConfig.noticeBanner && (
+              <div className="rounded-2xl bg-[var(--fy-amber-bg)] border border-[var(--fy-amber)]/30 px-4 py-2 text-xs font-medium text-[var(--fy-amber)] text-center">
+                {store.panelConfig.noticeBanner}
+              </div>
+            )}
 
-        {/* Scrollable Page Content Area with Bottom Padding for Utility Bar */}
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto pb-20">
+            {/* Fernly Scrollable Main Container */}
+            <main className="fy-scroll min-w-0 flex-1 rounded-[22px] bg-[var(--muted)] px-3 pb-8 pt-5 sm:rounded-[26px] sm:px-5 lg:min-h-0 lg:overflow-y-auto lg:pb-6">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={currentTab}
+                  variants={fyViewV}
+                  initial="hidden"
+                  animate="show"
+                  exit="exit"
+                  className="w-full fy-intern-content"
+                >
           {currentTab === "home" && (
             <InternOverviewView
               profile={store.profile}
               tasks={store.tasks}
               projects={store.projects}
               schedule={store.schedule}
+              attendance={store.attendance}
+              activities={store.activities}
               onSelectTab={(tab) => {
                 setCurrentTab(tab);
                 window.scrollTo({ top: 0, behavior: "smooth" });
@@ -416,47 +480,43 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           {currentTab === "settings" && (
             <InternSettingsView profile={store.profile} />
           )}
-        </main>
+                </motion.div>
+              </AnimatePresence>
+            </main>
+          </div>
+        </div>
+
+        {/* Task Details & Work Submission Modal */}
+        {selectedTaskModal && (
+          <InternTaskDetailModal
+            task={selectedTaskModal}
+            onClose={() => setSelectedTaskModal(null)}
+            onUpdateStatus={(id, status) => {
+              store.updateTaskStatus(id, status);
+              setSelectedTaskModal((prev) =>
+                prev ? { ...prev, status } : null
+              );
+            }}
+            onSubmitWork={(id, data) => {
+              store.submitTaskWork(id, data);
+              setSelectedTaskModal((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      status: "Under Review",
+                      submission: {
+                        notes: data.notes,
+                        link: data.link,
+                        submittedAt: "Just now",
+                        fileCount: data.fileCount || 1,
+                      },
+                    }
+                  : null
+              );
+            }}
+          />
+        )}
       </div>
-
-      {/* 3. Fixed Bottom Utility Bar */}
-      <InternBottomBar
-        profile={store.profile}
-        onOpenHelp={() => setCurrentTab("help")}
-        onOpenSearch={() => {
-          const el = document.querySelector<HTMLInputElement>("input[placeholder='Search...']");
-          if (el) el.focus();
-        }}
-      />
-
-      {/* Task Details & Work Submission Modal */}
-      {selectedTaskModal && (
-        <InternTaskDetailModal
-          task={selectedTaskModal}
-          onClose={() => setSelectedTaskModal(null)}
-          onUpdateStatus={(id, status) => {
-            store.updateTaskStatus(id, status);
-            setSelectedTaskModal((prev) => (prev ? { ...prev, status } : null));
-          }}
-          onSubmitWork={(id, data) => {
-            store.submitTaskWork(id, data);
-            setSelectedTaskModal((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    status: "Under Review",
-                    submission: {
-                      notes: data.notes,
-                      link: data.link,
-                      submittedAt: "Just now",
-                      fileCount: data.fileCount || 1,
-                    },
-                  }
-                : null
-            );
-          }}
-        />
-      )}
-    </div>
+    </MotionConfig>
   );
 }

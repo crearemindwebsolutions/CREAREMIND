@@ -15,6 +15,7 @@ import {
   Download,
 } from "lucide-react";
 import { toast } from "sonner";
+import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
   fetchApplicationsFromCloud,
   updateApplicationInCloud,
@@ -239,13 +240,13 @@ export function AdminInternApplicationsView({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-[10px] font-mono font-semibold text-red-700 mb-1.5">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--fy-soft)] border border-[var(--fy-400)]/35 px-2.5 py-0.5 text-[10px] font-semibold text-[var(--fy-text)] mb-1.5">
             <GraduationCap className="h-3 w-3" />
             CAREERS INTAKE · LIVE APPLICATIONS
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-neutral-900">
-            Internship Applications
-          </h2>
+          <div className="mt-1">
+            <FernlyRiseTitle text="Internship Applications" />
+          </div>
           <p className="text-xs text-neutral-500 mt-0.5">
             Applications submitted from the /careers registration form. Approve candidates in 1 click to grant /intern access.
           </p>
