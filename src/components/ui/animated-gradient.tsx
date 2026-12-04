@@ -177,13 +177,7 @@ export function AnimatedGradient({
   const containerRef = useRef<HTMLDivElement>(null);
   const frameIdRef = useRef<number | undefined>(undefined);
   const startTimeRef = useRef<number>(0);
-
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-    return () => setIsMounted(false);
-  }, []);
+  const [contextLost, setContextLost] = useState(false);
 
   const params = useMemo((): PresetParams => {
     if (config.preset === "custom") {
@@ -214,14 +208,35 @@ export function AnimatedGradient({
   useEffect(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
-    if (!canvas || !container || !isMounted) return;
+    if (!canvas || !container) return;
 
     const gl = canvas.getContext("webgl2", {
       premultipliedAlpha: true,
       alpha: true,
       antialias: true,
     });
-    if (!gl) return;
+    if (!gl) {
+      setContextLost(true);
+      return;
+    }
+    setContextLost(false);
+
+    let isDisposed = false;
+    let isVisible = true;
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+      if (frameIdRef.current !== undefined) {
+        cancelAnimationFrame(frameIdRef.current);
+        frameIdRef.current = undefined;
+      }
+    };
+    const onContextRestored = () => {
+      setContextLost(false);
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost);
+    canvas.addEventListener("webglcontextrestored", onContextRestored);
 
     const vertexShaderSource = `#version 300 es
     in vec4 a_position;
@@ -273,10 +288,13 @@ export function AnimatedGradient({
       u_swirlIterations: gl.getUniformLocation(program, "u_swirlIterations"),
     };
 
+    const getPixelRatio = () =>
+      window.innerWidth < 768 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+
     const resize = () => {
       const width = container.clientWidth;
       const height = container.clientHeight;
-      const pixelRatio = window.devicePixelRatio || 1;
+      const pixelRatio = getPixelRatio();
       canvas.width = width * pixelRatio;
       canvas.height = height * pixelRatio;
       canvas.style.width = `${width}px`;
@@ -291,19 +309,20 @@ export function AnimatedGradient({
 
     startTimeRef.current = performance.now();
 
-    const animate = (time: number) => {
+    const c1 = hexToRgba(params.color1);
+    const c2 = hexToRgba(params.color2);
+    const c3 = hexToRgba(params.color3);
+
+    const drawFrame = (time: number) => {
       const elapsed = (time - startTimeRef.current) / 1000;
       const speed = (params.speed / 100) * 5;
 
       gl.uniform1f(uniforms.u_time, elapsed * speed + params.offset * 0.01);
       gl.uniform2f(uniforms.u_resolution, canvas.width, canvas.height);
-      gl.uniform1f(uniforms.u_pixelRatio, window.devicePixelRatio || 1);
+      gl.uniform1f(uniforms.u_pixelRatio, getPixelRatio());
       gl.uniform1f(uniforms.u_scale, params.scale);
       gl.uniform1f(uniforms.u_rotation, (params.rotation * Math.PI) / 180);
 
-      const c1 = hexToRgba(params.color1);
-      const c2 = hexToRgba(params.color2);
-      const c3 = hexToRgba(params.color3);
       gl.uniform4f(uniforms.u_color1, c1[0], c1[1], c1[2], c1[3]);
       gl.uniform4f(uniforms.u_color2, c2[0], c2[1], c2[2], c2[3]);
       gl.uniform4f(uniforms.u_color3, c3[0], c3[1], c3[2], c3[3]);
@@ -320,22 +339,55 @@ export function AnimatedGradient({
       );
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
+
+    const animate = (time: number) => {
+      if (isDisposed || !isVisible) {
+        frameIdRef.current = undefined;
+        return;
+      }
+      drawFrame(time);
       frameIdRef.current = requestAnimationFrame(animate);
     };
 
+    // Render the first frame synchronously so the canvas is never blank on mount
+    drawFrame(startTimeRef.current);
     frameIdRef.current = requestAnimationFrame(animate);
 
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            ([entry]) => {
+              const nextVisible = !!entry?.isIntersecting;
+              if (nextVisible === isVisible) return;
+              isVisible = nextVisible;
+              if (isVisible && frameIdRef.current === undefined && !isDisposed) {
+                frameIdRef.current = requestAnimationFrame(animate);
+              } else if (!isVisible && frameIdRef.current !== undefined) {
+                cancelAnimationFrame(frameIdRef.current);
+                frameIdRef.current = undefined;
+              }
+            },
+            { rootMargin: "120px" }
+          )
+        : null;
+    io?.observe(container);
+
     return () => {
+      isDisposed = true;
       if (frameIdRef.current !== undefined) {
         cancelAnimationFrame(frameIdRef.current);
       }
+      io?.disconnect();
       resizeObserver?.disconnect();
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
       gl.deleteProgram(program);
       gl.deleteShader(vertexShader);
       gl.deleteShader(fragmentShader);
       gl.deleteBuffer(positionBuffer);
     };
-  }, [isMounted, params]);
+  }, [params]);
 
   return (
     <div
@@ -347,13 +399,14 @@ export function AnimatedGradient({
         zIndex: -1,
         borderRadius: radius,
         overflow: "hidden",
+        background: `radial-gradient(120% 90% at 75% 35%, ${params.color2}40 0%, ${params.color1} 65%)`,
         ...style,
       }}
     >
       <canvas
         ref={canvasRef}
         style={{
-          display: "block",
+          display: contextLost ? "none" : "block",
           width: "100%",
           height: "100%",
         }}

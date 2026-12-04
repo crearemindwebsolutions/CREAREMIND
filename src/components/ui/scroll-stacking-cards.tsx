@@ -12,7 +12,7 @@
  */
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MotionConfig, motion, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -56,18 +56,35 @@ export type ProjectDeckProps = {
 export function ProjectDeck({ projects = DEFAULT_PROJECTS, ground = "#E7E8EA", className, children }: ProjectDeckProps) {
   const deck = useRef(null as HTMLElement | null);
   const reduce = useReducedMotion() ?? false;
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px), (pointer: coarse)");
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
   const count = projects.length;
   const { scrollYProgress } = useScroll({ target: deck, offset: ["start start", "end end"] });
-  // gentle, damped smoothing so card transitions glide slowly as you scroll
-  const progress = useSpring(scrollYProgress, { stiffness: 180, damping: 32, mass: 0.6 });
+  // On desktop, use gentle spring smoothing; on mobile/touch, track native scroll 1:1 for zero lag.
+  const springProgress = useSpring(scrollYProgress, { stiffness: 180, damping: 32, mass: 0.6 });
+  const progress = isMobile ? scrollYProgress : springProgress;
 
   return (
     <MotionConfig reducedMotion="user">
-      {/* ~1.8 screens of scroll per card for a slower, deliberate deal */}
-      <section ref={deck} className={cn("relative w-full", className)} style={{ height: `${Math.max(1, count) * 180}svh` }} aria-label="Projects">
+      {/* ~1.8 screens of scroll per card on desktop, 1.2 screens on mobile */}
+      <section
+        ref={deck}
+        className={cn("relative w-full touch-pan-y", className)}
+        style={{ height: `${Math.max(1, count) * (isMobile ? 120 : 180)}svh` }}
+        aria-label="Projects"
+      >
         <div className="sticky top-0 grid h-[100svh] place-items-center overflow-hidden px-3 pt-24 pb-6 [perspective:1800px] sm:px-10 lg:px-14 lg:pt-28">
           {projects.map((p, i) => (
-            <Card key={p.url} p={p} i={i} count={count} progress={progress} still={reduce} ground={ground} />
+            <Card key={p.url} p={p} i={i} count={count} progress={progress} still={reduce} isMobile={isMobile} ground={ground} />
           ))}
         </div>
       </section>
@@ -86,8 +103,8 @@ function arrived(j: number, v: number, count: number) {
   return easeOut(clamp01((v * span - (j - 1)) / ENTER));
 }
 
-function Card({ p, i, count, progress, still, ground }: {
-  p: Project; i: number; count: number; progress: MotionValue<number>; still: boolean; ground: string;
+function Card({ p, i, count, progress, still, isMobile, ground }: {
+  p: Project; i: number; count: number; progress: MotionValue<number>; still: boolean; isMobile: boolean; ground: string;
 }) {
   // cards now lying on top of this one, counted smoothly
   const above = (v: number) => {
@@ -96,9 +113,11 @@ function Card({ p, i, count, progress, still, ground }: {
     return Math.min(3, n);
   };
   const y = useTransform(progress, (v) => `${(1 - arrived(i, v, count)) * 108 - above(v) * 2.5}svh`); // covered cards lift subtly without reaching the header
-  const rotateX = useTransform(progress, (v) => -(1 - arrived(i, v, count)) * 30 + above(v) * 4);
+  const rotateX = useTransform(progress, (v) => (isMobile ? 0 : -(1 - arrived(i, v, count)) * 30 + above(v) * 4));
   const scale = useTransform(progress, (v) => 0.9 + 0.1 * arrived(i, v, count) - above(v) * 0.05);
-  const filter = useTransform(progress, (v) => `blur(${((1 - arrived(i, v, count)) ** 2 * 12 + above(v) * 1.1).toFixed(2)}px)`);
+  const filter = useTransform(progress, (v) =>
+    isMobile ? "none" : `blur(${((1 - arrived(i, v, count)) ** 2 * 12 + above(v) * 1.1).toFixed(2)}px)`
+  );
   const dim = useTransform(progress, (v) => above(v) * 0.15);
   // reduced motion: no travel, each card simply appears in place when its turn comes
   const stillY = useTransform(progress, (v) => (arrived(i, v, count) >= 0.5 ? "0svh" : "110svh"));
@@ -106,10 +125,13 @@ function Card({ p, i, count, progress, still, ground }: {
   return (
     <motion.article
       aria-label={`${p.name}: ${p.summary}`}
-      className="col-start-1 row-start-1 w-[min(100%,calc(66svh*16/9),1280px)] origin-[50%_25%] will-change-[transform,filter] max-sm:w-full"
-      style={{ zIndex: i + 1, ...(still ? { y: stillY } : { y, rotateX, scale, filter }) }}
+      className="col-start-1 row-start-1 w-[min(100%,calc(66svh*16/9),1280px)] origin-[50%_25%] transform-gpu [backface-visibility:hidden] will-change-transform max-sm:w-full"
+      style={{
+        zIndex: i + 1,
+        ...(still ? { y: stillY } : isMobile ? { y, scale } : { y, rotateX, scale, filter }),
+      }}
     >
-      <div className="relative overflow-hidden rounded-[24px] shadow-[0_50px_90px_-35px_rgba(10,12,20,0.5)]" style={{ background: ground }}>
+      <div className="relative overflow-hidden rounded-[20px] sm:rounded-[24px] shadow-xl sm:shadow-[0_50px_90px_-35px_rgba(10,12,20,0.5)]" style={{ background: ground }}>
         {/* the whole site, edge to edge */}
         <img
           src={p.image}

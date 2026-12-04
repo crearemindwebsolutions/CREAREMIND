@@ -45,22 +45,22 @@ export function Hero() {
             </>
           )}
         </h1>
-        <div className="mt-6 sm:mt-7 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+        <div className="mt-6 sm:mt-7 flex flex-wrap items-center justify-center gap-2 sm:gap-4">
           <Link
             to="/services"
-            className="inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center border text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
+            className="inline-flex h-[36px] px-3.5 sm:h-[48px] sm:w-[200px] sm:px-0 items-center justify-center border text-[11px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
           >
             Our Services
           </Link>
           <Link
             to="/templates"
-            className="inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center border text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
+            className="inline-flex h-[36px] px-3.5 sm:h-[48px] sm:w-[200px] sm:px-0 items-center justify-center border text-[11px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
           >
             Our Works
           </Link>
           <Link
             to="/careers"
-            className="inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center border text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
+            className="inline-flex h-[36px] px-3.5 sm:h-[48px] sm:w-[200px] sm:px-0 items-center justify-center border text-[11px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
           >
             Careers
           </Link>

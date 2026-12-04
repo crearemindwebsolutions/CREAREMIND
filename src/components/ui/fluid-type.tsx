@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Props = {
   /** The words, one line each. */
@@ -206,6 +206,7 @@ export function FluidType({
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [fallback, setFallback] = useState(false);
   const settings = useRef({ colors, spill, linger, swirl, aberration, outline });
   useEffect(() => {
     settings.current = { colors, spill, linger, swirl, aberration, outline };
@@ -219,7 +220,23 @@ export function FluidType({
     if (!box || !el) return;
     const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const gl = el.getContext("webgl2", { premultipliedAlpha: true, alpha: true, antialias: false });
-    if (!gl) return;
+    if (!gl) {
+      setFallback(true);
+      return;
+    }
+    setFallback(false);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setFallback(true);
+      cancelAnimationFrame(raf);
+      running = false;
+    };
+    const onContextRestored = () => {
+      setFallback(false);
+    };
+    el.addEventListener("webglcontextlost", onContextLost);
+    el.addEventListener("webglcontextrestored", onContextRestored);
     const float = gl.getExtension("EXT_color_buffer_float");
     const still = reduced || !float;
     const words = text.split("\n");
@@ -388,7 +405,7 @@ export function FluidType({
     const layout = () => {
       W = box.clientWidth;
       H = box.clientHeight;
-      dpr = Math.min(1.5, window.devicePixelRatio || 1);
+      dpr = window.innerWidth < 768 ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
       el.width = Math.max(1, Math.round(W * dpr));
       el.height = Math.max(1, Math.round(H * dpr));
       if (!still) {
@@ -617,6 +634,8 @@ export function FluidType({
       ro?.disconnect();
       box.removeEventListener("pointermove", onMove);
       box.removeEventListener("pointerleave", onLeave);
+      el.removeEventListener("webglcontextlost", onContextLost);
+      el.removeEventListener("webglcontextrestored", onContextRestored);
       freeTargets();
       gl.deleteTexture(mask);
       gl.deleteBuffer(vbo);
@@ -628,7 +647,30 @@ export function FluidType({
 
   return (
     <div ref={host} className={`relative h-full w-full touch-pan-y ${className}`}>
-      <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 h-full w-full" />
+      <canvas
+        ref={canvas}
+        aria-hidden="true"
+        className={fallback ? "hidden" : "absolute inset-0 h-full w-full"}
+      />
+      {fallback && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center select-none pointer-events-none"
+        >
+          {lines.map((line, i) => (
+            <span
+              key={i}
+              className="block leading-[0.95] font-bold tracking-[-0.04em] text-[12.5vw] sm:text-[8.5vw]"
+              style={{
+                color: "transparent",
+                WebkitTextStroke: `1.5px ${outline}`,
+              }}
+            >
+              {line}
+            </span>
+          ))}
+        </div>
+      )}
       <h2 className="sr-only">{lines.join(" ")}</h2>
     </div>
   );
