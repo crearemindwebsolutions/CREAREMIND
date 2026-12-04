@@ -180,15 +180,11 @@ function InternshipApplyPage() {
             <span className="italic text-[#8B122B]">Internship Application</span>
           </h1>
           <p className="mt-4 text-sm sm:text-base text-slate-600 leading-relaxed">
-            <span className="font-semibold text-emerald-700">100% Free Training &amp; Internship</span> — build 3+ real-world production projects with direct engineering mentorship and receive your verified official offer letter.
+            Build 3+ real-world production projects with direct engineering mentorship and receive your verified official offer letter.
           </p>
 
           {/* Compact Program Strip */}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 text-xs font-medium text-slate-700">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-3.5 py-1.5 shadow-2xs text-emerald-800 font-semibold">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              100% Free Program
-            </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 shadow-2xs">
               <Laptop className="h-3.5 w-3.5 text-[#0F2744]" />
               Virtual Mode
