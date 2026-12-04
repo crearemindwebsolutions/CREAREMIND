@@ -65,7 +65,7 @@ export function ProjectDeck({ projects = DEFAULT_PROJECTS, ground = "#E7E8EA", c
     <MotionConfig reducedMotion="user">
       {/* ~1.8 screens of scroll per card for a slower, deliberate deal */}
       <section ref={deck} className={cn("relative w-full", className)} style={{ height: `${Math.max(1, count) * 180}svh` }} aria-label="Projects">
-        <div className="sticky top-0 grid h-[100svh] place-items-center overflow-hidden px-5 pt-24 pb-6 [perspective:1800px] sm:px-10 lg:px-14 lg:pt-28">
+        <div className="sticky top-0 grid h-[100svh] place-items-center overflow-hidden px-3 pt-24 pb-6 [perspective:1800px] sm:px-10 lg:px-14 lg:pt-28">
           {projects.map((p, i) => (
             <Card key={p.url} p={p} i={i} count={count} progress={progress} still={reduce} ground={ground} />
           ))}
@@ -116,7 +116,7 @@ function Card({ p, i, count, progress, still, ground }: {
           alt={`The ${host(p.url)} homepage`}
           loading={i < 2 ? "eager" : "lazy"}
           decoding="async"
-          className="block aspect-[16/9] w-full object-cover object-top max-sm:aspect-[4/5]"
+          className="block aspect-[16/9] w-full object-cover object-center"
         />
         <Visit p={p} ground={ground} />
         <motion.div aria-hidden className="pointer-events-none absolute inset-0 bg-[#0A0C14]" style={{ opacity: still ? 0 : dim }} />
@@ -142,18 +142,18 @@ function Visit({ p, ground }: { p: Project; ground: string }) {
         target="_blank"
         rel="noopener noreferrer"
         aria-label={`Visit ${p.name} at ${host(p.url)} (opens in a new tab)`}
-        className="group flex items-center gap-4 rounded-tl-[20px] py-3 pr-1 pl-5 text-[#111318] outline-none sm:gap-5 sm:py-4 sm:pl-7"
+        className="group flex items-center gap-2.5 rounded-tl-[16px] sm:rounded-tl-[20px] py-2 pr-1 pl-3.5 text-[#111318] outline-none sm:gap-5 sm:py-4 sm:pl-7"
         style={{ background: ground }}
       >
         <span className="flex flex-col leading-tight">
-          <span className="text-[16px] font-semibold tracking-[-0.015em] sm:text-[19px]">{p.name}</span>
-          <span className="text-[13px] text-[#3B3F48] underline-offset-4 group-hover:underline group-focus-visible:underline sm:text-[15px]">{p.display ?? host(p.url)}</span>
+          <span className="text-[13px] font-semibold tracking-[-0.015em] sm:text-[19px]">{p.name}</span>
+          <span className="text-[11px] text-[#3B3F48] underline-offset-4 group-hover:underline group-focus-visible:underline sm:text-[15px]">{p.display ?? host(p.url)}</span>
         </span>
         <span
-          className="grid size-11 place-items-center rounded-full text-white transition-transform duration-200 ease-out group-hover:rotate-45 group-active:scale-90 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 sm:size-[52px]"
+          className="grid size-8 place-items-center rounded-full text-white transition-transform duration-200 ease-out group-hover:rotate-45 group-active:scale-90 group-focus-visible:outline-2 group-focus-visible:outline-offset-2 sm:size-[52px]"
           style={{ background: p.accent, outlineColor: p.accent }}
         >
-          <ArrowUpRight className="size-5 sm:size-6" strokeWidth={2.2} />
+          <ArrowUpRight className="size-4 sm:size-6" strokeWidth={2.2} />
         </span>
       </a>
     </div>
