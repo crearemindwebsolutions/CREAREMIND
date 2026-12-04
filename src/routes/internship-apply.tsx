@@ -17,6 +17,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
@@ -215,11 +216,15 @@ function InternshipApplyPage() {
             <span className="italic text-[#8B122B]">Internship Application</span>
           </h1>
           <p className="mt-4 text-sm sm:text-base text-slate-600 leading-relaxed">
-            Build 3+ real-world production projects with direct engineering mentorship and receive your verified official offer letter.
+            Includes <span className="font-semibold text-slate-900">2 weeks of live training via Zoom Meet</span>, followed by 3+ real-world production projects with direct engineering mentorship and your verified official offer letter.
           </p>
 
-          {/* Compact 4-Pill Program Strip */}
+          {/* Compact Program Strip */}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5 text-xs font-medium text-slate-700">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-3.5 py-1.5 shadow-2xs text-blue-800 font-semibold">
+              <Video className="h-3.5 w-3.5 text-blue-700" />
+              2-Week Training via Zoom Meet
+            </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 shadow-2xs">
               <Laptop className="h-3.5 w-3.5 text-[#0F2744]" />
               Virtual Mode
