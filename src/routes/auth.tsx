@@ -200,28 +200,30 @@ function AuthPage() {
   useEffect(() => {
     if (user && user.email) {
       let isMounted = true;
-      (async () => {
-        try {
-          // Guaranteed to persist user record to cloud database before navigating
-          await syncSessionUserToCloud(user);
-        } catch (e) {
-          console.warn("Session cloud sync error:", e);
-        }
+      // Persist user record to cloud directory in background without blocking redirect
+      syncSessionUserToCloud(user).catch((e) => {
+        console.warn("Session cloud sync error:", e);
+      });
 
+      const p = sessionStorage.getItem("postAuth");
+      sessionStorage.removeItem("postAuth");
+      const targetDest =
+        redirect && redirect !== "/" && redirect !== "/profile" && redirect !== "/services" && redirect !== "/auth"
+          ? redirect
+          : p && p !== "/" && p !== "/profile" && p !== "/services" && p !== "/auth"
+            ? p
+            : null;
+
+      if (targetDest) {
+        navigate({ to: safePath(targetDest), replace: true });
+        return;
+      }
+
+      (async () => {
         const role = await getUserRoleAsync(user.email!);
         if (!isMounted) return;
 
-        const p = sessionStorage.getItem("postAuth");
-        sessionStorage.removeItem("postAuth");
-        const targetDest = (redirect && redirect !== "/" && redirect !== "/profile" && redirect !== "/services" && redirect !== "/auth")
-          ? redirect
-          : (p && p !== "/" && p !== "/profile" && p !== "/services" && p !== "/auth")
-          ? p
-          : null;
-
-        if (targetDest) {
-          navigate({ to: safePath(targetDest), replace: true });
-        } else if (role === "Intern") {
+        if (role === "Intern") {
           navigate({ to: "/intern", replace: true });
         } else if (role === "Super Admin" || role === "Admin") {
           navigate({ to: "/admin", replace: true });
@@ -516,6 +518,10 @@ function AuthPage() {
     });
     if (error) setMsg({ ok: false, t: error.message ?? "Google sign-in failed" });
   };
+
+  if (user && user.email) {
+    return <PageSkeleton />;
+  }
 
   const glassField =
     "w-full bg-transparent text-sm p-4 rounded-2xl text-ink placeholder:text-ink-muted/70 focus:outline-none";
