@@ -34,7 +34,10 @@ import {
   type OfferLetterLifecycleStatus,
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
-import type { InternshipApplication } from "@/lib/intern-applications";
+import {
+  INTERNSHIP_DOMAINS,
+  type InternshipApplication,
+} from "@/lib/intern-applications";
 import { OfferLetterPreview } from "@/components/admin/OfferLetterPreview";
 import {
   DURATION_PRESETS,
@@ -658,12 +661,11 @@ export function AdminOfferLettersView({
                       }}
                       className="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs"
                     >
-                      <option value="Generative AI">Generative AI</option>
-                      <option value="UI/UX Development">UI/UX Development</option>
-                      <option value="Frontend Development">Frontend Development</option>
-                      <option value="Backend Development">Backend Development</option>
-                      <option value="Fullstack Development">Fullstack Development</option>
-                      <option value="AI Automations">AI Automations</option>
+                      {INTERNSHIP_DOMAINS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>

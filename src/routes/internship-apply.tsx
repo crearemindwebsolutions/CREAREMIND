@@ -21,7 +21,7 @@ import {
 import { toast } from "sonner";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
-import { submitInternshipApplication } from "@/lib/intern-applications";
+import { submitInternshipApplication, INTERNSHIP_DOMAINS } from "@/lib/intern-applications";
 import { useSession } from "@/hooks/use-session";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 
@@ -542,12 +542,11 @@ function InternshipApplyPage() {
                         className={inputClass}
                       >
                         <option value="">Select domain</option>
-                        <option value="Generative AI">Generative AI</option>
-                        <option value="UI/UX Development">UI/UX Development</option>
-                        <option value="Frontend Development">Frontend Development</option>
-                        <option value="Backend Development">Backend Development</option>
-                        <option value="Fullstack Development">Fullstack Development</option>
-                        <option value="AI Automations">AI Automations</option>
+                        {INTERNSHIP_DOMAINS.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
                       </select>
                     </div>
 

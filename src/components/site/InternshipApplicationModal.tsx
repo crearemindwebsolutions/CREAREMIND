@@ -13,7 +13,7 @@ import {
   Lock,
 } from "lucide-react";
 import { toast } from "sonner";
-import { submitInternshipApplication } from "@/lib/intern-applications";
+import { submitInternshipApplication, INTERNSHIP_DOMAINS } from "@/lib/intern-applications";
 import { useSession } from "@/hooks/use-session";
 
 interface InternshipApplicationModalProps {
@@ -444,11 +444,11 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
                 className="w-full sm:w-80 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-red-600 focus:outline-hidden"
               >
                 <option value="">Choose</option>
-                <option value="UI/UX Development">UI/UX Development</option>
-                <option value="Frontend Development">Frontend Development</option>
-                <option value="Backend Development">Backend Development</option>
-                <option value="Fullstack Development">Fullstack Development</option>
-                <option value="AI Automations">AI Automations</option>
+                {INTERNSHIP_DOMAINS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
               </select>
             </div>
 

@@ -1,5 +1,17 @@
 import { supabasePublic } from "@/lib/supabase-public";
 
+export const INTERNSHIP_DOMAINS = [
+  "Generative AI",
+  "UI/UX Development",
+  "Web Development",
+  "Frontend Development",
+  "Backend Development",
+  "Fullstack Development",
+  "Flutter Development",
+  "Mobile App Development",
+  "AI Automations",
+] as const;
+
 export type ApplicationStatus =
   | "Pending Review"
   | "Shortlisted"
