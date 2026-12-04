@@ -399,7 +399,7 @@ export function AnimatedGradient({
         zIndex: -1,
         borderRadius: radius,
         overflow: "hidden",
-        background: `radial-gradient(120% 90% at 75% 35%, ${params.color2}40 0%, ${params.color1} 65%)`,
+        background: `radial-gradient(120% 90% at 50% 50%, ${params.color2}40 0%, ${params.color1} 65%)`,
         ...style,
       }}
     >

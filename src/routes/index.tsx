@@ -58,7 +58,23 @@ function Index() {
       <main>
         <div className="relative bg-[#07080a] overflow-hidden">
           <AnimatedGradient
-            config={{ preset: "Prism", speed: 8 }}
+            config={{
+              preset: "custom",
+              color1: "#050505",
+              color2: "#66B3FF",
+              color3: "#FFFFFF",
+              rotation: 0,
+              proportion: 22,
+              scale: 0.01,
+              speed: 8,
+              distortion: 4,
+              swirl: 50,
+              swirlIterations: 16,
+              softness: 55,
+              offset: 0,
+              shape: "Checks",
+              shapeSize: 45,
+            }}
             noise={{ opacity: 0.14, scale: 1 }}
             style={{ zIndex: 0 }}
           />
