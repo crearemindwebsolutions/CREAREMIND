@@ -1,6 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { toPng } from "html-to-image";
+import { toJpeg, toPng } from "html-to-image";
 import { jsPDF } from "jspdf";
 import type { OfferLetterRecord } from "./offer-letters";
 import { sanitizeOfferFilename } from "./offer-letter.utils";
@@ -116,14 +116,29 @@ export async function generateOfferLetterPdfBase64ForRecord(
     const docEl = host.firstElementChild as HTMLElement | null;
     if (!docEl) return null;
 
-    const dataUrl = await renderOfferLetterPngDataUrl(docEl);
+    const dataUrl = await toJpeg(docEl, {
+      width: OFFER_CANVAS_WIDTH,
+      height: OFFER_CANVAS_HEIGHT,
+      canvasWidth: 1654,
+      canvasHeight: 2339,
+      backgroundColor: "#ffffff",
+      quality: 0.92,
+      pixelRatio: 1,
+      cacheBust: true,
+      style: {
+        transform: "none",
+        margin: "0",
+        boxShadow: "none",
+        border: "none",
+      },
+    });
     const pdf = new jsPDF({
       orientation: "portrait",
       unit: "mm",
       format: "a4",
       compress: true,
     });
-    pdf.addImage(dataUrl, "PNG", 0, 0, 210, 297, undefined, "FAST");
+    pdf.addImage(dataUrl, "JPEG", 0, 0, 210, 297, undefined, "FAST");
     const pdfDataUri = pdf.output("datauristring");
     const base64 = pdfDataUri.split(",")[1];
     if (!base64) return null;

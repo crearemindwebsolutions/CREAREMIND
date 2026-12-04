@@ -72,7 +72,7 @@ describe("Website Security Regression Suite", () => {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Content-Length": String(10 * 1024 * 1024),
+          "Content-Length": String(12 * 1024 * 1024),
           Authorization: "Bearer admin_jwt",
         },
         body: JSON.stringify({ candidateEmail: "test@example.com" }),

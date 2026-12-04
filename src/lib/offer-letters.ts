@@ -159,6 +159,10 @@ export async function dispatchOfferLetterEmail(
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     accessToken = sessionData.session?.access_token || "";
+    if (!accessToken) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      accessToken = refreshed.session?.access_token || "";
+    }
   } catch {
     // Unauthenticated fallback will be rejected by server endpoint
   }

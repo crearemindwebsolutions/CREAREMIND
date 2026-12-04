@@ -75,7 +75,7 @@ function readEnvValue(env: unknown, key: string): string | undefined {
   return undefined;
 }
 
-const MAX_EMAIL_BODY_BYTES = 5 * 1024 * 1024; // 5 MB (supports A4 PDF attachment)
+const MAX_EMAIL_BODY_BYTES = 10 * 1024 * 1024; // 10 MB (supports A4 PDF attachment)
 const EMAIL_RATE_LIMIT_WINDOW_MS = 60_000;
 const EMAIL_RATE_LIMIT_MAX = 20;
 const emailRateBuckets = new Map<string, { count: number; resetAt: number }>();
