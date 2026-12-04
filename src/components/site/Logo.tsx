@@ -1,7 +1,7 @@
 import { BRAND } from "./data";
 
 export function LogoMark({
-  className = "h-5 w-auto lg:h-6",
+  className = "h-6 w-auto lg:h-8",
   variant = "white",
 }: {
   className?: string;
@@ -26,10 +26,10 @@ export function Logo({
   className?: string;
 }) {
   return (
-    <span className={`inline-flex items-center gap-2.5 ${className}`}>
+    <span className={`inline-flex items-center gap-3 ${className}`}>
       <LogoMark variant={variant} />
       <span
-        className={`whitespace-nowrap text-[15px] font-bold tracking-[0.08em] lg:text-[18px] ${
+        className={`whitespace-nowrap text-[17px] font-bold tracking-[0.08em] lg:text-[21px] ${
           variant === "black" ? "text-neutral-900" : "text-white"
         }`}
         style={{ fontFamily: "Syne, sans-serif" }}

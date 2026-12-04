@@ -361,10 +361,10 @@ export function Header() {
             : "bg-black text-white border-b border-white/10 shadow-sm"
         }`}
       >
-        <div className="relative mx-auto grid h-16 max-w-[1920px] lg:h-20 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 md:px-8 lg:grid-cols-[1fr_auto_1fr]">
+        <div className="relative mx-auto grid h-20 max-w-[1920px] lg:h-24 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-6 md:px-10 lg:grid-cols-[1fr_auto_1fr]">
           
           {/* Left: Logo */}
-          <div className="relative h-9 min-w-0">
+          <div className="relative h-11 lg:h-12 min-w-0">
             <Link
               to="/"
               aria-label="Creare Mind home"
@@ -386,9 +386,9 @@ export function Header() {
           </div>
 
           {/* Center: Nav Items / Pill Tabs */}
-          <div className="relative hidden h-10 items-center justify-center lg:flex">
+          <div className="relative hidden h-12 items-center justify-center lg:flex">
             <nav
-              className={`flex items-center gap-1 transition-all duration-500 ease-expo ${
+              className={`flex items-center gap-2 transition-all duration-500 ease-expo ${
                 feature ? "pointer-events-none -translate-y-2 opacity-0" : "opacity-100"
               }`}
               aria-label="Main Navigation"
@@ -402,13 +402,13 @@ export function Header() {
                   e.stopPropagation();
                   setOpen(open === "Products" ? null : "Products");
                 }}
-                className={`flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium uppercase tracking-[0.05em] transition-colors ${
+                className={`flex items-center gap-1.5 px-4 py-2.5 text-[14px] xl:text-[15px] font-medium uppercase tracking-[0.05em] transition-colors ${
                   open === "Products" ? "text-white" : navInactive
                 }`}
               >
                 Products
                 <ChevronDown
-                  className={`h-3 w-3 transition-transform duration-200 ${
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
                     open === "Products" ? "rotate-180" : ""
                   }`}
                 />
@@ -418,7 +418,7 @@ export function Header() {
               <Link
                 to="/services"
                 onMouseEnter={() => setOpen(null)}
-                className={`px-3.5 py-2 text-[13px] font-medium uppercase tracking-[0.05em] transition-colors ${
+                className={`px-4 py-2.5 text-[14px] xl:text-[15px] font-medium uppercase tracking-[0.05em] transition-colors ${
                   path === "/services" ? navActive : navInactive
                 }`}
               >
@@ -429,7 +429,7 @@ export function Header() {
               <Link
                 to="/templates"
                 onMouseEnter={() => setOpen(null)}
-                className={`px-3.5 py-2 text-[13px] font-medium uppercase tracking-[0.05em] transition-colors ${
+                className={`px-4 py-2.5 text-[14px] xl:text-[15px] font-medium uppercase tracking-[0.05em] transition-colors ${
                   path === "/templates" ? navActive : navInactive
                 }`}
               >
@@ -440,7 +440,7 @@ export function Header() {
               <Link
                 to="/about"
                 onMouseEnter={() => setOpen(null)}
-                className={`px-3.5 py-2 text-[13px] font-medium uppercase tracking-[0.05em] transition-colors ${
+                className={`px-4 py-2.5 text-[14px] xl:text-[15px] font-medium uppercase tracking-[0.05em] transition-colors ${
                   path === "/about" ? navActive : navInactive
                 }`}
               >
@@ -451,7 +451,7 @@ export function Header() {
               <Link
                 to="/careers"
                 onMouseEnter={() => setOpen(null)}
-                className={`px-3.5 py-2 text-[13px] font-medium uppercase tracking-[0.05em] transition-colors ${
+                className={`px-4 py-2.5 text-[14px] xl:text-[15px] font-medium uppercase tracking-[0.05em] transition-colors ${
                   path === "/careers" ? navActive : navInactive
                 }`}
               >
@@ -467,12 +467,12 @@ export function Header() {
           </div>
 
           {/* Right: Log In / Profile & Get Started */}
-          <div className="flex items-center justify-end gap-2 sm:gap-3">
+          <div className="flex items-center justify-end gap-3 sm:gap-4">
             {!user ? (
               <Link
                 to="/auth"
                 search={{ redirect: "/services" }}
-                className={`hidden text-[13px] font-medium uppercase tracking-[0.04em] transition-colors sm:inline text-white/85 hover:text-white ${
+                className={`hidden text-[14px] font-medium uppercase tracking-[0.04em] transition-colors sm:inline text-white/85 hover:text-white ${
                   feature ? "opacity-0" : ""
                 }`}
               >
@@ -481,7 +481,7 @@ export function Header() {
             ) : (
               <Link
                 to="/profile"
-                className={`group relative flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full border transition-all duration-300 focus:outline-none border-white/30 bg-white/10 text-white hover:border-white hover:bg-white hover:text-black ${
+                className={`group relative flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full border transition-all duration-300 focus:outline-none border-white/30 bg-white/10 text-white hover:border-white hover:bg-white hover:text-black ${
                   feature || mobile ? "hidden sm:flex" : ""
                 }`}
                 aria-label="View Account Profile"
@@ -493,7 +493,7 @@ export function Header() {
 
             <Link
               to="/contact"
-              className={`hidden sm:inline-flex items-center justify-center rounded-none px-4 py-2 sm:px-5 sm:py-2.5 text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.06em] transition-all shadow-sm bg-white text-black hover:bg-neutral-200 ${
+              className={`hidden sm:inline-flex items-center justify-center rounded-none px-5 py-2.5 sm:px-6 sm:py-3 text-[13px] sm:text-[14px] font-bold uppercase tracking-[0.06em] transition-all shadow-sm bg-white text-black hover:bg-neutral-200 ${
                 feature || mobile ? "opacity-0 pointer-events-none" : ""
               }`}
             >

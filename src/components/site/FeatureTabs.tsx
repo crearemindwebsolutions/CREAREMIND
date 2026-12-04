@@ -350,7 +350,7 @@ export function FeatureTabs() {
   }, [isPlaying, isHovered, isTouching, isVisible, active, items.length]);
 
   return (
-    <section ref={sectionRef} className="relative bg-paper text-ink py-20 md:py-28 overflow-hidden">
+    <section ref={sectionRef} className="relative bg-paper text-ink py-20 md:py-28 overflow-x-clip">
       {/* Squarespace Headline & Subtitle */}
       <div data-reveal="stagger" className="px-5 text-center max-w-4xl mx-auto">
         <h2 className="text-4xl font-normal text-ink md:text-5xl lg:text-[54px] tracking-tight font-sans">
@@ -372,6 +372,7 @@ export function FeatureTabs() {
         >
           <Tabs
             tabs={vercelTabs}
+            variant="light"
             activeTab={String(active)}
             onTabChange={(tabId) => toCard(Number(tabId))}
           />

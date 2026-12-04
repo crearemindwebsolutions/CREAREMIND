@@ -9,6 +9,7 @@ import { Cta } from "@/components/site/Cta";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { HomeSkeleton } from "@/components/ui/SiteSkeletons";
 import AnimatedGradient from "@/components/ui/animated-gradient";
+import { ProjectDeck } from "@/components/ui/scroll-stacking-cards";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -69,6 +70,7 @@ function Index() {
         </div>
         <FeatureTabs />
         <FeatureCards />
+        <ProjectDeck ground="#ffffff" className="bg-paper" />
         <GetStarted />
         <ImageStreamSection />
         <Cta />
