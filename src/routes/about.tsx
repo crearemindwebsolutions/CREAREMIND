@@ -1,51 +1,38 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-  Sparkles,
   ShieldCheck,
   Code2,
-  Database,
-  Workflow,
-  Rocket,
-  Cpu,
-  Layers,
-  Globe2,
   CheckCircle2,
   ArrowRight,
-  Linkedin,
-  Mail,
-  Instagram,
-  ExternalLink,
   HeartHandshake,
   Zap,
+  Building2,
 } from "lucide-react";
 import WavyBackground from "@/components/ui/blue-meshy-background";
 import { GetStartedLink } from "@/components/site/GetStartedLink";
-
-import founderGowthaman from "@/assets/team/founder-gowthaman.png";
-import cofounderDheepan from "@/assets/team/cofounder-dheepan-raj.jpg";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
-      { title: "About Us — Creare Mind | Founders & Engineering Studio" },
+      { title: "About Us — Creare Mind | Software Development & Engineering Studio" },
       {
         name: "description",
         content:
-          "Meet the founders and team behind Creare Mind (crearemind.in) — Gowthaman & Dheepan Raj. High-velocity software development, mobile apps, shop billing POS, and creative media.",
+          "Learn about Creare Mind (crearemind.in) — a software engineering studio building custom websites, mobile apps, shop billing POS systems, and creative digital products.",
       },
       {
         name: "keywords",
         content:
-          "About Creare Mind, Creare Mind founders, Gowthaman, Dheepan Raj, software engineering studio India, crearemind team",
+          "About Creare Mind, software engineering studio India, custom software development, mobile apps, shop billing POS, crearemind",
       },
       { property: "og:site_name", content: "Creare Mind" },
-      { property: "og:title", content: "About Us — Creare Mind Leadership & Engineering" },
+      { property: "og:title", content: "About Us — Creare Mind Engineering Studio" },
       {
         property: "og:description",
         content:
-          "Meet the founders and engineering studio behind Creare Mind. High-velocity software development, mobile apps, shop billing POS, and creative media.",
+          "Learn about Creare Mind. High-velocity software development, mobile apps, shop billing POS, and creative media.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: `${SITE_URL}/about` },
@@ -54,7 +41,7 @@ export const Route = createFileRoute("/about")({
       { name: "twitter:title", content: "About Us — Creare Mind" },
       {
         name: "twitter:description",
-        content: "Discover the vision, founders, and engineering philosophy behind Creare Mind.",
+        content: "Discover the vision, values, and engineering philosophy behind Creare Mind.",
       },
       { name: "twitter:image", content: DEFAULT_OG_IMAGE },
     ],
@@ -65,68 +52,6 @@ export const Route = createFileRoute("/about")({
   component: AboutPage,
   pendingComponent: PageSkeleton,
 });
-
-interface Founder {
-  name: string;
-  role: string;
-  badge: string;
-  tagline: string;
-  image: string;
-  bio: string;
-  quote?: string;
-  quoteDesc?: string;
-  focus: string[];
-  linkedin?: string;
-  instagram?: string;
-  email: string;
-}
-
-const FOUNDERS: Founder[] = [
-  {
-    name: "Gowthaman PR",
-    role: "Founder & Chief Executive Officer (CEO)",
-    badge: "FOUNDER & CEO",
-    tagline: "Founder & Visionary • Creare Mind",
-    image: founderGowthaman,
-    quote: "Building the future of brands. One vision at a time.",
-    quoteDesc:
-      "Software is the ultimate competitive advantage for modern businesses. We don't build generic templates; we engineer robust digital engines that give our clients absolute market authority.",
-    bio: "Gowthaman PR founded Creare Mind with a singular conviction: to engineer high-velocity digital products, enterprise platforms, and brand systems that give ambitious companies absolute market authority. Combining deep expertise in enterprise product strategy, cloud architecture, and client digital transformation, he directs the firm's long-term vision, design standards, and direct client partnerships worldwide. Under his leadership, Creare Mind has delivered 120+ production-grade software platforms across physical retail shops, modern healthcare networks, e-commerce brands, and high-growth startups.",
-    focus: [
-      "Product Strategy",
-      "Enterprise Cloud Architecture",
-      "Brand Systems & Narrative",
-      "POS Billing Engineering",
-      "System Scalability",
-      "Client Growth Operations",
-    ],
-    linkedin: "https://www.linkedin.com/company/creare-mind/",
-    instagram: "https://www.instagram.com/crearemind.in",
-    email: "crearemindwebsolutions@gmail.com",
-  },
-  {
-    name: "Dheepan Raj",
-    role: "Co-Founder & Strategic Director",
-    badge: "CO-FOUNDER & STRATEGIC DIRECTOR",
-    tagline: "Co-Founder & Strategy Leader • Creare Mind",
-    image: cofounderDheepan,
-    quote: "Turning bold ideas into real impact. The strategy behind the vision.",
-    quoteDesc:
-      "Execution turns vision into market dominance. At Creare Mind, we don't just craft ideas — we engineer strategic operations, resilient commercial infrastructure, and high-conversion client growth systems that deliver tangible business impact.",
-    bio: "Dheepan Raj co-founded Creare Mind to turn ambitious concepts into scalable, revenue-generating commercial reality. Orchestrating strategic client operations, partnership ecosystems, and project delivery architectures, he ensures every engineering deployment creates real measurable value for our partners.",
-    focus: [
-      "Strategic Growth & Operations",
-      "Business Architecture",
-      "Client Partnership Ecosystems",
-      "Product Delivery Cadence",
-      "Commercial Scaling",
-      "Operational Excellence",
-    ],
-    linkedin: "https://www.linkedin.com/company/creare-mind/",
-    instagram: "https://www.instagram.com/crearemind.in",
-    email: "crearemindwebsolutions@gmail.com",
-  },
-];
 
 const VALUES = [
   {
@@ -154,141 +79,21 @@ const VALUES = [
 export function AboutPage() {
   return (
     <div className="bg-paper text-ink">
-      {/* ─── Founders & Executive Leadership (Editorial Poster Showcase) ─── */}
-      <section className="relative overflow-hidden bg-[#FAF8F5] text-ink px-5 pt-24 sm:pt-28 md:pt-32 pb-16 md:pb-24">
-        {/* Soft, warm ambient peach & champagne glow orbs matching the poster */}
+      {/* ─── Company Overview Header ─── */}
+      <section className="relative overflow-hidden bg-[#FAF8F5] text-ink px-5 pt-28 sm:pt-32 pb-12 md:pb-16">
         <div className="pointer-events-none absolute -top-32 -right-32 h-96 w-96 rounded-full bg-gradient-to-br from-[#FDE8DF]/70 via-[#F7DED4]/40 to-transparent blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 -left-32 h-96 w-96 rounded-full bg-gradient-to-tr from-[#FDE8DF]/60 via-[#F7DED4]/30 to-transparent blur-3xl" />
-
         <div className="relative mx-auto max-w-[1360px]">
-          {/* Section Header */}
-          <div className="max-w-2xl mb-12 sm:mb-16">
+          <div className="max-w-3xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-black/5 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-neutral-700">
-              <Sparkles className="h-3 w-3 text-neutral-800" />
-              Leadership & Vision
+              <Building2 className="h-3 w-3 text-neutral-800" />
+              About Creare Mind
             </span>
-            <h2 className="mt-3 text-3xl font-medium tracking-tight sm:text-4xl md:text-5xl font-serif">
-              Meet our founder & leadership
-            </h2>
-            <p className="mt-2.5 text-xs sm:text-sm text-neutral-600 sm:text-base leading-relaxed">
-              Architects and strategists with hands-on experience scaling systems from zero to
-              millions of transactions.
+            <h1 className="mt-4 text-3xl font-medium tracking-tight sm:text-5xl md:text-6xl font-serif leading-[1.08]">
+              Engineering digital systems built for real-world scale.
+            </h1>
+            <p className="mt-4 text-sm sm:text-base text-neutral-600 leading-relaxed max-w-2xl">
+              Creare Mind is a software development and digital engineering studio building custom web platforms, mobile applications, shop billing POS systems, and creative digital experiences for ambitious businesses.
             </p>
-          </div>
-
-          {/* 2-Column Executive Leadership Grid */}
-          <div className="mb-14 grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 items-stretch">
-            {FOUNDERS.map((f) => (
-              <div
-                key={f.name}
-                className="group flex flex-col justify-between overflow-hidden rounded-2xl sm:rounded-3xl border border-black/10 bg-white/70 backdrop-blur-md p-6 sm:p-8 shadow-[0_20px_50px_-20px_rgba(0,0,0,0.08)] transition-all duration-300 hover:shadow-[0_25px_60px_-15px_rgba(0,0,0,0.14)] hover:border-black/20"
-              >
-                <div>
-                  {/* Poster Showcase Card */}
-                  <div className="group/poster relative mx-auto w-full max-w-[420px] overflow-hidden rounded-2xl border border-black/10 bg-[#FAF8F5] shadow-[0_15px_35px_-15px_rgba(0,0,0,0.12)] transition-all duration-500 hover:shadow-[0_25px_50px_-15px_rgba(0,0,0,0.2)]">
-                    {/* Subtle poster ambient background glow */}
-                    <div className="pointer-events-none absolute top-0 right-0 h-36 w-36 rounded-full bg-[#FDE8DF]/80 blur-2xl" />
-                    <div className="pointer-events-none absolute bottom-0 left-0 h-36 w-36 rounded-full bg-[#FDE8DF]/70 blur-2xl" />
-
-                    {/* Poster Image */}
-                    <div className="relative aspect-[685/845] w-full overflow-hidden bg-[#FAF8F5]">
-                      <img
-                        src={f.image}
-                        alt={`${f.name} — ${f.badge} of Creare Mind`}
-                        className="h-full w-full object-cover transition-transform duration-700 ease-expo group-hover/poster:scale-[1.02]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Identity Header */}
-                  <div className="mt-6 sm:mt-7">
-                    <div className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-black/5 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-neutral-800">
-                      {f.badge}
-                    </div>
-                    <h3 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight text-neutral-900">
-                      {f.name}
-                    </h3>
-                    <p className="mt-1 text-xs font-mono uppercase tracking-[0.2em] text-neutral-500">
-                      {f.tagline}
-                    </p>
-                  </div>
-
-                  {/* Narrative Bio */}
-                  <p className="mt-5 text-xs sm:text-sm md:text-base text-neutral-600 leading-relaxed">
-                    {f.bio}
-                  </p>
-
-                  {/* Core Areas of Mastery */}
-                  <div className="mt-5">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-500 block mb-2">
-                      Core Areas of Mastery
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {f.focus.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-full border border-black/10 bg-white px-3 py-1 text-xs font-medium text-neutral-800 shadow-2xs"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Direct Action Bar: Icon Buttons & Direct Connect Link */}
-                <div className="mt-6 pt-5 border-t border-black/10 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    {f.email && (
-                      <a
-                        href={`mailto:${f.email}`}
-                        aria-label={`Email ${f.name}`}
-                        title={`Email ${f.name}`}
-                        className="grid h-10 w-10 place-items-center rounded-full border border-black/15 bg-white text-neutral-700 transition-colors hover:bg-neutral-900 hover:text-white shadow-2xs"
-                      >
-                        <Mail className="h-4 w-4" />
-                      </a>
-                    )}
-
-                    {f.linkedin && (
-                      <a
-                        href={f.linkedin}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="LinkedIn"
-                        title="LinkedIn"
-                        className="grid h-10 w-10 place-items-center rounded-full border border-black/15 bg-white text-neutral-700 transition-colors hover:bg-neutral-900 hover:text-white shadow-2xs"
-                      >
-                        <Linkedin className="h-4 w-4" />
-                      </a>
-                    )}
-
-                    {f.instagram && (
-                      <a
-                        href={f.instagram}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="Instagram"
-                        title="Instagram"
-                        className="grid h-10 w-10 place-items-center rounded-full border border-black/15 bg-white text-neutral-700 transition-colors hover:bg-neutral-900 hover:text-white shadow-2xs"
-                      >
-                        <Instagram className="h-4 w-4" />
-                      </a>
-                    )}
-                  </div>
-
-                  {f.email && (
-                    <a
-                      href={`mailto:${f.email}`}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-800 hover:text-black transition-colors"
-                    >
-                      Connect directly
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </a>
-                  )}
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </section>
@@ -359,8 +164,8 @@ export function AboutPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
             {[
               {
-                t: "Direct Founder Access",
-                d: "You speak directly with founders and senior engineers who build your system. No account managers playing telephone.",
+                t: "Direct Engineering Access",
+                d: "You speak directly with the senior engineers who build your system. No account managers playing telephone.",
               },
               {
                 t: "Strict Sprint Milestones",
