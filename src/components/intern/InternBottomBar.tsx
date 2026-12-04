@@ -1,13 +1,8 @@
 import React, { useState } from "react";
 import {
-  Pin,
-  MessageSquare,
-  Users,
   FileText,
   MessageCircle,
   HelpCircle,
-  Search,
-  Maximize2,
   X,
   Download,
   ShieldCheck,
@@ -20,26 +15,17 @@ import type { InternProfile } from "@/lib/intern-data";
 interface InternBottomBarProps {
   profile: InternProfile;
   onOpenHelp: () => void;
-  onOpenSearch: () => void;
+  onOpenSearch?: () => void;
 }
 
 export function InternBottomBar({
   profile,
   onOpenHelp,
-  onOpenSearch,
 }: InternBottomBarProps) {
   const [showOfferModal, setShowOfferModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackSent, setFeedbackSent] = useState(false);
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-    } else {
-      document.exitFullscreen().catch(() => {});
-    }
-  };
 
   const handleSendFeedback = (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,34 +41,7 @@ export function InternBottomBar({
   return (
     <>
       {/* Fixed Bottom Utility Bar in Creare Mind Colors */}
-      <footer className="fixed bottom-0 left-0 right-0 z-40 flex h-9 items-center justify-between border-t border-neutral-200/90 bg-white/95 px-3 sm:px-6 backdrop-blur-md text-[11px] font-medium text-neutral-600 select-none">
-        {/* Left Links */}
-        <div className="flex items-center gap-4 sm:gap-6">
-          <button
-            onClick={() => alert("My Pins: No pinned tasks yet.")}
-            className="flex items-center gap-1.5 hover:text-neutral-900 transition-colors cursor-pointer"
-          >
-            <Pin className="h-3.5 w-3.5 text-neutral-400" />
-            <span className="hidden xs:inline">My Pins</span>
-          </button>
-
-          <button
-            onClick={() => alert("Chats: Instant messaging with team mentors is active.")}
-            className="flex items-center gap-1.5 hover:text-neutral-900 transition-colors cursor-pointer"
-          >
-            <MessageSquare className="h-3.5 w-3.5 text-neutral-400" />
-            <span>Chats</span>
-          </button>
-
-          <button
-            onClick={() => alert("Contacts: Studio leadership and peer interns directory.")}
-            className="flex items-center gap-1.5 hover:text-neutral-900 transition-colors cursor-pointer"
-          >
-            <Users className="h-3.5 w-3.5 text-neutral-400" />
-            <span className="hidden sm:inline">Contacts</span>
-          </button>
-        </div>
-
+      <footer className="fixed bottom-0 left-0 right-0 z-40 flex h-9 items-center justify-end border-t border-neutral-200/90 bg-white/95 px-3 sm:px-6 backdrop-blur-md text-[11px] font-medium text-neutral-600 select-none">
         {/* Right Links */}
         <div className="flex items-center gap-3.5 sm:gap-5">
           {/* Offer Letter Status in Creare Mind Signature Styling */}
@@ -109,22 +68,6 @@ export function InternBottomBar({
           >
             <HelpCircle className="h-3.5 w-3.5 text-neutral-400" />
             <span className="hidden md:inline">Need Help?</span>
-          </button>
-
-          <button
-            onClick={onOpenSearch}
-            className="text-neutral-500 hover:text-neutral-900 cursor-pointer"
-            title="Search"
-          >
-            <Search className="h-3.5 w-3.5" />
-          </button>
-
-          <button
-            onClick={toggleFullscreen}
-            className="text-neutral-500 hover:text-neutral-900 cursor-pointer"
-            title="Toggle Fullscreen"
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
           </button>
         </div>
       </footer>

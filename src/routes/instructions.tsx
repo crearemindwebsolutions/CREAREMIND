@@ -103,14 +103,6 @@ export function InstructionsPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Careers</span>
           </Link>
-
-          <Link
-            to="/internship-apply"
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#8B122B] hover:bg-[#730E23] px-4 py-1.5 text-xs font-semibold text-white transition-colors"
-          >
-            <span>Apply for Internship</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
         </div>
 
         <header className="space-y-4">
@@ -236,7 +228,7 @@ export function InstructionsPage() {
               </li>
             </ul>
             <p className="text-xs text-neutral-500 leading-relaxed pt-1">
-              Certificates are issued only after full task completion and evaluation.
+              Certificates are issued only after full task completion and evaluation, subject to a nominal ₹299 evaluation and certificate processing fee, with no additional charges for training or mentorship.
             </p>
           </div>
         </section>
