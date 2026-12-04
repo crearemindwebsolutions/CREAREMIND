@@ -244,7 +244,7 @@ export function AdminOfferLettersView({
         ? await reviseOfferLetter(revisingRecord, payload, adminEmail)
         : await issueAndSendOfferLetter(payload);
 
-      onOfferLettersChange([record, ...offerLetters]);
+      onOfferLettersChange([record, ...offerLetters.filter((o) => o.id !== record.id)]);
       setShowCreateModal(false);
       setRevisingRecord(null);
       setPreviewRecord(record);

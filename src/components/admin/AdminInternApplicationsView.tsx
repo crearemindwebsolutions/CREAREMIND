@@ -28,6 +28,9 @@ import { format8DigitUserId } from "@/lib/user-id";
 import { recordAdminLog } from "@/lib/admin-logs";
 import {
   issueAndSendOfferLetter,
+  dispatchOfferLetterEmail,
+  getStoredOfferLetters,
+  saveStoredOfferLetters,
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
 
@@ -49,6 +52,7 @@ export function AdminInternApplicationsView({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | ApplicationStatus>("ALL");
   const [refreshing, setRefreshing] = useState(false);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [selectedApp, setSelectedApp] = useState<InternshipApplication | null>(null);
 
   const handleRefresh = async () => {
@@ -74,6 +78,9 @@ export function AdminInternApplicationsView({
   };
 
   const handleApproveAndAppoint = async (app: InternshipApplication) => {
+    if (approvingId === app.id) return;
+    setApprovingId(app.id);
+
     const emailLower = app.email.trim().toLowerCase();
     const newIntern: ManagedUser = {
       id: format8DigitUserId(emailLower),
@@ -92,31 +99,63 @@ export function AdminInternApplicationsView({
       },
     };
 
-    await saveUserToCloud(newIntern);
+    // Optimistic instant UI update so approval never feels frozen
+    const updatedApp: InternshipApplication = { ...app, status: "Approved as Intern" };
+    onApplicationsChange(applications.map((a) => (a.id === app.id ? updatedApp : a)));
+    if (selectedApp?.id === app.id) setSelectedApp(updatedApp);
     onAppointInternUser(newIntern);
 
-    // Automatically issue Official Offer Letter & dispatch email to the approved intern
-    const { record, emailSent } = await issueAndSendOfferLetter({
-      candidateName: app.fullName,
-      candidateEmail: emailLower,
-      candidatePhone: app.contactNumber,
-      collegeName: app.collegeName,
-      domain: app.domain,
-      roleTitle: `${app.domain} Intern`,
-      applicationId: app.id,
-      sendEmail: true,
-    });
-    onOfferLetterIssued?.(record);
+    try {
+      // Persist intern, application status, and offer letter record in parallel without blocking on PDF email generation
+      const [, , offerResult] = await Promise.all([
+        saveUserToCloud(newIntern),
+        updateApplicationInCloud(updatedApp),
+        issueAndSendOfferLetter({
+          candidateName: app.fullName,
+          candidateEmail: emailLower,
+          candidatePhone: app.contactNumber,
+          collegeName: app.collegeName,
+          domain: app.domain,
+          roleTitle: `${app.domain} Intern`,
+          applicationId: app.id,
+          sendEmail: false,
+        }),
+      ]);
 
-    await handleStatusChange(app, "Approved as Intern");
-    if (emailSent) {
+      const { record } = offerResult;
+      onOfferLetterIssued?.(record);
+      recordAdminLog(
+        adminEmail,
+        "Approved Intern",
+        "Intern Applications",
+        `${app.fullName} (${app.id}) approved with Offer ID ${record.id}`
+      );
       toast.success(
-        `${app.fullName} approved as Intern & Offer Letter (${record.id}) emailed automatically!`
+        `${app.fullName} approved as Intern (${record.id})! Sending offer letter email in background...`
       );
-    } else {
-      toast.info(
-        `${app.fullName} approved as Intern & Offer Letter (${record.id}) generated! Open Offer Letters tab and click Gmail / Send Email to deliver.`
-      );
+      setApprovingId(null);
+
+      // Dispatch PDF + email in background so the UI stays instant
+      dispatchOfferLetterEmail(record)
+        .then((res) => {
+          if (res.sent) {
+            const sentRecord: OfferLetterRecord = { ...record, emailStatus: "Sent" };
+            const current = getStoredOfferLetters();
+            saveStoredOfferLetters([sentRecord, ...current.filter((o) => o.id !== sentRecord.id)]);
+            onOfferLetterIssued?.(sentRecord);
+            toast.success(`Offer Letter (${record.id}) emailed to ${app.fullName}!`);
+          } else {
+            toast.info(
+              `Offer Letter (${record.id}) saved! Open Offer Letters tab to send via Gmail / Email.`
+            );
+          }
+        })
+        .catch(() => {
+          toast.info(`Offer Letter (${record.id}) saved! Open Offer Letters tab to send email.`);
+        });
+    } catch {
+      setApprovingId(null);
+      toast.error(`Failed to save approval for ${app.fullName}. Please try again.`);
     }
   };
 
@@ -363,11 +402,12 @@ export function AdminInternApplicationsView({
                 {app.status !== "Approved as Intern" && (
                   <button
                     type="button"
+                    disabled={approvingId === app.id}
                     onClick={() => handleApproveAndAppoint(app)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
-                    Approve as Intern
+                    {approvingId === app.id ? "Approving..." : "Approve as Intern"}
                   </button>
                 )}
                 <select
@@ -474,11 +514,12 @@ export function AdminInternApplicationsView({
               {selectedApp.status !== "Approved as Intern" && (
                 <button
                   type="button"
+                  disabled={approvingId === selectedApp.id}
                   onClick={() => handleApproveAndAppoint(selectedApp)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Approve &amp; Appoint as Intern
+                  {approvingId === selectedApp.id ? "Approving..." : "Approve & Appoint as Intern"}
                 </button>
               )}
               <button

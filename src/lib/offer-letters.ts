@@ -289,45 +289,115 @@ export async function generateUniqueOfferId(): Promise<string> {
   return `CM-OFR-${Date.now().toString(36).toUpperCase()}-${randomHexSegment(4)}`;
 }
 
+export async function findExistingOfferForApplication(
+  applicationId?: string,
+  candidateEmail?: string,
+  domain?: string
+): Promise<OfferLetterRecord | null> {
+  const emailLower = candidateEmail?.trim().toLowerCase() || "";
+  const domainTrim = domain?.trim().toLowerCase() || "";
+  const local = getStoredOfferLetters();
+
+  if (applicationId) {
+    const byApp = local.find(
+      (o) => o.applicationId === applicationId && o.status !== "revoked"
+    );
+    if (byApp) return byApp;
+  }
+  if (emailLower) {
+    const byEmail = local.find(
+      (o) =>
+        o.candidateEmail.trim().toLowerCase() === emailLower &&
+        (!domainTrim || o.domain.trim().toLowerCase() === domainTrim) &&
+        o.status !== "revoked"
+    );
+    if (byEmail) return byEmail;
+  }
+
+  if (emailLower) {
+    try {
+      const { data } = await supabasePublic
+        .from("media")
+        .select("url")
+        .eq("resource_type", "intern_offer_letter")
+        .eq("original_filename", emailLower)
+        .order("created_at", { ascending: false })
+        .limit(10);
+      if (Array.isArray(data)) {
+        for (const row of data) {
+          if (!row.url) continue;
+          try {
+            const parsed = JSON.parse(row.url) as OfferLetterRecord;
+            if (!parsed || parsed.isDeleted || parsed.status === "revoked") continue;
+            if (applicationId && parsed.applicationId === applicationId) return parsed;
+            if (
+              parsed.candidateEmail?.trim().toLowerCase() === emailLower &&
+              (!domainTrim || parsed.domain?.trim().toLowerCase() === domainTrim)
+            ) {
+              return parsed;
+            }
+          } catch {}
+        }
+      }
+    } catch {}
+  }
+
+  return null;
+}
+
 export async function issueAndSendOfferLetter(
   input: IssueOfferLetterInput
 ): Promise<{ record: OfferLetterRecord; emailSent: boolean; emailError?: string }> {
-  const id = await generateUniqueOfferId();
-  const durationVal = input.duration?.trim() || "1 Month";
-  const issuedDate = formatOfferIssueDate(input.issuedDate || getTodayKolkataIsoDate());
+  const candidateEmailLower = input.candidateEmail.trim().toLowerCase();
+  const existing = !input.parentOfferId
+    ? await findExistingOfferForApplication(
+        input.applicationId,
+        candidateEmailLower,
+        input.domain
+      )
+    : null;
+
+  const id = existing ? existing.id : await generateUniqueOfferId();
+  const durationVal = input.duration?.trim() || existing?.duration || "1 Month";
+  const issuedDate = existing?.issuedDate || formatOfferIssueDate(input.issuedDate || getTodayKolkataIsoDate());
   const rawStart = input.startDate?.trim() || "2026-12-10";
-  const startDate = formatOfferPeriodDate(rawStart);
+  const startDate = input.startDate ? formatOfferPeriodDate(rawStart) : (existing?.startDate || formatOfferPeriodDate(rawStart));
   const rawEnd =
     input.endDate?.trim() ||
     suggestEndDateIso(rawStart, durationVal) ||
     "2027-01-10";
-  const endDate = formatOfferPeriodDate(rawEnd);
-  const lifecycleStatus: OfferLetterLifecycleStatus = input.status || "issued";
+  const endDate = input.endDate ? formatOfferPeriodDate(rawEnd) : (existing?.endDate || formatOfferPeriodDate(rawEnd));
+  const lifecycleStatus: OfferLetterLifecycleStatus = input.status || existing?.status || "issued";
 
   const record: OfferLetterRecord = {
     id,
-    internId: input.internId?.trim() || undefined,
+    internId: input.internId?.trim() || existing?.internId || undefined,
     candidateName: input.candidateName.trim(),
-    candidateEmail: input.candidateEmail.trim().toLowerCase(),
-    candidatePhone: input.candidatePhone?.trim() || "—",
-    collegeName: input.collegeName?.trim() || "—",
+    candidateEmail: candidateEmailLower,
+    candidatePhone: input.candidatePhone?.trim() || existing?.candidatePhone || "—",
+    collegeName: input.collegeName?.trim() || existing?.collegeName || "—",
     domain: input.domain.trim(),
     roleTitle: input.roleTitle?.trim() || `${input.domain.trim()} Intern`,
     duration: durationVal,
     startDate,
     endDate,
-    stipend: input.stipend?.trim() || "(Performance based)",
-    workMode: input.workMode?.trim() || "Virtual",
-    mentorName: input.mentorName?.trim() || "Gowthaman PR",
+    stipend: input.stipend?.trim() || existing?.stipend || "(Performance based)",
+    workMode: input.workMode?.trim() || existing?.workMode || "Virtual",
+    mentorName: input.mentorName?.trim() || existing?.mentorName || "Gowthaman PR",
     issuedDate,
     sentFrom: CAREER_SENDER_EMAIL,
-    applicationId: input.applicationId,
-    emailStatus: lifecycleStatus === "draft" ? "Draft" : "Pending Activation",
+    applicationId: input.applicationId || existing?.applicationId,
+    emailStatus:
+      existing?.emailStatus === "Sent"
+        ? "Sent"
+        : lifecycleStatus === "draft"
+          ? "Draft"
+          : "Pending Activation",
     status: lifecycleStatus,
-    version: input.version || 1,
+    version: input.version || existing?.version || 1,
     parentOfferId: input.parentOfferId,
-    createdBy: input.createdBy,
-    customNote: input.customNote?.trim() || undefined,
+    createdBy: input.createdBy || existing?.createdBy,
+    customNote: input.customNote?.trim() || existing?.customNote || undefined,
     timestamp: Date.now(),
   };
 
@@ -337,12 +407,12 @@ export async function issueAndSendOfferLetter(
     const dispatchResult = await dispatchOfferLetterEmail(record);
     emailSent = dispatchResult.sent;
     emailError = dispatchResult.reason;
-    record.emailStatus = emailSent ? "Sent" : "Pending Activation";
+    record.emailStatus = emailSent ? "Sent" : existing?.emailStatus || "Pending Activation";
   }
 
-  // Persist to local cache
+  // Persist to local cache (deduplicated by Offer ID)
   const current = getStoredOfferLetters();
-  saveStoredOfferLetters([record, ...current]);
+  saveStoredOfferLetters([record, ...current.filter((o) => o.id !== record.id)]);
 
   // Persist to Supabase cloud
   try {

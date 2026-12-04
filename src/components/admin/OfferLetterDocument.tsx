@@ -191,7 +191,11 @@ export const OfferLetterDocument = forwardRef<HTMLDivElement, OfferLetterDocumen
                 <img
                   src="/offer-assets/gowthaman-signature.png"
                   alt="Gowthaman PR Signature"
-                  className="mx-auto h-[54px] w-auto object-contain mix-blend-multiply"
+                  width={130}
+                  height={54}
+                  loading="eager"
+                  decoding="sync"
+                  className="mx-auto h-[54px] w-[130px] object-contain mix-blend-multiply"
                 />
                 <p className="text-[16px] font-bold text-[#111111] leading-[1.25] mt-[4px]">
                   Gowthaman PR
@@ -202,16 +206,24 @@ export const OfferLetterDocument = forwardRef<HTMLDivElement, OfferLetterDocumen
               </div>
 
               {/* Official Seals: Company Stamp + MSME Badge */}
-              <div className="flex items-center gap-[30px] pr-[12px]">
+              <div className="flex items-center gap-[30px] pr-[12px] shrink-0">
                 <img
                   src="/offer-assets/company-stamp.jpg"
                   alt="Creare Mind Web Solutions Seal"
+                  width={112}
+                  height={112}
+                  loading="eager"
+                  decoding="sync"
                   className="h-[112px] w-[112px] shrink-0 object-contain mix-blend-multiply"
                 />
                 <img
                   src="/offer-assets/msme-badge.png"
                   alt="MSME Registered"
-                  className="h-[112px] w-auto shrink-0 object-contain mix-blend-multiply"
+                  width={140}
+                  height={112}
+                  loading="eager"
+                  decoding="sync"
+                  className="h-[112px] w-[140px] shrink-0 object-contain mix-blend-multiply"
                 />
               </div>
             </div>
