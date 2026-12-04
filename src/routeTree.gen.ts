@@ -16,6 +16,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CareersRouteImport } from './routes/careers'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as InstructionsRouteImport } from './routes/instructions'
 import { Route as InternRouteImport } from './routes/intern'
 import { Route as InternshipApplyRouteImport } from './routes/internship-apply'
 import { Route as MediaRouteImport } from './routes/media'
@@ -60,6 +61,11 @@ const CareersRoute = CareersRouteImport.update({
 const ContactRoute = ContactRouteImport.update({
   id: '/contact',
   path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InstructionsRoute = InstructionsRouteImport.update({
+  id: '/instructions',
+  path: '/instructions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InternRoute = InternRouteImport.update({
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/careers': typeof CareersRoute
   '/contact': typeof ContactRoute
+  '/instructions': typeof InstructionsRoute
   '/intern': typeof InternRoute
   '/internship-apply': typeof InternshipApplyRoute
   '/media': typeof MediaRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/careers': typeof CareersRoute
   '/contact': typeof ContactRoute
+  '/instructions': typeof InstructionsRoute
   '/intern': typeof InternRoute
   '/internship-apply': typeof InternshipApplyRoute
   '/media': typeof MediaRoute
@@ -160,6 +168,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/careers': typeof CareersRoute
   '/contact': typeof ContactRoute
+  '/instructions': typeof InstructionsRoute
   '/intern': typeof InternRoute
   '/internship-apply': typeof InternshipApplyRoute
   '/media': typeof MediaRoute
@@ -181,6 +190,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/careers'
     | '/contact'
+    | '/instructions'
     | '/intern'
     | '/internship-apply'
     | '/media'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/careers'
     | '/contact'
+    | '/instructions'
     | '/intern'
     | '/internship-apply'
     | '/media'
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/careers'
     | '/contact'
+    | '/instructions'
     | '/intern'
     | '/internship-apply'
     | '/media'
@@ -239,6 +251,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   CareersRoute: typeof CareersRoute
   ContactRoute: typeof ContactRoute
+  InstructionsRoute: typeof InstructionsRoute
   InternRoute: typeof InternRoute
   InternshipApplyRoute: typeof InternshipApplyRoute
   MediaRoute: typeof MediaRoute
@@ -300,6 +313,13 @@ declare module '@tanstack/react-router' {
       path: '/contact'
       fullPath: '/contact'
       preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/instructions': {
+      id: '/instructions'
+      path: '/instructions'
+      fullPath: '/instructions'
+      preLoaderRoute: typeof InstructionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/intern': {
@@ -383,6 +403,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   CareersRoute: CareersRoute,
   ContactRoute: ContactRoute,
+  InstructionsRoute: InstructionsRoute,
   InternRoute: InternRoute,
   InternshipApplyRoute: InternshipApplyRoute,
   MediaRoute: MediaRoute,

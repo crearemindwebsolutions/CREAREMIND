@@ -832,36 +832,8 @@ function ProfilePage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-                <div className="rounded-xl border border-ink/10 bg-paper-2/50 p-4">
-                  <div className="flex items-center gap-2">
-                    <Shield className="h-4 w-4 text-emerald-600" />
-                    <span className="text-xs font-medium text-ink-muted">Sign-in Method</span>
-                  </div>
-                  <p className="mt-1.5 font-semibold text-sm">
-                    {isGoogleUser ? "Google OAuth 2.0" : "Email & Strong Password"}
-                  </p>
-                  <p className="mt-1 text-[11px] text-ink-muted">
-                    {isGoogleUser
-                      ? "Authenticated via Google Single Sign-On"
-                      : "Secured with Argon2 / bcrypt password hashing"}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-ink/10 bg-paper-2/50 p-4">
-                  <div className="flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-emerald-600" />
-                    <span className="text-xs font-medium text-ink-muted">Session Status</span>
-                  </div>
-                  <p className="mt-1.5 font-semibold text-sm">Active & Encrypted</p>
-                  <p className="mt-1 text-[11px] text-ink-muted">
-                    SSL 256-bit encryption with Supabase JWT token refresh
-                  </p>
-                </div>
-              </div>
-
               {/* Password Change / Setup Form */}
-              <div className="border-t border-ink/10 pt-6">
+              <div>
                 <h3 className="text-base font-semibold tracking-tight">
                   {isGoogleUser ? "Set / Update Password" : "Change Password"}
                 </h3>
