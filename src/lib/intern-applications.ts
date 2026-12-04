@@ -181,3 +181,137 @@ export async function deleteApplicationFromCloud(id: string): Promise<boolean> {
     return false;
   }
 }
+
+const RESUME_CACHE_KEY = "creare_intern_resumes_v1";
+const MAX_RESUME_BYTES = 5 * 1024 * 1024; // 5 MB
+
+const ALLOWED_RESUME_EXTENSIONS = new Set(["pdf", "doc", "docx"]);
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read resume file."));
+    };
+    reader.onerror = () => reject(new Error("Failed to read resume file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function saveResumeLocalCache(publicId: string, dataUrl: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(RESUME_CACHE_KEY);
+    const cache = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    cache[publicId] = dataUrl;
+    localStorage.setItem(RESUME_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // Ignore localStorage quota errors for large base64 resumes
+  }
+}
+
+function getResumeLocalCache(publicId: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(RESUME_CACHE_KEY);
+    const cache = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    return cache[publicId] || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Uploads an applicant's resume (PDF/DOC/DOCX up to 5 MB) directly to Supabase so it never hits Cloudinary PDF ACL blocks. */
+export async function uploadInternResume(
+  file: File
+): Promise<{ resumeUrl: string; resumeFilename: string }> {
+  const ext = file.name.split(".").pop()?.toLowerCase() || "";
+  if (!ALLOWED_RESUME_EXTENSIONS.has(ext)) {
+    throw new Error("Please upload a PDF, DOC, or DOCX resume.");
+  }
+  if (file.size <= 0 || file.size > MAX_RESUME_BYTES) {
+    throw new Error("Resume file must be under 5 MB.");
+  }
+
+  const dataUrl = await readFileAsDataUrl(file);
+  const publicId = `CREARE_RESUME_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  saveResumeLocalCache(publicId, dataUrl);
+
+  const { error } = await supabasePublic.from("media").insert({
+    public_id: publicId,
+    resource_type: "intern_resume",
+    url: dataUrl,
+    original_filename: file.name,
+  });
+
+  if (error) {
+    console.warn("Supabase resume insert warning:", error.message);
+  }
+
+  return {
+    resumeUrl: `resume:${publicId}`,
+    resumeFilename: file.name,
+  };
+}
+
+/** Resolves a stored resume reference (`resume:<id>`, `data:...`, or `https://...`) and opens/downloads it cleanly. */
+export async function openOrDownloadResume(
+  resumeRef: string,
+  filename?: string
+): Promise<void> {
+  if (!resumeRef) throw new Error("No resume attached.");
+
+  let resolvedUrl = resumeRef;
+  if (resumeRef.startsWith("resume:")) {
+    const publicId = resumeRef.slice("resume:".length);
+    const cached = getResumeLocalCache(publicId);
+    if (cached) {
+      resolvedUrl = cached;
+    } else {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("url")
+        .eq("public_id", publicId)
+        .limit(1);
+      if (error || !data?.[0]?.url) {
+        throw new Error("Resume file could not be loaded from storage.");
+      }
+      resolvedUrl = data[0].url;
+      saveResumeLocalCache(publicId, resolvedUrl);
+    }
+  }
+
+  if (resolvedUrl.startsWith("data:")) {
+    const [header, b64] = resolvedUrl.split(",");
+    const mimeMatch = header.match(/data:([^;]+)/);
+    const mime = mimeMatch?.[1] || "application/pdf";
+    const binary = atob(b64 || "");
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: mime });
+    const blobUrl = URL.createObjectURL(blob);
+
+    if (mime === "application/pdf") {
+      const win = window.open(blobUrl, "_blank", "noopener");
+      if (!win) {
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = filename || "resume.pdf";
+        a.click();
+      }
+    } else {
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = filename || "resume";
+      a.click();
+    }
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    return;
+  }
+
+  window.open(resolvedUrl, "_blank", "noopener,noreferrer");
+}

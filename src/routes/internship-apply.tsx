@@ -20,9 +20,13 @@ import {
 import { toast } from "sonner";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
-import { submitInternshipApplication, INTERNSHIP_DOMAINS } from "@/lib/intern-applications";
+import {
+  submitInternshipApplication,
+  INTERNSHIP_DOMAINS,
+  uploadInternResume,
+  openOrDownloadResume,
+} from "@/lib/intern-applications";
 import { useSession } from "@/hooks/use-session";
-import { uploadToCloudinary } from "@/lib/cloudinary";
 
 export const Route = createFileRoute("/internship-apply")({
   head: () => ({
@@ -93,9 +97,9 @@ function InternshipApplyPage() {
     if (!file) return;
     setUploadingResume(true);
     try {
-      const uploaded = await uploadToCloudinary(file);
-      setResumeUrl(uploaded.secure_url);
-      setResumeFilename(file.name);
+      const uploaded = await uploadInternResume(file);
+      setResumeUrl(uploaded.resumeUrl);
+      setResumeFilename(uploaded.resumeFilename);
       toast.success("Resume uploaded successfully.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to upload resume.");
@@ -519,15 +523,18 @@ function InternshipApplyPage() {
                               <p className="text-xs font-semibold text-slate-900 truncate">
                                 {resumeFilename || "Resume attached"}
                               </p>
-                              <a
-                                href={resumeUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:underline font-medium"
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openOrDownloadResume(resumeUrl, resumeFilename).catch((err) =>
+                                    toast.error(err instanceof Error ? err.message : "Could not open resume.")
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:underline font-medium cursor-pointer"
                               >
                                 <span>View uploaded resume</span>
                                 <ExternalLink className="h-3 w-3" />
-                              </a>
+                              </button>
                             </div>
                           </div>
                           <button
@@ -564,7 +571,7 @@ function InternshipApplyPage() {
                                 {uploadingResume ? "Uploading resume..." : "Choose Resume (PDF, DOC, DOCX)"}
                               </p>
                               <p className="text-[11px] text-slate-400">
-                                Optional — helpful for faster shortlisting (max 25 MB)
+                                Optional — helpful for faster shortlisting (max 5 MB)
                               </p>
                             </div>
                           </div>

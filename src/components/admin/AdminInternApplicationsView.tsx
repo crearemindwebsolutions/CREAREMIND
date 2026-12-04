@@ -19,6 +19,7 @@ import {
   fetchApplicationsFromCloud,
   updateApplicationInCloud,
   deleteApplicationFromCloud,
+  openOrDownloadResume,
   type InternshipApplication,
   type ApplicationStatus,
 } from "@/lib/intern-applications";
@@ -334,15 +335,18 @@ export function AdminInternApplicationsView({
                     {app.collegeName} · {app.qualification} ({app.currentYear})
                   </span>
                   {app.resumeUrl && (
-                    <a
-                      href={app.resumeUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openOrDownloadResume(app.resumeUrl!, app.resumeFilename).catch((err) =>
+                          toast.error(err instanceof Error ? err.message : "Could not open resume.")
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
                     >
                       <Download className="h-3 w-3" />
                       Resume
-                    </a>
+                    </button>
                   )}
                 </div>
               </div>
@@ -450,15 +454,18 @@ export function AdminInternApplicationsView({
                       {selectedApp.resumeFilename || "Resume Document"}
                     </p>
                   </div>
-                  <a
-                    href={selectedApp.resumeUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shrink-0"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openOrDownloadResume(selectedApp.resumeUrl!, selectedApp.resumeFilename).catch((err) =>
+                        toast.error(err instanceof Error ? err.message : "Could not open resume.")
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white shrink-0 cursor-pointer"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Open Resume
-                  </a>
+                  </button>
                 </div>
               )}
             </div>
