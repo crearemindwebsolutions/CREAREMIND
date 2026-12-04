@@ -231,13 +231,6 @@ export function CareersPage() {
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link
-              to="/internship-apply"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#8B122B] hover:bg-[#730E23] px-6 py-3 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors"
-            >
-              <span>Apply for Internship</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
               to="/intern"
               className="inline-flex items-center gap-2 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-50 px-5 py-3 text-xs sm:text-sm font-semibold text-neutral-800 shadow-2xs transition-colors"
             >

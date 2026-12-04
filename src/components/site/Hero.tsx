@@ -184,6 +184,12 @@ export function Hero() {
           >
             Our Works
           </Link>
+          <Link
+            to="/careers"
+            className="inline-flex h-[48px] w-[190px] sm:w-[200px] items-center justify-center border text-[13px] sm:text-[14px] font-semibold uppercase tracking-wider backdrop-blur-sm transition-all active:scale-95 border-white/30 bg-white/10 text-white hover:bg-white hover:text-ink"
+          >
+            Careers
+          </Link>
         </div>
       </div>
 
