@@ -33,6 +33,8 @@ export interface InternshipApplication {
   referralSource: string;
   followedLinkedIn: string;
   joinedWhatsApp: string;
+  resumeUrl?: string;
+  resumeFilename?: string;
   paymentReferenceId?: string;
   paymentScreenshotUrl?: string;
   paymentMethod?: string;

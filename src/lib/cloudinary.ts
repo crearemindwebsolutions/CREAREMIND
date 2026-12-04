@@ -201,6 +201,8 @@ const ALLOWED_UPLOAD_MIME_TYPES = new Set([
   "video/webm",
   "video/quicktime",
   "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ]);
 
 const BLOCKED_UPLOAD_EXTENSIONS = new Set([

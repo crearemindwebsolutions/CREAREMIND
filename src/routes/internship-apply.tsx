@@ -8,17 +8,21 @@ import {
   CalendarDays,
   CheckCircle2,
   ExternalLink,
+  FileText,
   Laptop,
   Loader2,
   Lock,
   RotateCcw,
   Sparkles,
+  Trash2,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 import { submitInternshipApplication, INTERNSHIP_DOMAINS } from "@/lib/intern-applications";
 import { useSession } from "@/hooks/use-session";
+import { uploadToCloudinary } from "@/lib/cloudinary";
 
 export const Route = createFileRoute("/internship-apply")({
   head: () => ({
@@ -56,6 +60,9 @@ function InternshipApplyPage() {
   const [referralSource, setReferralSource] = useState("");
   const [followedLinkedIn, setFollowedLinkedIn] = useState("");
   const [joinedWhatsApp, setJoinedWhatsApp] = useState("");
+  const [resumeUrl, setResumeUrl] = useState("");
+  const [resumeFilename, setResumeFilename] = useState("");
+  const [uploadingResume, setUploadingResume] = useState(false);
 
   useEffect(() => {
     if (user?.email && !email) {
@@ -76,6 +83,25 @@ function InternshipApplyPage() {
     setReferralSource("");
     setFollowedLinkedIn("");
     setJoinedWhatsApp("");
+    setResumeUrl("");
+    setResumeFilename("");
+  };
+
+  const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploadingResume(true);
+    try {
+      const uploaded = await uploadToCloudinary(file);
+      setResumeUrl(uploaded.secure_url);
+      setResumeFilename(file.name);
+      toast.success("Resume uploaded successfully.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload resume.");
+    } finally {
+      setUploadingResume(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -117,6 +143,8 @@ function InternshipApplyPage() {
         referralSource,
         followedLinkedIn,
         joinedWhatsApp,
+        resumeUrl: resumeUrl || undefined,
+        resumeFilename: resumeFilename || undefined,
       });
       setSubmittedAppId(res.application.id);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -475,6 +503,76 @@ function InternshipApplyPage() {
                         placeholder="e.g., 3rd Year / Final Year"
                         className={inputClass}
                       />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className={labelClass}>
+                        Upload Resume / CV <span className="font-normal text-slate-400">(Optional)</span>
+                      </label>
+                      {resumeUrl ? (
+                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="h-10 w-10 rounded-xl bg-white border border-emerald-200 grid place-items-center shrink-0">
+                              <FileText className="h-4 w-4 text-emerald-700" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-slate-900 truncate">
+                                {resumeFilename || "Resume attached"}
+                              </p>
+                              <a
+                                href={resumeUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:underline font-medium"
+                              >
+                                <span>View uploaded resume</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </a>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResumeUrl("");
+                              setResumeFilename("");
+                            }}
+                            className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:text-red-600 hover:border-red-200 transition-colors cursor-pointer shrink-0"
+                            title="Remove resume"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="flex items-center justify-between gap-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 hover:bg-slate-50 hover:border-[#0F2744]/40 px-4 py-3.5 transition-colors cursor-pointer">
+                          <input
+                            type="file"
+                            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            onChange={handleResumeUpload}
+                            disabled={uploadingResume}
+                            className="hidden"
+                          />
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="h-9 w-9 rounded-xl bg-white border border-slate-200 grid place-items-center shrink-0 shadow-2xs">
+                              {uploadingResume ? (
+                                <Loader2 className="h-4 w-4 text-[#0F2744] animate-spin" />
+                              ) : (
+                                <Upload className="h-4 w-4 text-slate-700" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-slate-800">
+                                {uploadingResume ? "Uploading resume..." : "Choose Resume (PDF, DOC, DOCX)"}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                Optional — helpful for faster shortlisting (max 25 MB)
+                              </p>
+                            </div>
+                          </div>
+                          <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 shrink-0">
+                            Browse
+                          </span>
+                        </label>
+                      )}
                     </div>
                   </div>
                 </section>
