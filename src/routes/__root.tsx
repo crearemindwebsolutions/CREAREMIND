@@ -260,6 +260,7 @@ function RootComponent() {
 
 function RootThemedShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isRouting = useRouterState({ select: (s) => s.isLoading || s.status === "pending" });
   const isHome = pathname === "/";
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isInternRoute = pathname === "/intern" || pathname.startsWith("/intern/");
@@ -278,6 +279,12 @@ function RootThemedShell() {
   return (
     <>
       <GlobalUserSessionSync />
+      {isRouting && !isStandaloneApp && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-0 z-[10000] h-[2.5px] bg-gradient-to-r from-sky-400 via-white to-sky-400 animate-pulse"
+        />
+      )}
       {!isStandaloneApp && <SitePreloader />}
       {/* Smooth scroll and site header are disabled on admin and intern portals */}
       {!isStandaloneApp && <SmoothScroll />}

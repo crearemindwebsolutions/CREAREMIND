@@ -149,6 +149,124 @@ const EXPRESSIONS: ExprSpec[] = [
       `;
     },
   },
+  {
+    id: "love",
+    color: "#fb7185",
+    antennaSpeed: 1.8,
+    tilt: -3,
+    render(leftEl, rightEl, extrasEl) {
+      const heart = `
+        <path d="M 0 18 C -22 4, -24 -16, -10 -18 C -3 -19, 0 -12, 0 -12 C 0 -12, 3 -19, 10 -18 C 24 -16, 22 4, 0 18 Z"
+              fill="#fb7185"/>
+        <ellipse cx="-7" cy="-9" rx="3.5" ry="2" transform="rotate(-30 -7 -9)" fill="#ffe4e6" opacity="0.85"/>
+      `;
+      leftEl.innerHTML = heart;
+      rightEl.innerHTML = heart;
+      extrasEl.innerHTML = `
+        <ellipse cx="-56" cy="18" rx="12" ry="5.5" fill="#f43f5e" opacity="0.55"/>
+        <ellipse cx="56" cy="18" rx="12" ry="5.5" fill="#f43f5e" opacity="0.55"/>
+      `;
+    },
+  },
+  {
+    id: "surprised",
+    color: "#38bdf8",
+    antennaSpeed: 3.0,
+    tilt: 0,
+    render(leftEl, rightEl, extrasEl) {
+      const oEye = `
+        <circle cx="0" cy="0" r="19" fill="none" stroke="#38bdf8" stroke-width="6.5"/>
+        <circle cx="0" cy="0" r="6" fill="#e0f2fe"/>
+      `;
+      leftEl.innerHTML = oEye;
+      rightEl.innerHTML = oEye;
+      extrasEl.innerHTML = `<ellipse cx="0" cy="22" rx="7" ry="9" fill="none" stroke="#38bdf8" stroke-width="4"/>`;
+    },
+  },
+  {
+    id: "sleepy",
+    color: "#818cf8",
+    antennaSpeed: 0.3,
+    tilt: -6,
+    render(leftEl, rightEl, extrasEl) {
+      const lid = `
+        <path d="M -18 4 Q 0 14 18 4" fill="none" stroke="#818cf8" stroke-width="6.5" stroke-linecap="round"/>
+        <line x1="-19" y1="-2" x2="19" y2="-2" stroke="#818cf8" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+      `;
+      leftEl.innerHTML = lid;
+      rightEl.innerHTML = lid;
+      extrasEl.innerHTML = `
+        <text data-z="1" x="50" y="-14" fill="#a5b4fc" font-family="monospace" font-weight="bold" font-size="14">z</text>
+        <text data-z="2" x="62" y="-26" fill="#c7d2fe" font-family="monospace" font-weight="bold" font-size="18">Z</text>
+      `;
+    },
+  },
+  {
+    id: "dizzy",
+    color: "#34d399",
+    antennaSpeed: 2.2,
+    tilt: 7,
+    render(leftEl, rightEl, extrasEl) {
+      const spiral = `
+        <g data-spiral="1">
+          <path d="M 0 0 C 3 -3, 7 0, 5 5 C 2 10, -7 9, -9 2 C -11 -7, -2 -15, 8 -13 C 18 -10, 20 4, 13 13"
+                fill="none" stroke="#34d399" stroke-width="4.5" stroke-linecap="round"/>
+        </g>
+      `;
+      leftEl.innerHTML = spiral;
+      rightEl.innerHTML = spiral;
+      extrasEl.innerHTML = "";
+    },
+  },
+  {
+    id: "thinking",
+    color: "#38bdf8",
+    antennaSpeed: 1.5,
+    tilt: 6,
+    render(leftEl, rightEl, extrasEl) {
+      leftEl.innerHTML = `
+        <rect x="-14" y="-18" width="28" height="34" rx="14" fill="#38bdf8"/>
+        <circle cx="4" cy="-9" r="4.5" fill="#e0f2fe"/>
+      `;
+      rightEl.innerHTML = `
+        <rect x="-16" y="-4" width="32" height="10" rx="5" fill="#38bdf8"/>
+        <line x1="-18" y1="-13" x2="18" y2="-10" stroke="#7dd3fc" stroke-width="3.5" stroke-linecap="round"/>
+      `;
+      extrasEl.innerHTML = `
+        <circle data-load="1" cx="-14" cy="24" r="3.2" fill="#38bdf8"/>
+        <circle data-load="2" cx="0" cy="24" r="3.2" fill="#38bdf8" opacity="0.6"/>
+        <circle data-load="3" cx="14" cy="24" r="3.2" fill="#38bdf8" opacity="0.3"/>
+      `;
+    },
+  },
+  {
+    id: "laughing",
+    color: "#38bdf8",
+    antennaSpeed: 2.4,
+    tilt: 0,
+    render(leftEl, rightEl, extrasEl) {
+      leftEl.innerHTML = `<path d="M -16 -12 L 14 0 L -16 12" fill="none" stroke="#38bdf8" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+      rightEl.innerHTML = `<path d="M 16 -12 L -14 0 L 16 12" fill="none" stroke="#38bdf8" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+      extrasEl.innerHTML = `<path d="M -16 14 L 16 14 Q 0 32 -16 14 Z" fill="#38bdf8"/>`;
+    },
+  },
+  {
+    id: "curious",
+    color: "#38bdf8",
+    antennaSpeed: 1.4,
+    tilt: 9,
+    render(leftEl, rightEl, extrasEl) {
+      leftEl.innerHTML = `
+        <circle cx="0" cy="-2" r="20" fill="#38bdf8"/>
+        <circle cx="-6" cy="-8" r="6" fill="#e0f2fe"/>
+      `;
+      rightEl.innerHTML = `
+        <circle cx="0" cy="3" r="11" fill="#38bdf8"/>
+        <circle cx="-3" cy="0" r="3.5" fill="#e0f2fe"/>
+      `;
+      extrasEl.innerHTML = `<circle cx="14" cy="24" r="4" fill="none" stroke="#38bdf8" stroke-width="3"/>`;
+    },
+  },
 ];
 
 const ANGRY_EXPR: ExprSpec = {
@@ -173,17 +291,21 @@ const ANGRY_EXPR: ExprSpec = {
 
 const BLUSH_EXPR: ExprSpec = {
   id: "blush",
-  color: "#fb7185",
-  antennaSpeed: 1.8,
-  tilt: -3,
+  color: "#ff4d8d",
+  antennaSpeed: 2.0,
+  tilt: -5,
   render(leftEl, rightEl, extrasEl) {
-    const arc = `<path d="M -18 6 Q 0 -16 18 6" fill="none" stroke="#fda4af" stroke-width="7.5" stroke-linecap="round"/>`;
+    const arc = `<path d="M -18 4 Q 0 -15 18 4" fill="none" stroke="#ff7eb3" stroke-width="7.5" stroke-linecap="round"/>`;
     leftEl.innerHTML = arc;
     rightEl.innerHTML = arc;
     extrasEl.innerHTML = `
-      <ellipse cx="-54" cy="14" rx="13" ry="6" fill="#fb7185" opacity="0.72"/>
-      <ellipse cx="54" cy="14" rx="13" ry="6" fill="#fb7185" opacity="0.72"/>
-      <path d="M -8 18 Q 0 24 8 18" fill="none" stroke="#fda4af" stroke-width="3.5" stroke-linecap="round"/>
+      <ellipse cx="-54" cy="14" rx="15" ry="7.5" fill="#ff3b7f" opacity="0.9"/>
+      <ellipse cx="54" cy="14" rx="15" ry="7.5" fill="#ff3b7f" opacity="0.9"/>
+      <line x1="-60" y1="18" x2="-55" y2="10" stroke="#ffd1e3" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="-53" y1="18" x2="-48" y2="10" stroke="#ffd1e3" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="48" y1="18" x2="53" y2="10" stroke="#ffd1e3" stroke-width="2.2" stroke-linecap="round"/>
+      <line x1="55" y1="18" x2="60" y2="10" stroke="#ffd1e3" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M -7 18 Q 0 24 7 18" fill="none" stroke="#ff7eb3" stroke-width="3.5" stroke-linecap="round"/>
     `;
   },
 };
@@ -207,7 +329,6 @@ export function BoopBotMascot() {
   const tipRef = useRef<SVGGElement>(null);
   const haloRef = useRef<SVGCircleElement>(null);
   const particlesRef = useRef<SVGGElement>(null);
-  const cheekBlushRef = useRef<SVGGElement>(null);
 
   const paths = useMemo(
     () => ({
@@ -236,7 +357,6 @@ export function BoopBotMascot() {
     const antennaTip = tipRef.current;
     const antennaHalo = haloRef.current;
     const particlesLayer = particlesRef.current;
-    const cheekBlush = cheekBlushRef.current;
 
     if (
       !stage ||
@@ -255,8 +375,7 @@ export function BoopBotMascot() {
       !antennaStalkHi ||
       !antennaTip ||
       !antennaHalo ||
-      !particlesLayer ||
-      !cheekBlush
+      !particlesLayer
     ) {
       return;
     }
@@ -273,10 +392,10 @@ export function BoopBotMascot() {
     let isAngry = false;
     let isBlushing = false;
     let blushUntil = 0;
-    let nearMoveStreakMs = 0;
+    let nearMoveMs = 0;
     let lastNearMoveMs = 0;
-    let lastPointerX = 0;
-    let lastPointerY = 0;
+    let lastPointerX: number | null = null;
+    let lastPointerY: number | null = null;
     const clickTimestamps: number[] = [];
 
     const springs = {
@@ -409,55 +528,83 @@ export function BoopBotMascot() {
     const triggerBlushMode = (nowMs: number) => {
       if (!isBlushing) {
         BLUSH_EXPR.render(eyeLeft, eyeRight, visorExtras);
-        cheekBlush.setAttribute("opacity", "1");
-        springs.squash.impulse(1.5);
-        springs.bodyY.impulse(-60);
+        springs.squash.impulse(1.6);
+        springs.bodyY.impulse(-65);
+        springs.antennaX.impulse(110);
         spawnBurst(BLUSH_EXPR.color);
         playBotSound("hover");
       }
       isBlushing = true;
-      blushUntil = nowMs + 3000;
+      blushUntil = nowMs + 3500;
       cycleTimer = 0;
     };
 
-    const onPointerMove = (e: PointerEvent) => {
+    const updatePointerFromCoords = (clientX: number, clientY: number) => {
       const rect = stage.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      pointerNormX = Math.max(-1.2, Math.min(1.2, (e.clientX - cx) / (rect.width * 0.7)));
-      pointerNormY = Math.max(-1.2, Math.min(1.2, (e.clientY - cy) / (rect.height * 0.7)));
+      pointerNormX = Math.max(-1.2, Math.min(1.2, (clientX - cx) / (rect.width * 0.7)));
+      pointerNormY = Math.max(-1.2, Math.min(1.2, (clientY - cy) / (rect.height * 0.7)));
 
       if (isAngry) return;
 
-      const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
-      const nearRadius = Math.max(rect.width, rect.height) * 0.65;
-      const moved = Math.hypot(e.clientX - lastPointerX, e.clientY - lastPointerY);
-      lastPointerX = e.clientX;
-      lastPointerY = e.clientY;
+      const dist = Math.hypot(clientX - cx, clientY - cy);
+      const nearRadius = Math.max(rect.width, rect.height, 340) * 1.1;
+      const moved =
+        lastPointerX === null || lastPointerY === null
+          ? 2
+          : Math.hypot(clientX - lastPointerX, clientY - lastPointerY);
+      lastPointerX = clientX;
+      lastPointerY = clientY;
 
       const nowMs = performance.now();
-      if (dist <= nearRadius && moved > 1.2) {
-        if (lastNearMoveMs > 0 && nowMs - lastNearMoveMs <= 500) {
-          nearMoveStreakMs += nowMs - lastNearMoveMs;
-        } else {
-          nearMoveStreakMs = 0;
+      if (dist <= nearRadius) {
+        if (moved > 0) {
+          if (lastNearMoveMs > 0) {
+            const delta = nowMs - lastNearMoveMs;
+            if (delta <= 1200) {
+              nearMoveMs += delta;
+            } else {
+              nearMoveMs = 0;
+            }
+          }
+          lastNearMoveMs = nowMs;
+          if (nearMoveMs >= 3000) {
+            triggerBlushMode(nowMs);
+            nearMoveMs = 0;
+          }
         }
-        lastNearMoveMs = nowMs;
-
-        if (nearMoveStreakMs >= 3000) {
-          triggerBlushMode(nowMs);
-        }
-      } else if (dist > nearRadius) {
-        nearMoveStreakMs = 0;
+      } else {
+        nearMoveMs = 0;
         lastNearMoveMs = 0;
       }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      updatePointerFromCoords(e.clientX, e.clientY);
+    };
+
+    const onTouchMoveStage = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      updatePointerFromCoords(t.clientX, t.clientY);
+    };
+
+    const onTouchStartStage = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      updatePointerFromCoords(t.clientX, t.clientY);
+    };
+
+    const onTouchEndStage = () => {
+      pointerNormX = 0;
+      pointerNormY = 0;
     };
 
     const triggerAngryMode = (nowMs: number) => {
       isAngry = true;
       isBlushing = false;
-      cheekBlush.setAttribute("opacity", "0");
       angryUntil = nowMs + 3000;
       cycleTimer = 0;
       ANGRY_EXPR.render(eyeLeft, eyeRight, visorExtras);
@@ -510,6 +657,10 @@ export function BoopBotMascot() {
     stage.addEventListener("pointerenter", onPointerEnter);
     stage.addEventListener("pointerdown", onPointerDown);
     stage.addEventListener("pointerleave", onPointerLeave);
+    stage.addEventListener("touchstart", onTouchStartStage, { passive: true });
+    stage.addEventListener("touchmove", onTouchMoveStage, { passive: true });
+    stage.addEventListener("touchend", onTouchEndStage, { passive: true });
+    stage.addEventListener("touchcancel", onTouchEndStage, { passive: true });
 
     const io = new IntersectionObserver(
       ([entry]) => {
@@ -538,9 +689,8 @@ export function BoopBotMascot() {
 
         if (isBlushing && now >= blushUntil) {
           isBlushing = false;
-          nearMoveStreakMs = 0;
+          nearMoveMs = 0;
           lastNearMoveMs = 0;
-          cheekBlush.setAttribute("opacity", "0");
           cycleTimer = 0;
           applyExpression(0, true);
         }
@@ -634,6 +784,33 @@ export function BoopBotMascot() {
           eyeRight.setAttribute("transform", "translate(38, -4)");
         }
 
+        if (expr.id === "dizzy") {
+          const deg = (elapsed * 260) % 360;
+          eyesWrapper.querySelectorAll("[data-spiral]").forEach((s, idx) => {
+            s.setAttribute("transform", `rotate(${idx === 0 ? deg : -deg})`);
+          });
+        } else if (expr.id === "sleepy") {
+          const z1 = visorExtras.querySelector<SVGTextElement>('[data-z="1"]');
+          const z2 = visorExtras.querySelector<SVGTextElement>('[data-z="2"]');
+          if (z1 && z2) {
+            const f1 = (elapsed * 14) % 14;
+            const f2 = ((elapsed + 0.5) * 14) % 14;
+            z1.setAttribute("y", (-12 - f1).toFixed(1));
+            z1.setAttribute("opacity", (1 - f1 / 14).toFixed(2));
+            z2.setAttribute("y", (-22 - f2).toFixed(1));
+            z2.setAttribute("opacity", (1 - f2 / 14).toFixed(2));
+          }
+        } else if (expr.id === "thinking") {
+          for (let i = 1; i <= 3; i++) {
+            const dot = visorExtras.querySelector<SVGCircleElement>(`[data-load="${i}"]`);
+            if (dot) {
+              const wave = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(elapsed * 6 - i * 1.1));
+              dot.setAttribute("opacity", wave.toFixed(2));
+              dot.setAttribute("cy", (24 - wave * 3).toFixed(1));
+            }
+          }
+        }
+
         for (let i = particles.length - 1; i >= 0; i--) {
           const p = particles[i];
           p.life += dt;
@@ -663,6 +840,10 @@ export function BoopBotMascot() {
       stage.removeEventListener("pointerenter", onPointerEnter);
       stage.removeEventListener("pointerdown", onPointerDown);
       stage.removeEventListener("pointerleave", onPointerLeave);
+      stage.removeEventListener("touchstart", onTouchStartStage);
+      stage.removeEventListener("touchmove", onTouchMoveStage);
+      stage.removeEventListener("touchend", onTouchEndStage);
+      stage.removeEventListener("touchcancel", onTouchEndStage);
       particles.forEach((p) => p.el.remove());
       if (audioCtx) {
         audioCtx.close().catch(() => {});
@@ -684,7 +865,7 @@ export function BoopBotMascot() {
   return (
     <div
       ref={stageRef}
-      className="relative flex h-full w-full cursor-pointer select-none items-center justify-center overflow-visible"
+      className="relative flex h-full w-full cursor-pointer touch-none select-none items-center justify-center overflow-visible"
     >
       <svg
         viewBox="0 0 400 400"
@@ -780,10 +961,6 @@ export function BoopBotMascot() {
           <g>
             <path d={paths.body} fill={`url(#${bodyShellId})`} stroke={`url(#${bodyRimId})`} strokeWidth="3" />
             <path d="M -62 -92 Q 0 -106 62 -92" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth="4" strokeLinecap="round" />
-            <g ref={cheekBlushRef} opacity="0" style={{ transition: "opacity 240ms ease" }}>
-              <ellipse cx="-78" cy="48" rx="16" ry="9" fill="#fb7185" opacity="0.45" />
-              <ellipse cx="78" cy="48" rx="16" ry="9" fill="#fb7185" opacity="0.45" />
-            </g>
             <g transform="translate(0, 82)">
               <rect x="-26" y="-5" width="52" height="10" rx="5" fill="#cbd5e1" stroke="#94a3b8" strokeWidth="1" />
               <circle cx="-12" cy="0" r="2" fill="#64748b" />

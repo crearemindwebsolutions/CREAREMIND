@@ -499,8 +499,6 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
                     ? " (Paused)"
                     : avail.isFull
                     ? " (Slots Filled)"
-                    : avail.remaining !== null
-                    ? ` (${avail.remaining} slots left)`
                     : "";
                   return (
                     <option key={d.id} value={d.name} disabled={isDisabled}>

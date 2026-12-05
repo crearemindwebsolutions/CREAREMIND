@@ -6,6 +6,7 @@ import { useSiteContent, DEFAULT_SITE_CONTENT } from "@/lib/site-content";
 import { TEMPLATES } from "@/components/site/templates-data";
 import { AdaptiveMedia } from "@/components/ui/adaptive-media";
 import { BoopBotMascot } from "@/components/site/BoopBotMascot";
+import { RunningBoopBot } from "@/components/site/RunningBoopBot";
 
 function Thumbs({ items, cols = 3 }: { items: string[]; cols?: number }) {
   // Partition items across columns so each column shows distinct current templates
@@ -55,6 +56,13 @@ export function GetStarted() {
   const { content } = useSiteContent();
   const sectionRef = useRef<HTMLElement>(null);
   const [isVisible, setIsVisible] = useState(false);
+  const [botComingSoon, setBotComingSoon] = useState(false);
+
+  useEffect(() => {
+    if (!botComingSoon) return;
+    const timer = window.setTimeout(() => setBotComingSoon(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [botComingSoon]);
 
   // Dynamically resolve current templates: prioritize admin changes & active template datasets
   const currentTemplates = useMemo(() => {
@@ -113,31 +121,62 @@ export function GetStarted() {
       <div data-reveal="stagger" className="mx-auto mt-16 grid max-w-[900px] gap-10 md:grid-cols-2">
         {[
           { label: "Our Delivered Work & Services", d: "Explore our client apps, websites, shop billing systems, and creative media.", cta: "Explore our work", to: "/templates", search: undefined, cols: 3 },
-          { label: "Conversational AI & Automation", d: "Deploy a custom-trained AI chat bot for your website, WhatsApp, or support desk in days.", cta: "Build your AI bot", to: "/contact", search: undefined, cols: 1 },
+          { label: "Conversational AI & Automation", d: "Deploy a custom-trained AI chat bot for your website, WhatsApp, or support desk in days.", cta: "Chat with AI Bot", to: "/contact", search: undefined, cols: 1 },
         ].map((c) =>
           c.cols === 3 ? (
             <div
               key={c.label}
               className="flex min-h-[250px] md:min-h-[420px] items-center justify-center bg-transparent"
             >
-              <BoopBotMascot />
+              {botComingSoon ? (
+                <>
+                  <div className="flex h-full w-full items-center justify-center md:hidden">
+                    <BoopBotMascot />
+                  </div>
+                  <div className="hidden md:flex md:h-full md:w-full md:items-center md:justify-center">
+                    <RunningBoopBot className="h-auto w-full max-w-[390px] max-h-[390px]" />
+                  </div>
+                </>
+              ) : (
+                <BoopBotMascot />
+              )}
             </div>
           ) : (
-            <Link key={c.label} to={c.to} search={c.search} className="group overflow-hidden rounded-md bg-background text-foreground">
-              <div className="relative h-72 overflow-hidden">
-                <div className="absolute inset-0 flex flex-col justify-start gap-4 p-6">
-                  <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-5 py-4 text-2xl"><span className="flex items-end gap-1"><span className="h-5 w-5 rounded-full bg-foreground" /><span className="h-3 w-3 rounded-full bg-foreground" /></span>Creare AI Bot</div>
-                  {["24/7 Smart Support", "Instant Lead Capture", "Custom Knowledge Base"].map((q, i) => (
-                    <span key={q} className="w-fit rounded-full border px-4 py-2 text-sm text-muted-foreground" style={{ animation: `pop-in 600ms ${300 + i * 150}ms both cubic-bezier(.34,1.56,.64,1)` }}>{q}</span>
-                  ))}
+            <button
+              key={c.label}
+              type="button"
+              onClick={() => setBotComingSoon((prev) => !prev)}
+              className="group relative w-full cursor-pointer overflow-hidden rounded-md bg-background text-left text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/40"
+            >
+              {botComingSoon ? (
+                <div className="flex min-h-[388px] flex-col items-center justify-center gap-4 px-6 py-8 text-center">
+                  <div className="flex items-center justify-center md:hidden">
+                    <RunningBoopBot />
+                  </div>
+
+                  <div>
+                    <p className="text-xl md:text-3xl font-semibold tracking-tight text-foreground">Coming Soon</p>
+                    <p className="mt-1.5 text-xs md:text-sm text-muted-foreground">Creare AI Bot is sprinting your way</p>
+                  </div>
                 </div>
-                <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-background to-transparent" />
-              </div>
-              <div className="px-8 pb-10 text-center">
-                <p className="text-xs text-muted-foreground">{c.label}</p>
-                <p className="mt-4 inline-flex items-center gap-2 text-lg font-medium">{c.cta} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></p>
-              </div>
-            </Link>
+              ) : (
+                <>
+                  <div className="relative h-72 overflow-hidden">
+                    <div className="absolute inset-0 flex flex-col justify-start gap-4 p-6">
+                      <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-5 py-4 text-2xl"><span className="flex items-end gap-1"><span className="h-5 w-5 rounded-full bg-foreground" /><span className="h-3 w-3 rounded-full bg-foreground" /></span>Creare AI Bot</div>
+                      {["24/7 Smart Support", "Instant Lead Capture", "Custom Knowledge Base"].map((q, i) => (
+                        <span key={q} className="w-fit rounded-full border px-4 py-2 text-sm text-muted-foreground" style={{ animation: `pop-in 600ms ${300 + i * 150}ms both cubic-bezier(.34,1.56,.64,1)` }}>{q}</span>
+                      ))}
+                    </div>
+                    <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-background to-transparent" />
+                  </div>
+                  <div className="px-8 pb-10 text-center">
+                    <p className="text-xs text-muted-foreground">{c.label}</p>
+                    <p className="mt-4 inline-flex items-center gap-2 text-lg font-medium">{c.cta} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></p>
+                  </div>
+                </>
+              )}
+            </button>
           )
         )}
       </div>

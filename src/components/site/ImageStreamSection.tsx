@@ -1,14 +1,14 @@
 import { ArcGallery, type ArcItem } from "@/components/ui/arc-gallery";
 
 const WORK = [
-  { name: "Afterglow", line: "Identity and site for a night of dance, built around one long exposure.", photo: "violet-blur" },
-  { name: "Heat", line: "A booking site for a movement studio, with classes that fill themselves.", photo: "orange-dancers" },
-  { name: "Turn", line: "Season pages for a folk dance company, from the poster to the box office.", photo: "spinning-dress" },
-  { name: "Green Room", line: "A casting agency site that opens on the reel and gets out of the way.", photo: "green-dancer" },
-  { name: "Tide", line: "A swimwear shop that feels like the last hour on the beach.", photo: "beach-blur" },
-  { name: "Encore", line: "Listings and tickets for a dance hall, readable from the back row.", photo: "stage-dancers" },
-  { name: "Night Market", line: "Maps, stalls and opening times for a city market after dark.", photo: "neon-crowd" },
-  { name: "Procession", line: "A fashion lookbook told in long exposures, one frame at a time.", photo: "yellow-walk" },
+  { name: "Afterglow", line: "Night dance identity & site.", photo: "violet-blur" },
+  { name: "Heat", line: "Movement studio booking site.", photo: "orange-dancers" },
+  { name: "Turn", line: "Folk dance season & tickets.", photo: "spinning-dress" },
+  { name: "Green Room", line: "Reel-first casting agency.", photo: "green-dancer" },
+  { name: "Tide", line: "Coastal swimwear storefront.", photo: "beach-blur" },
+  { name: "Encore", line: "Live hall tickets & listings.", photo: "stage-dancers" },
+  { name: "Night Market", line: "City night market guide.", photo: "neon-crowd" },
+  { name: "Procession", line: "Editorial fashion lookbook.", photo: "yellow-walk" },
 ];
 
 const ITEMS: ArcItem[] = WORK.map((w) => ({
