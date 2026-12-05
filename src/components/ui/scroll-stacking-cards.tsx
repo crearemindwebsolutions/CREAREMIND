@@ -87,7 +87,7 @@ export function ProjectDeck({ projects = DEFAULT_PROJECTS, ground = "#E7E8EA", c
         style={{ height: `${Math.max(1, count) * (isMobile ? 120 : 180)}svh` }}
         aria-label="Projects"
       >
-        <div className="sticky top-0 grid h-[100svh] place-items-center overflow-hidden px-2.5 pt-14 pb-4 [perspective:1800px] sm:px-10 sm:pt-16 sm:pb-6 lg:px-14 lg:pt-20">
+        <div className="sticky top-0 grid h-[100svh] items-start justify-items-center overflow-hidden px-3 pt-16 pb-6 [perspective:1800px] sm:px-6 sm:pt-20 sm:pb-5 lg:px-8 lg:pt-20">
           {projects.map((p, i) => (
             <Card key={p.url} p={p} i={i} count={count} progress={progress} still={reduce} isMobile={isMobile} ground={ground} />
           ))}
@@ -130,7 +130,7 @@ function Card({ p, i, count, progress, still, isMobile, ground }: {
   return (
     <motion.article
       aria-label={`${p.name}: ${p.summary}`}
-      className="col-start-1 row-start-1 w-[min(100%,calc(72svh*16/9),1280px)] origin-[50%_25%] transform-gpu [backface-visibility:hidden] will-change-transform max-sm:w-full"
+      className="col-start-1 row-start-1 w-[min(100%,calc(82svh*16/9),1520px)] origin-[50%_25%] transform-gpu [backface-visibility:hidden] will-change-transform max-sm:w-full"
       style={{
         zIndex: i + 1,
         ...(still ? { y: stillY, filter: "none" } : isMobile ? { y, scale, filter: "none" } : { y, rotateX, scale, filter }),
@@ -143,7 +143,7 @@ function Card({ p, i, count, progress, still, isMobile, ground }: {
           alt={`The ${host(p.url)} homepage`}
           loading={i < 2 ? "eager" : "lazy"}
           decoding="async"
-          className="block aspect-[4/5] min-h-[56svh] max-h-[68svh] w-full object-cover object-center sm:aspect-[16/9] sm:min-h-0 sm:max-h-none"
+          className="block aspect-[16/9] w-full object-cover object-center"
         />
         <Visit p={p} ground={ground} />
         <motion.div aria-hidden className="pointer-events-none absolute inset-0 bg-[#0A0C14]" style={{ opacity: still ? 0 : dim }} />
