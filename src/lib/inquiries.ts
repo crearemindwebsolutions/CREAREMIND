@@ -286,6 +286,7 @@ export async function fetchInquiriesFromCloud(): Promise<ClientInquiry[]> {
 
     const cloudInquiries: ClientInquiry[] = [];
     const seenInquiryIds = new Set<string>();
+    const deletedIds = new Set<string>(getDeletedInquiryIds());
     if (!error && Array.isArray(data)) {
       for (const row of data) {
         try {
@@ -295,8 +296,11 @@ export async function fetchInquiriesFromCloud(): Promise<ClientInquiry[]> {
               const id = String(parsed.id).trim();
               if (seenInquiryIds.has(id)) continue;
               seenInquiryIds.add(id);
-              if (parsed.isDeleted || (parsed as any).status === "Deleted") continue;
-              if (isFakeInquiry(parsed)) continue;
+              if (parsed.isDeleted || (parsed as any).status === "Deleted") {
+                deletedIds.add(id);
+                continue;
+              }
+              if (deletedIds.has(id) || isFakeInquiry(parsed)) continue;
 
               cloudInquiries.push({
                 id,
@@ -319,8 +323,9 @@ export async function fetchInquiriesFromCloud(): Promise<ClientInquiry[]> {
     const local = getStoredInquiries();
     const map = new Map<string, ClientInquiry>();
     for (const inq of [...cloudInquiries, ...local]) {
-      if (!map.has(inq.id) && !isFakeInquiry(inq)) {
-        map.set(inq.id, {
+      const id = String(inq.id || "").trim();
+      if (id && !deletedIds.has(id) && !map.has(id) && !isFakeInquiry(inq)) {
+        map.set(id, {
           id: String(inq.id).trim(),
           name: String(inq.name || "Client").trim(),
           phone: String(inq.phone || "—").trim(),
@@ -368,25 +373,47 @@ export async function updateInquiryInCloud(inquiry: ClientInquiry): Promise<bool
   }
 }
 
+const DELETED_INQUIRIES_KEY = "creare_deleted_inquiries";
+
+function getDeletedInquiryIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(DELETED_INQUIRIES_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function addDeletedInquiryId(id: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const next = Array.from(new Set([id.trim(), ...getDeletedInquiryIds()])).slice(0, 500);
+    localStorage.setItem(DELETED_INQUIRIES_KEY, JSON.stringify(next));
+  } catch {}
+}
+
 /**
  * Delete an inquiry from Supabase cloud database
  */
 export async function deleteInquiryFromCloud(inquiryId: string): Promise<boolean> {
+  const cleanId = inquiryId.trim();
+  addDeletedInquiryId(cleanId);
+  const current = getStoredInquiries();
+  saveInquiriesList(current.filter((q) => q.id !== cleanId));
+
   try {
-    const inqKey = `CREARE_INQUIRY_${inquiryId}`;
-    // Insert deletion tombstone
-    await supabasePublic.from("media").insert({
-      public_id: inqKey,
+    const inqKey = `CREARE_INQUIRY_${cleanId}`;
+    await supabasePublic.from("media").delete().eq("public_id", inqKey);
+    // Insert deletion tombstone with unique public_id so unique constraints never block it
+    const { error } = await supabasePublic.from("media").insert({
+      public_id: `CREARE_INQUIRY_DEL_${cleanId}_${Date.now()}`,
       resource_type: "client_inquiry",
-      url: JSON.stringify({ id: inquiryId, isDeleted: true }),
-      original_filename: `DELETED_${inquiryId}`,
+      url: JSON.stringify({ id: cleanId, isDeleted: true }),
+      original_filename: `DELETED_${cleanId}`,
     });
 
-    const current = getStoredInquiries();
-    const updated = current.filter((q) => q.id !== inquiryId);
-    saveInquiriesList(updated);
-
-    return true;
+    return !error;
   } catch (err) {
     console.warn("Could not delete inquiry from cloud:", err);
     return false;

@@ -530,7 +530,7 @@ function AdminPage() {
       const updated = inquiriesList.filter((q) => q.id !== id);
       setInquiriesList(updated);
       saveInquiriesList(updated);
-      deleteInquiryFromCloud(id).catch(() => {});
+      await deleteInquiryFromCloud(id).catch(() => false);
       recordAdminLog(user?.email || "admin@crearemind.in", "Deleted Inquiry", "Inquiries", `Deleted ticket #${id} for ${clientName}`);
       toast.success(`Inquiry #${id} deleted.`);
     }
