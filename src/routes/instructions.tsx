@@ -228,7 +228,7 @@ export function InstructionsPage() {
               </li>
             </ul>
             <p className="text-xs text-neutral-500 leading-relaxed pt-1">
-              Certificates are issued only after full task completion and evaluation, subject to a nominal ₹299 evaluation and certificate processing fee, with no additional charges for training or mentorship.
+              Certificates are issued only after full task completion and evaluation, with no charges for training, mentorship, or certification.
             </p>
           </div>
         </section>

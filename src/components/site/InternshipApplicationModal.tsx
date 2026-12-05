@@ -217,7 +217,7 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
                 INTERNSHIP REGISTRATION FORM — 1 MONTH
               </h2>
               <p className="text-xs sm:text-sm text-neutral-600">
-                Thank you, <strong className="text-neutral-900">{fullName}</strong>! Your details have been sent to the Creare Mind review team. Your Internship Offer Letter will be released within 24–48 hours.
+                Thank you, <strong className="text-neutral-900">{fullName}</strong>! Your details have been sent to the Creare Mind review team. Your Internship Offer Letter will be released once verified and approved.
               </p>
             </div>
 

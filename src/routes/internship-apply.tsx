@@ -257,11 +257,7 @@ function InternshipApplyPage() {
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 shadow-2xs">
               <Award className="h-3.5 w-3.5 text-emerald-600" />
-              MSME &amp; Completion Certificate
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 shadow-2xs">
-              <Briefcase className="h-3.5 w-3.5 text-[#0F2744]" />
-              Offer Letter in 24–48 hrs
+              Completion Certificate
             </span>
           </div>
         </div>
@@ -315,7 +311,7 @@ function InternshipApplyPage() {
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
                 Your internship registration for <strong className="text-slate-900">{domain}</strong> has been forwarded to our review team. Your official Internship Offer Letter will be issued to{" "}
-                <span className="font-mono text-xs font-semibold text-[#8B122B]">{email}</span> within 24–48 hours.
+                <span className="font-mono text-xs font-semibold text-[#8B122B]">{email}</span> once verified and approved.
               </p>
             </div>
 
@@ -765,7 +761,7 @@ function InternshipApplyPage() {
             </form>
 
             {/* Bottom 3-Column Outcomes & Perks Grid */}
-            <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
                 <p className="text-xs font-bold text-[#0F2744] uppercase tracking-wider mb-1.5">
                   Verified Credentials
@@ -780,14 +776,6 @@ function InternshipApplyPage() {
                 </p>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   Mock interviews, resume &amp; portfolio reviews, and direct engineering feedback.
-                </p>
-              </div>
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
-                <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider mb-1.5">
-                  Fast Verification
-                </p>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Offer letters are dispatched to your email within 24–48 hours of verification.
                 </p>
               </div>
             </div>
