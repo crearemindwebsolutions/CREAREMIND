@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
   Users,
@@ -27,6 +27,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
+import { buildInternAccountsForUser, type InternAccountOption } from "@/lib/intern-data";
+import type { InternshipApplication } from "@/lib/intern-applications";
+import type { OfferLetterRecord } from "@/lib/offer-letters";
 import { recordAdminLog } from "@/lib/admin-logs";
 import { supabasePublic } from "@/lib/supabase-public";
 import {
@@ -69,6 +72,8 @@ type SubTab =
 
 interface AdminInternsViewProps {
   usersList: ManagedUser[];
+  applications?: InternshipApplication[];
+  offerLetters?: OfferLetterRecord[];
   adminEmail: string;
   adminName?: string;
   onUpdateUser: (updated: ManagedUser) => void;
@@ -118,11 +123,42 @@ const PANEL_TAB_OPTIONS = [
 
 export function AdminInternsView({
   usersList,
+  applications = [],
+  offerLetters = [],
   adminEmail,
   adminName = "Gowthaman PR",
   onUpdateUser,
 }: AdminInternsViewProps) {
   const interns = usersList.filter((u) => u.role === "Intern");
+
+  const rosterProfiles = useMemo(() => {
+    const profiles: Array<{
+      key: string;
+      emailLower: string;
+      intern: ManagedUser;
+      account: InternAccountOption;
+      displayName: string;
+    }> = [];
+    for (const intern of interns) {
+      const emailLower = intern.email.toLowerCase();
+      const accounts = buildInternAccountsForUser({
+        email: emailLower,
+        managedUser: intern,
+        applications,
+        offerLetters,
+      });
+      for (const acc of accounts) {
+        profiles.push({
+          key: `${emailLower}::${acc.domain}`,
+          emailLower,
+          intern,
+          account: acc,
+          displayName: acc.candidateName || intern.name,
+        });
+      }
+    }
+    return profiles;
+  }, [interns, applications, offerLetters]);
 
   const [subTab, setSubTab] = useState<SubTab>("tasks");
   const [loading, setLoading] = useState(true);
@@ -312,7 +348,7 @@ export function AdminInternsView({
 
   const handleAssignTasks = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targets = taskTargets.length > 0 ? taskTargets : interns.map((i) => i.email.toLowerCase());
+    const targets = taskTargets.length > 0 ? taskTargets : rosterProfiles.map((p) => p.key);
     if (targets.length === 0) {
       toast.error("Please select at least one intern (or appoint an intern first).");
       return;
@@ -333,7 +369,8 @@ export function AdminInternsView({
     });
 
     const created: CloudInternTask[] = [];
-    for (const email of targets) {
+    for (const target of targets) {
+      const [rawEmail, rawDomain] = target.includes("::") ? target.split("::") : [target, undefined];
       const id = `TSK-${Date.now().toString().slice(-5)}-${Math.floor(100 + Math.random() * 900)}`;
       const newTask: CloudInternTask = {
         id,
@@ -346,7 +383,8 @@ export function AdminInternsView({
         description: taskDesc.trim() || "Complete the assigned deliverable and submit repository/preview link.",
         deliverables: deliverablesList.length > 0 ? deliverablesList : ["Completed implementation", "Submission notes"],
         attachments: [],
-        assignedTo: email.trim().toLowerCase(),
+        assignedTo: rawEmail.trim().toLowerCase(),
+        domain: rawDomain?.trim() || undefined,
         assignedBy: adminEmail,
       };
       created.push(newTask);
@@ -603,7 +641,7 @@ export function AdminInternsView({
           </button>
           <button
             type="button"
-            onClick={() => openAssignTaskFor(interns.map((i) => i.email.toLowerCase()))}
+            onClick={() => openAssignTaskFor(rosterProfiles.map((p) => p.key))}
             className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 transition-colors cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -616,7 +654,7 @@ export function AdminInternsView({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-neutral-200/80 bg-white p-4">
           <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">Appointed Interns</p>
-          <p className="text-2xl font-bold text-neutral-900 mt-1">{interns.length}</p>
+          <p className="text-2xl font-bold text-neutral-900 mt-1">{rosterProfiles.length}</p>
         </div>
         <div className="rounded-xl border border-neutral-200/80 bg-white p-4">
           <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">Active Tasks</p>
@@ -636,7 +674,7 @@ export function AdminInternsView({
       <div className="flex flex-wrap gap-1.5 border-b border-neutral-200 pb-3">
         {[
           { id: "tasks" as const, label: "Tasks & Reviews", icon: ListTodo, count: tasks.length },
-          { id: "roster" as const, label: "Intern Roster", icon: Users, count: interns.length },
+          { id: "roster" as const, label: "Intern Roster", icon: Users, count: rosterProfiles.length },
           { id: "projects" as const, label: "Projects", icon: FolderKanban, count: projects.length },
           { id: "schedule" as const, label: "Schedule", icon: Calendar, count: schedule.length },
           { id: "announcements" as const, label: "Announcements", icon: Megaphone, count: announcements.length },
@@ -690,7 +728,7 @@ export function AdminInternsView({
                   key={tpl.label}
                   type="button"
                   onClick={() => {
-                    setTaskTargets(interns.map((i) => i.email.toLowerCase()));
+                    setTaskTargets(rosterProfiles.map((p) => p.key));
                     setTaskTitle(tpl.title);
                     setTaskProject(tpl.project);
                     setTaskPriority(tpl.priority);
@@ -850,38 +888,54 @@ export function AdminInternsView({
       {/* SUBTAB 2: INTERN ROSTER */}
       {subTab === "roster" && (
         <div className="space-y-4">
-          {interns.length === 0 ? (
+          {rosterProfiles.length === 0 ? (
             <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center">
               <Users className="h-8 w-8 text-neutral-300 mx-auto mb-2" />
               <p className="text-sm font-semibold text-neutral-800">No Appointed Interns Yet</p>
               <p className="text-xs text-neutral-500 mt-1">
-                Go to User Management and click "+ Appoint Intern" on any user to add them here.
+                Approve an internship application or click "+ Appoint Intern" in User Management to add them here.
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {interns.map((intern) => {
-                const emailLower = intern.email.toLowerCase();
+              {rosterProfiles.map(({ key, emailLower, intern, account, displayName }) => {
+                const domLower = account.domain.trim().toLowerCase();
                 const isSuspended = panelConfig.suspendedEmails.includes(emailLower);
-                const internTasks = tasks.filter((t) => t.assignedTo === emailLower);
+                const internTasks = tasks.filter(
+                  (t) =>
+                    t.assignedTo === emailLower &&
+                    (!t.domain || t.domain.trim().toLowerCase() === domLower)
+                );
                 const completedCount = internTasks.filter((t) => t.status === "Completed").length;
-                const todayAtt = attendance.find((a) => a.email === emailLower && a.date === todayIso);
-                const cloudProf = internProfiles[emailLower];
-                const internActCount = internActivities.filter((a) => a.email === emailLower).length;
+                const todayAtt = attendance.find(
+                  (a) =>
+                    a.email === emailLower &&
+                    (!a.domain || a.domain.trim().toLowerCase() === domLower) &&
+                    a.date === todayIso
+                );
+                const cloudProf = internProfiles[`${emailLower}__${domLower}`] || internProfiles[emailLower];
+                const internActCount = internActivities.filter(
+                  (a) =>
+                    a.email === emailLower &&
+                    (!a.domain || a.domain.trim().toLowerCase() === domLower)
+                ).length;
 
                 return (
                   <div
-                    key={intern.id}
+                    key={key}
                     className={`rounded-xl border bg-white p-4 space-y-3 ${
                       isSuspended ? "border-amber-300 bg-amber-50/20" : "border-neutral-200"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-sm font-bold text-neutral-900">{intern.name}</h4>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-sm font-bold text-neutral-900">{displayName}</h4>
                           <span className="font-mono text-[10px] rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600">
-                            {intern.id}
+                            #{account.internId}
+                          </span>
+                          <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                            {account.domain}
                           </span>
                           {isSuspended && (
                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
@@ -896,8 +950,8 @@ export function AdminInternsView({
                             : ""}
                         </p>
                         <p className="text-[11px] text-neutral-600 mt-1">
-                          {intern.internDetails?.roleTitle || "Engineering Intern"} ·{" "}
-                          {intern.internDetails?.department || "Creare Mind Engineering"}
+                          {account.roleTitle}
+                          {account.offerId ? ` · Offer: ${account.offerId}` : ""}
                         </p>
                         {(cloudProf?.githubUrl || cloudProf?.linkedinUrl || cloudProf?.portfolioUrl || internActCount > 0) && (
                           <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[10.5px]">
@@ -955,7 +1009,7 @@ export function AdminInternsView({
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
-                        onClick={() => openAssignTaskFor([emailLower])}
+                        onClick={() => openAssignTaskFor([key])}
                         className="inline-flex items-center gap-1 rounded-lg bg-neutral-900 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800 cursor-pointer"
                       >
                         <Plus className="h-3 w-3" />
@@ -1463,16 +1517,15 @@ export function AdminInternsView({
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
-                    {interns.map((i) => {
-                      const em = i.email.toLowerCase();
-                      const selected = taskTargets.includes(em);
+                    {rosterProfiles.map((p) => {
+                      const selected = taskTargets.includes(p.key);
                       return (
                         <button
-                          key={em}
+                          key={p.key}
                           type="button"
                           onClick={() =>
                             setTaskTargets((prev) =>
-                              selected ? prev.filter((x) => x !== em) : [...prev, em]
+                              selected ? prev.filter((x) => x !== p.key) : [...prev, p.key]
                             )
                           }
                           className={`rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
@@ -1481,7 +1534,7 @@ export function AdminInternsView({
                               : "bg-white text-neutral-700 border-neutral-200"
                           }`}
                         >
-                          {i.name}
+                          {p.displayName} ({p.account.domain})
                         </button>
                       );
                     })}

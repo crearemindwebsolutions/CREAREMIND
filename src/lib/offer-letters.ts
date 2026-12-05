@@ -8,6 +8,8 @@ import {
   suggestEndDateIso,
 } from "@/lib/offer-letter.utils";
 
+import { resolveSingleInternId } from "./user-id";
+
 export const CAREER_SENDER_EMAIL = "career@crearemind.in";
 
 export type OfferLetterLifecycleStatus = "draft" | "issued" | "revoked";
@@ -371,7 +373,7 @@ export async function issueAndSendOfferLetter(
 
   const record: OfferLetterRecord = {
     id,
-    internId: input.internId?.trim() || existing?.internId || undefined,
+    internId: resolveSingleInternId(candidateEmailLower, input.internId || existing?.internId),
     candidateName: input.candidateName.trim(),
     candidateEmail: candidateEmailLower,
     candidatePhone: input.candidatePhone?.trim() || existing?.candidatePhone || "—",
@@ -496,7 +498,7 @@ export async function fetchOfferLettersForIntern(
   internId?: string
 ): Promise<OfferLetterRecord[]> {
   const cleanEmail = email.trim().toLowerCase();
-  const cleanInternId = internId?.trim();
+  const cleanInternId = internId?.trim().replace(/^#/, "");
   const all = await fetchOfferLettersFromCloud();
   return all.filter((rec) => {
     const lifecycle = rec.status || "issued";

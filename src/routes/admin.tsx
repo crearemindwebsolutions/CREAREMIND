@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { LogoMark } from "@/components/site/Logo";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { useSession } from "@/hooks/use-session";
+import { startAdminPreviewUser } from "@/lib/admin-impersonation";
 import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
 import { isAdmin, PRIMARY_ADMIN_EMAIL } from "@/lib/admin";
@@ -134,6 +135,7 @@ import { AdminInvoicesView } from "@/components/admin/AdminInvoicesView";
 import { AdminSeoView } from "@/components/admin/AdminSeoView";
 import { AdminLogsView } from "@/components/admin/AdminLogsView";
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
+import { buildInternAccountsForUser } from "@/lib/intern-data";
 import { AdminInternApplicationsView } from "@/components/admin/AdminInternApplicationsView";
 import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView";
 import {
@@ -217,7 +219,7 @@ type AdminTab =
   | "branding";
 
 function AdminPage() {
-  const { user, ready } = useSession();
+  const { user, ready } = useSession({ ignorePreview: true });
   const navigate = useNavigate();
   const [resolvedRoleState, setResolvedRoleState] = useState<{
     email: string;
@@ -1195,7 +1197,7 @@ function AdminPage() {
         { id: "analytics", label: "Executive Analytics", icon: TrendingUp },
         { id: "inquiries", label: "Client Inquiries", icon: Inbox, count: inquiriesList.length },
         { id: "projects", label: "Projects & Milestones", icon: Briefcase, count: projectsList.length },
-        { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern").length },
+        { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern").reduce((total, intern) => total + buildInternAccountsForUser({ email: intern.email, managedUser: intern, applications: applicationsList, offerLetters: offerLettersList }).length, 0) },
         { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
         { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
         { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
@@ -1544,6 +1546,8 @@ function AdminPage() {
           {activeTab === "interns" && (
             <AdminInternsView
               usersList={usersList}
+              applications={applicationsList}
+              offerLetters={offerLettersList}
               adminEmail={user?.email || "admin@crearemind.in"}
               adminName={
                 (user?.user_metadata?.full_name as string) ||
@@ -2286,6 +2290,25 @@ function AdminPage() {
                                       </button>
                                     </>
                                   )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      startAdminPreviewUser(u, user?.email || "admin@crearemind.in");
+                                      recordAdminLog(
+                                        user?.email || "admin@crearemind.in",
+                                        "Read-Only User Preview",
+                                        "User Management",
+                                        `Opened ${u.name} (${u.email}) in read-only mode`
+                                      );
+                                      toast.info(`Opened ${u.name}'s account in Read-Only mode`);
+                                      navigate({ to: u.role === "Intern" ? "/intern" : "/profile" });
+                                    }}
+                                    className="p-1.5 rounded-lg text-neutral-500 hover:text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer"
+                                    title={`Open ${u.name}'s account (Read-Only)`}
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                  </button>
 
                                   <button
                                     type="button"

@@ -1,3 +1,159 @@
+import { resolveSingleInternId } from "./user-id";
+
+export interface InternAccountOption {
+  accountId: string;
+  internId: string;
+  candidateName?: string;
+  offerId?: string;
+  applicationId?: string;
+  domain: string;
+  roleTitle: string;
+  department: string;
+  college?: string;
+  mentorName?: string;
+  startDate?: string;
+  endDate?: string;
+  stipend?: string;
+  workMode?: string;
+  statusLabel: string;
+}
+
+export function buildInternAccountsForUser(params: {
+  email?: string | null;
+  managedUser?: {
+    id: string;
+    name?: string;
+    email?: string;
+    role?: string;
+    internDetails?: {
+      roleTitle?: string;
+      college?: string;
+      department?: string;
+      mentorName?: string;
+      startDate?: string;
+      endDate?: string;
+    };
+  } | null;
+  applications?: Array<{
+    id: string;
+    fullName?: string;
+    email: string;
+    domain: string;
+    collegeName?: string;
+    status: string;
+    isDeleted?: boolean;
+  }>;
+  offerLetters?: Array<{
+    id: string;
+    internId?: string;
+    candidateName?: string;
+    candidateEmail: string;
+    domain: string;
+    roleTitle: string;
+    collegeName?: string;
+    mentorName?: string;
+    startDate?: string;
+    endDate?: string;
+    stipend?: string;
+    workMode?: string;
+    applicationId?: string;
+    status?: string;
+    isDeleted?: boolean;
+  }>;
+}): InternAccountOption[] {
+  const emailLower = (params.email || params.managedUser?.email || "").trim().toLowerCase();
+  const baseInternId = resolveSingleInternId(emailLower, params.managedUser?.id);
+  const byDomain = new Map<string, InternAccountOption>();
+
+  const apps = (params.applications || []).filter(
+    (a) =>
+      a &&
+      !a.isDeleted &&
+      (!emailLower || (a.email || "").trim().toLowerCase() === emailLower) &&
+      a.status === "Approved as Intern"
+  );
+
+  const offers = (params.offerLetters || []).filter(
+    (o) =>
+      o &&
+      !o.isDeleted &&
+      o.status !== "revoked" &&
+      (!emailLower || (o.candidateEmail || "").trim().toLowerCase() === emailLower)
+  );
+
+  for (const offer of offers) {
+    const domain = (offer.domain || "").trim() || "Software Engineering";
+    const key = domain.toLowerCase();
+    if (byDomain.has(key)) continue;
+    const matchedApp = apps.find(
+      (a) =>
+        (offer.applicationId && a.id === offer.applicationId) ||
+        (a.domain || "").trim().toLowerCase() === key
+    );
+    byDomain.set(key, {
+      accountId: offer.id || matchedApp?.id || `${baseInternId}-${key}`,
+      internId: baseInternId,
+      candidateName: matchedApp?.fullName?.trim() || offer.candidateName?.trim() || undefined,
+      offerId: offer.id,
+      applicationId: offer.applicationId || matchedApp?.id,
+      domain,
+      roleTitle: offer.roleTitle || `${domain} Intern`,
+      department: domain,
+      college: offer.collegeName || matchedApp?.collegeName || params.managedUser?.internDetails?.college,
+      mentorName: offer.mentorName || params.managedUser?.internDetails?.mentorName || "Gowthaman PR",
+      startDate: offer.startDate || params.managedUser?.internDetails?.startDate,
+      endDate: offer.endDate || params.managedUser?.internDetails?.endDate,
+      stipend: offer.stipend,
+      workMode: offer.workMode,
+      statusLabel: "Approved · Offer Issued",
+    });
+  }
+
+  for (const app of apps) {
+    const domain = (app.domain || "").trim() || "Software Engineering";
+    const key = domain.toLowerCase();
+    if (byDomain.has(key)) continue;
+    byDomain.set(key, {
+      accountId: app.id || `${baseInternId}-${key}`,
+      internId: baseInternId,
+      candidateName: app.fullName?.trim() || undefined,
+      applicationId: app.id,
+      domain,
+      roleTitle: `${domain} Intern`,
+      department: domain,
+      college: app.collegeName || params.managedUser?.internDetails?.college,
+      mentorName: params.managedUser?.internDetails?.mentorName || "Gowthaman PR",
+      startDate: params.managedUser?.internDetails?.startDate,
+      endDate: params.managedUser?.internDetails?.endDate,
+      statusLabel: "Approved Intern",
+    });
+  }
+
+  if (byDomain.size > 0) {
+    return Array.from(byDomain.values());
+  }
+
+  const fallbackDomain =
+    params.managedUser?.internDetails?.department?.trim() || "Software Engineering";
+  return [
+    {
+      accountId: `${baseInternId}-default`,
+      internId: baseInternId,
+      domain: fallbackDomain,
+      roleTitle: params.managedUser?.internDetails?.roleTitle || `${fallbackDomain} Intern`,
+      department: fallbackDomain,
+      college: params.managedUser?.internDetails?.college,
+      mentorName: params.managedUser?.internDetails?.mentorName || "Gowthaman PR",
+      startDate: params.managedUser?.internDetails?.startDate,
+      endDate: params.managedUser?.internDetails?.endDate,
+      statusLabel:
+        params.managedUser?.role === "Super Admin" || params.managedUser?.role === "Admin"
+          ? "Admin Workspace Preview"
+          : "Active Intern",
+    },
+  ];
+}
+
 export interface InternProfile {
   id: string;
   name: string;
@@ -63,6 +219,7 @@ export interface ScheduleItem {
   id: string;
   title: string;
   type: "Meeting" | "Review" | "Deadline" | "Discussion";
+  date?: string; // Optional YYYY-MM-DD
   time: string;
   duration: string;
   location: string;
@@ -152,7 +309,7 @@ export function createInitialProfile(
 ): InternProfile {
   const safeEmail = (email || "").trim().toLowerCase();
   const safeName = (name || "").trim() || (safeEmail ? safeEmail.split("@")[0] : "Intern");
-  const safeId = id ? (id.startsWith("INT-") ? id : `INT-${id}`) : "INT-00000000";
+  const safeId = resolveSingleInternId(safeEmail, id);
 
   return {
     id: safeId,

@@ -3,7 +3,9 @@ import { toast } from "sonner";
 import type { User } from "@supabase/supabase-js";
 import type { ManagedUser } from "./admin-users";
 import { supabasePublic } from "./supabase-public";
+import { isAdminReadOnlyPreview } from "./admin-impersonation";
 import {
+  InternAccountOption,
   InternProfile,
   InternTask,
   InternProject,
@@ -37,15 +39,23 @@ import {
 interface UseInternStoreOptions {
   user?: User | null;
   managedUser?: ManagedUser | null;
+  activeAccount?: InternAccountOption | null;
 }
 
 export function useInternStore(options?: UseInternStoreOptions) {
   const user = options?.user ?? null;
   const managedUser = options?.managedUser ?? null;
+  const activeAccount = options?.activeAccount ?? null;
   const currentEmail = (user?.email || managedUser?.email || "").trim().toLowerCase();
+  const activeDomainLabel = activeAccount?.domain?.trim() || undefined;
+  const activeDomain = (activeDomainLabel || "").toLowerCase();
+
+  const domainSlug = activeAccount?.domain
+    ? `_${activeAccount.domain.trim().toLowerCase().replace(/[^a-z0-9]/g, "_")}`
+    : "";
 
   const storagePrefix = currentEmail
-    ? `creare_intern_${currentEmail.replace(/[^a-z0-9]/g, "_")}_`
+    ? `creare_intern_${currentEmail.replace(/[^a-z0-9]/g, "_")}${domainSlug}_`
     : "creare_intern_default_";
 
   function getFromStorage<T>(key: string, fallback: T): T {
@@ -68,11 +78,23 @@ export function useInternStore(options?: UseInternStoreOptions) {
     }
   }
 
+  const mergedInternDetails = activeAccount
+    ? {
+        ...managedUser?.internDetails,
+        roleTitle: activeAccount.roleTitle,
+        department: activeAccount.domain,
+        college: activeAccount.college || managedUser?.internDetails?.college,
+        mentorName: activeAccount.mentorName || managedUser?.internDetails?.mentorName,
+        startDate: activeAccount.startDate || managedUser?.internDetails?.startDate,
+        endDate: activeAccount.endDate || managedUser?.internDetails?.endDate,
+      }
+    : managedUser?.internDetails;
+
   const initialProfile = createInitialProfile(
     user?.email || managedUser?.email,
-    managedUser?.name || (user?.user_metadata?.full_name as string),
-    managedUser?.id,
-    managedUser?.internDetails,
+    activeAccount?.candidateName || managedUser?.name || (user?.user_metadata?.full_name as string),
+    activeAccount?.internId || managedUser?.id,
+    mergedInternDetails,
     managedUser?.phone,
     managedUser?.company
   );
@@ -81,14 +103,14 @@ export function useInternStore(options?: UseInternStoreOptions) {
     getFromStorage("profile", initialProfile)
   );
 
-  // Update profile when user/managedUser props change (keep admin-assigned internDetails fresh)
+  // Update profile when user/managedUser/activeAccount props change (keep admin-assigned internDetails fresh)
   useEffect(() => {
     if (user?.email || managedUser?.email) {
       const updated = createInitialProfile(
         user?.email || managedUser?.email,
-        managedUser?.name || (user?.user_metadata?.full_name as string),
-        managedUser?.id,
-        managedUser?.internDetails,
+        activeAccount?.candidateName || managedUser?.name || (user?.user_metadata?.full_name as string),
+        activeAccount?.internId || managedUser?.id,
+        mergedInternDetails,
         managedUser?.phone,
         managedUser?.company
       );
@@ -103,12 +125,25 @@ export function useInternStore(options?: UseInternStoreOptions) {
           skills: prev.skills?.length ? prev.skills : updated.skills,
           email: updated.email,
           id: updated.id,
+          department: updated.department,
+          role: updated.role,
         };
         saveToStorage("profile", merged);
         return merged;
       });
     }
-  }, [user?.email, managedUser?.id, managedUser?.role, managedUser?.internDetails, managedUser?.name, managedUser?.phone]);
+  }, [
+    user?.email,
+    managedUser?.id,
+    managedUser?.role,
+    managedUser?.internDetails,
+    managedUser?.name,
+    managedUser?.phone,
+    activeAccount?.accountId,
+    activeAccount?.domain,
+    activeAccount?.internId,
+    activeAccount?.roleTitle,
+  ]);
 
   const [tasks, setTasksState] = useState<InternTask[]>(() =>
     getFromStorage("tasks", INITIAL_TASKS)
@@ -148,6 +183,21 @@ export function useInternStore(options?: UseInternStoreOptions) {
 
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
 
+  // Reload workspace-scoped local storage whenever the user switches intern domain/account
+  useEffect(() => {
+    setTasksState(getFromStorage("tasks", INITIAL_TASKS));
+    setProjectsState(getFromStorage("projects", INITIAL_PROJECTS));
+    setScheduleState(getFromStorage("schedule", INITIAL_SCHEDULE));
+    setAnnouncementsState(getFromStorage("announcements", INITIAL_ANNOUNCEMENTS));
+    setActivitiesState(getFromStorage("activities", INITIAL_ACTIVITIES));
+    setAttendanceState(getFromStorage("attendance", INITIAL_ATTENDANCE));
+    setResourcesState(getFromStorage("resources", INITIAL_RESOURCES));
+    setLeaveRequests(getFromStorage("leave_requests", []));
+    setIsCheckedIn(getFromStorage("isCheckedIn", false));
+    setCheckInTime(getFromStorage("checkInTime", ""));
+    setCheckOutTime(getFromStorage("checkOutTime", ""));
+  }, [storagePrefix]);
+
   // Sync all intern workspace data from Supabase cloud
   const refreshFromCloud = useCallback(async () => {
     if (!currentEmail) return;
@@ -155,32 +205,42 @@ export function useInternStore(options?: UseInternStoreOptions) {
     try {
       const snap = await fetchInternWorkspaceSnapshot();
       const isAdminViewing = managedUser?.role === "Super Admin" || managedUser?.role === "Admin";
+      const matchesDomain = (itemDomain?: string) => {
+        const d = (itemDomain || "").trim().toLowerCase();
+        if (!activeDomain) return true;
+        return d === activeDomain;
+      };
 
-      // Tasks: filter to this intern (or show all if Admin previewing, or assignedTo === "all")
-      const myTasks = snap.tasks.filter(
-        (t) =>
+      // Tasks: isolated per domain (or global "all" tasks without a specific domain)
+      const myTasks = snap.tasks.filter((t) => {
+        const domainOk = t.domain ? matchesDomain(t.domain) : t.assignedTo === "all" || !activeDomain;
+        if (!domainOk) return false;
+        return (
           t.assignedTo === currentEmail ||
           t.assignedTo === "all" ||
           (isAdminViewing && !snap.tasks.some((x) => x.assignedTo === currentEmail))
-      );
+        );
+      });
       setTasksState(myTasks);
       saveToStorage("tasks", myTasks);
 
-      // Projects: assigned to this intern or ALL
-      const myProjects = snap.projects.filter(
-        (p) =>
-          !p.assignedEmails?.length ||
-          p.assignedEmails.includes("all") ||
-          p.assignedEmails.includes(currentEmail) ||
-          isAdminViewing
-      );
+      // Projects: isolated per domain (or global "all" projects without a specific domain)
+      const myProjects = snap.projects.filter((p) => {
+        const isGlobal = !p.assignedEmails?.length || p.assignedEmails.includes("all");
+        const domainOk = p.domain ? matchesDomain(p.domain) : isGlobal || !activeDomain;
+        if (!domainOk) return false;
+        return isGlobal || p.assignedEmails.includes(currentEmail) || isAdminViewing;
+      });
       setProjectsState(myProjects);
       saveToStorage("projects", myProjects);
 
-      // Schedule: assigned to ALL or this intern
-      const mySchedule = snap.schedule.filter(
-        (s) => s.assignedTo === "ALL" || s.assignedTo === "all" || s.assignedTo === currentEmail
-      );
+      // Schedule: isolated per domain (or global "ALL" schedule without a specific domain)
+      const mySchedule = snap.schedule.filter((s) => {
+        const isGlobal = s.assignedTo === "ALL" || s.assignedTo === "all";
+        const domainOk = s.domain ? matchesDomain(s.domain) : isGlobal || !activeDomain;
+        if (!domainOk) return false;
+        return isGlobal || s.assignedTo === currentEmail;
+      });
       setScheduleState(mySchedule);
       saveToStorage("schedule", mySchedule);
 
@@ -195,9 +255,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
         return merged;
       });
 
-      // Attendance: filter to this intern
+      // Attendance: strictly isolated per (email, domain)
       const myAttendance = snap.attendance
-        .filter((a) => a.email === currentEmail)
+        .filter((a) => a.email === currentEmail && matchesDomain(a.domain))
         .sort((a, b) => b.date.localeCompare(a.date));
       setAttendanceState(myAttendance);
       saveToStorage("attendance", myAttendance);
@@ -209,13 +269,16 @@ export function useInternStore(options?: UseInternStoreOptions) {
       setPanelConfig(snap.panelConfig);
       saveToStorage("panel_config", snap.panelConfig);
 
-      // Leave requests for this intern
-      const myLeaves = snap.leaveRequests.filter((l) => l.email === currentEmail);
+      // Leave requests: strictly isolated per (email, domain)
+      const myLeaves = snap.leaveRequests.filter(
+        (l) => l.email === currentEmail && matchesDomain(l.domain)
+      );
       setLeaveRequests(myLeaves);
       saveToStorage("leave_requests", myLeaves);
 
-      // Cloud profile overrides (Bio, GitHub, LinkedIn, Portfolio, Phone, Skills)
-      const cloudProf = snap.profiles[currentEmail];
+      // Cloud profile overrides: strictly isolated per (email, domain)
+      const profKey = activeDomain ? `${currentEmail}__${activeDomain}` : currentEmail;
+      const cloudProf = snap.profiles[profKey] || (!activeDomain ? snap.profiles[currentEmail] : undefined);
       if (cloudProf) {
         setProfileState((prev) => {
           const merged = {
@@ -234,18 +297,18 @@ export function useInternStore(options?: UseInternStoreOptions) {
         });
       }
 
-      // Cloud activities for this intern
-      const myActs = snap.activities.filter((a) => a.email === currentEmail);
-      if (myActs.length > 0) {
-        setActivitiesState(myActs);
-        saveToStorage("activities", myActs);
-      }
+      // Cloud activities: strictly isolated per (email, domain)
+      const myActs = snap.activities.filter(
+        (a) => a.email === currentEmail && matchesDomain(a.domain)
+      );
+      setActivitiesState(myActs);
+      saveToStorage("activities", myActs);
     } catch (err) {
       console.warn("Failed to refresh intern workspace from cloud:", err);
     } finally {
       setIsCloudSyncing(false);
     }
-  }, [currentEmail, managedUser?.role]);
+  }, [currentEmail, activeDomain, managedUser?.role]);
 
   useEffect(() => {
     if (!currentEmail) return;
@@ -313,17 +376,22 @@ export function useInternStore(options?: UseInternStoreOptions) {
       return next;
     });
     if (currentEmail) {
-      saveCloudInternActivity({ ...act, email: currentEmail }).catch(() => {});
+      saveCloudInternActivity({ ...act, email: currentEmail, domain: activeDomainLabel }).catch(() => {});
     }
   };
 
   const updateProfile = (updated: Partial<InternProfile>) => {
+    if (isAdminReadOnlyPreview()) {
+      toast.info("Read-only preview mode: changes cannot be saved.");
+      return;
+    }
     setProfileState((prev) => {
       const next = { ...prev, ...updated };
       saveToStorage("profile", next);
       if (currentEmail) {
         saveCloudInternProfile({
           email: currentEmail,
+          domain: activeDomainLabel,
           name: next.name,
           phone: next.phone,
           bio: next.bio,
@@ -348,6 +416,10 @@ export function useInternStore(options?: UseInternStoreOptions) {
   };
 
   const updateTaskStatus = (taskId: string, newStatus: InternTask["status"]) => {
+    if (isAdminReadOnlyPreview()) {
+      toast.info("Read-only preview mode: changes cannot be saved.");
+      return;
+    }
     if (!panelConfig.allowTaskStatusChange) {
       toast.error("Task status updates are currently locked by the administrator.");
       return;
@@ -359,6 +431,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
           saveCloudInternTask({
             ...updatedTask,
             assignedTo: (updatedTask as any).assignedTo || currentEmail,
+            domain: (updatedTask as any).domain || activeDomainLabel,
           }).then((ok) => {
             if (!ok) toast.error("Failed to sync task status to cloud.");
           });
@@ -380,6 +453,10 @@ export function useInternStore(options?: UseInternStoreOptions) {
   };
 
   const submitTaskWork = (taskId: string, submissionData: { notes: string; link: string; fileCount?: number }) => {
+    if (isAdminReadOnlyPreview()) {
+      toast.info("Read-only preview mode: changes cannot be saved.");
+      return;
+    }
     setTasksState((prev) => {
       const next = prev.map((t) => {
         if (t.id === taskId) {
@@ -402,6 +479,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
           saveCloudInternTask({
             ...updatedTask,
             assignedTo: (updatedTask as any).assignedTo || currentEmail,
+            domain: (updatedTask as any).domain || activeDomainLabel,
           }).then((ok) => {
             if (!ok) toast.error("Submission saved locally, but cloud sync failed.");
           });
@@ -431,6 +509,10 @@ export function useInternStore(options?: UseInternStoreOptions) {
   };
 
   const toggleCheckIn = () => {
+    if (isAdminReadOnlyPreview()) {
+      toast.info("Read-only preview mode: changes cannot be saved.");
+      return;
+    }
     if (!panelConfig.allowSelfCheckIn) {
       toast.error("Self check-in / check-out is currently disabled by the administrator.");
       return;
@@ -467,7 +549,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
       });
 
       if (currentEmail) {
-        saveCloudAttendance({ ...updatedRow, email: currentEmail }).catch(() => {});
+        saveCloudAttendance({ ...updatedRow, email: currentEmail, domain: activeDomainLabel }).catch(() => {});
       }
 
       addActivity({
@@ -504,7 +586,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
       });
 
       if (currentEmail) {
-        saveCloudAttendance({ ...updatedRow, email: currentEmail }).then((ok) => {
+        saveCloudAttendance({ ...updatedRow, email: currentEmail, domain: activeDomainLabel }).then((ok) => {
           if (!ok) toast.error("Failed to sync check-in to cloud.");
         });
       }
@@ -520,9 +602,14 @@ export function useInternStore(options?: UseInternStoreOptions) {
   };
 
   const submitLeaveRequest = async (input: { date: string; reason: string }) => {
+    if (isAdminReadOnlyPreview()) {
+      toast.info("Read-only preview mode: changes cannot be saved.");
+      return;
+    }
     const req: CloudInternLeaveRequest = {
       id: `LV-${Date.now().toString().slice(-6)}`,
       email: currentEmail,
+      domain: activeDomainLabel,
       date: input.date,
       reason: input.reason.trim(),
       status: "Pending",

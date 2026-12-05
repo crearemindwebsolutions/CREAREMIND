@@ -25,6 +25,10 @@ import {
   INTERNSHIP_DOMAINS,
   uploadInternResume,
   openOrDownloadResume,
+  fetchApplicationsFromCloud,
+  getStoredApplications,
+  getUserAppliedDomains,
+  normalizeDomain,
 } from "@/lib/intern-applications";
 import { useSession } from "@/hooks/use-session";
 
@@ -67,6 +71,25 @@ function InternshipApplyPage() {
   const [resumeUrl, setResumeUrl] = useState("");
   const [resumeFilename, setResumeFilename] = useState("");
   const [uploadingResume, setUploadingResume] = useState(false);
+  const [appliedDomains, setAppliedDomains] = useState<string[]>([]);
+
+  useEffect(() => {
+    const activeEmail = (email || user?.email || "").trim().toLowerCase();
+    if (!activeEmail) {
+      setAppliedDomains([]);
+      return;
+    }
+    setAppliedDomains(getUserAppliedDomains(activeEmail, getStoredApplications()));
+    let active = true;
+    fetchApplicationsFromCloud()
+      .then((apps) => {
+        if (active) setAppliedDomains(getUserAppliedDomains(activeEmail, apps));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [email, user?.email]);
 
   useEffect(() => {
     if (user?.email && !email) {
@@ -151,10 +174,17 @@ function InternshipApplyPage() {
         resumeFilename: resumeFilename || undefined,
       });
       setSubmittedAppId(res.application.id);
+      setAppliedDomains((prev) =>
+        prev.some((d) => normalizeDomain(d) === normalizeDomain(domain))
+          ? prev
+          : [...prev, domain]
+      );
       window.scrollTo({ top: 0, behavior: "smooth" });
       toast.success(`Application submitted (${res.application.id})`);
-    } catch {
-      toast.error("Unable to submit application. Please try again.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Unable to submit application. Please try again."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -612,12 +642,22 @@ function InternshipApplyPage() {
                         className={inputClass}
                       >
                         <option value="">Select domain</option>
-                        {INTERNSHIP_DOMAINS.map((d) => (
-                          <option key={d} value={d}>
-                            {d}
-                          </option>
-                        ))}
+                        {INTERNSHIP_DOMAINS.map((d) => {
+                          const isApplied = appliedDomains.some(
+                            (a) => normalizeDomain(a) === normalizeDomain(d)
+                          );
+                          return (
+                            <option key={d} value={d} disabled={isApplied}>
+                              {isApplied ? `${d} (Already Applied)` : d}
+                            </option>
+                          );
+                        })}
                       </select>
+                      {appliedDomains.length > 0 && (
+                        <p className="mt-1.5 text-[11px] text-amber-700">
+                          Already applied: {appliedDomains.join(", ")}. Choose a different domain to submit another application.
+                        </p>
+                      )}
                     </div>
 
                     <div>

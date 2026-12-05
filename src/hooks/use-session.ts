@@ -1,12 +1,32 @@
-import { useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
+import { useEffect, useMemo, useState } from "react";
+import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { syncSessionUserToCloud } from "@/lib/admin-users";
+import { isAdmin } from "@/lib/admin";
+import {
+  ADMIN_PREVIEW_EVENT,
+  getAdminPreviewUser,
+  stopAdminPreviewUser,
+  type AdminPreviewTarget,
+} from "@/lib/admin-impersonation";
+
+export interface UseSessionOptions {
+  ignorePreview?: boolean;
+}
 
 /** Current auth session; `ready` is false until the first check finishes. */
-export function useSession() {
+export function useSession(options?: UseSessionOptions) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
+  const [previewTarget, setPreviewTarget] = useState<AdminPreviewTarget | null>(() =>
+    getAdminPreviewUser()
+  );
+
+  useEffect(() => {
+    const syncPreview = () => setPreviewTarget(getAdminPreviewUser());
+    window.addEventListener(ADMIN_PREVIEW_EVENT, syncPreview);
+    return () => window.removeEventListener(ADMIN_PREVIEW_EVENT, syncPreview);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -18,6 +38,8 @@ export function useSession() {
             console.warn("Auto-sync user to cloud failed:", e);
           });
         }, 500);
+      } else if (!sess?.user) {
+        stopAdminPreviewUser();
       }
     };
 
@@ -49,5 +71,47 @@ export function useSession() {
     };
   }, []);
 
-  return { session, user: session?.user ?? null, ready };
+  const realUser = session?.user ?? null;
+  const realEmail = realUser?.email?.trim().toLowerCase() || "";
+  const canPreview =
+    Boolean(realUser && previewTarget) &&
+    (isAdmin(realEmail) || previewTarget?.adminEmail === realEmail);
+
+  const isAdminPreview = !options?.ignorePreview && canPreview;
+
+  const effectiveUser = useMemo<User | null>(() => {
+    if (!isAdminPreview || !previewTarget || !realUser) {
+      return realUser;
+    }
+    const cleanPhone =
+      previewTarget.targetPhone && previewTarget.targetPhone !== "—"
+        ? previewTarget.targetPhone
+        : "";
+    return {
+      ...realUser,
+      id: previewTarget.targetId || realUser.id,
+      email: previewTarget.targetEmail,
+      phone: cleanPhone,
+      created_at: previewTarget.targetJoinedDate || realUser.created_at,
+      app_metadata: {
+        provider: previewTarget.targetProvider?.toLowerCase().includes("google")
+          ? "google"
+          : "email",
+      },
+      user_metadata: {
+        full_name: previewTarget.targetName,
+        name: previewTarget.targetName,
+        phone: cleanPhone,
+      },
+    };
+  }, [isAdminPreview, previewTarget, realUser]);
+
+  return {
+    session,
+    user: effectiveUser,
+    realUser,
+    ready,
+    isAdminPreview,
+    previewTarget: canPreview ? previewTarget : null,
+  };
 }

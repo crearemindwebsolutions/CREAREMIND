@@ -86,7 +86,7 @@ function getStrengthScore(rules: PasswordRules): number {
 type TabType = "overview" | "edit" | "security" | "workspace" | "admin" | "intern";
 
 function ProfilePage() {
-  const { user, ready } = useSession();
+  const { user, ready, isAdminPreview } = useSession();
   const navigate = useNavigate();
   const userIsAdmin = isAdmin(user);
 
@@ -173,6 +173,10 @@ function ProfilePage() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (isAdminPreview) {
+      setProfileMsg({ ok: false, text: "Read-only preview mode: profile changes cannot be saved." });
+      return;
+    }
 
     setSavingProfile(true);
     setProfileMsg(null);
@@ -250,6 +254,10 @@ function ProfilePage() {
       return;
     }
 
+    if (isAdminPreview) {
+      setPasswordMsg({ ok: false, text: "Read-only preview mode: password cannot be changed." });
+      return;
+    }
     setSavingPassword(true);
     setPasswordMsg(null);
 
@@ -287,6 +295,10 @@ function ProfilePage() {
   };
 
   const handleSignOut = async () => {
+    if (isAdminPreview) {
+      navigate({ to: "/admin", replace: true });
+      return;
+    }
     await supabase.auth.signOut();
     navigate({ to: "/", replace: true });
   };

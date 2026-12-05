@@ -84,35 +84,29 @@ function getWeekDayBars(
     let score = 0;
     if (!isFuture) {
       if (att?.status === "present") {
-        score += att.checkOut ? 70 : 50;
-      } else if (att?.status === "leave" || att?.status === "holiday") {
-        score += 35;
+        score = att.checkOut ? 100 : 60;
       }
-      if (isToday) {
-        score = Math.min(
-          100,
-          score +
-            Math.round(completionRate * 0.3) +
-            Math.min(20, activities.length * 5) +
-            (activeTasksCount > 0 && score === 0 ? 20 : 0)
-        );
-      } else if (score > 0 && completionRate > 0) {
-        score = Math.min(100, score + Math.round(completionRate * 0.25));
+      if (isToday && tasks.length > 0 && completionRate > 0) {
+        score = att?.status === "present"
+          ? Math.min(100, Math.round(score * 0.7 + completionRate * 0.3))
+          : completionRate;
       }
     }
 
-    const kind: "plan" | "mid" | "light" | "dark" = isFuture
+    const kind: "empty" | "plan" | "mid" | "light" | "dark" = isFuture
       ? "plan"
-      : isToday
-        ? "dark"
-        : score >= 60
-          ? "mid"
-          : "light";
+      : score === 0
+        ? "empty"
+        : isToday
+          ? "dark"
+          : score >= 60
+            ? "mid"
+            : "light";
 
     return {
       ...meta,
       v: score,
-      visualHeight: Math.max(18, score),
+      visualHeight: score === 0 ? 12 : Math.max(22, score),
       kind,
       isToday,
     };
@@ -247,7 +241,9 @@ function WeeklyBarsCard({
               onFocus={() => setSel(i)}
               onClick={() => setSel(i)}
               style={{ height: `${bar.visualHeight}%` }}
-              className="fy-focus relative min-h-8 w-full self-end overflow-hidden rounded-full cursor-pointer"
+              className={`fy-focus relative w-full self-end overflow-hidden rounded-full cursor-pointer ${
+                bar.kind === "empty" ? "min-h-3" : "min-h-8"
+              }`}
             >
               <motion.span
                 initial={{ y: "101%" }}
@@ -260,11 +256,13 @@ function WeeklyBarsCard({
                 className={`absolute inset-0 rounded-[inherit] transition-[filter] hover:brightness-110 ${
                   bar.kind === "plan"
                     ? "fy-hatch"
-                    : bar.kind === "mid"
-                      ? "bg-[var(--fy-700)]"
-                      : bar.kind === "light"
-                        ? "bg-[var(--fy-400)]"
-                        : "bg-[var(--fy-strong)]"
+                    : bar.kind === "empty"
+                      ? "bg-neutral-200/80 dark:bg-neutral-800"
+                      : bar.kind === "mid"
+                        ? "bg-[var(--fy-700)]"
+                        : bar.kind === "light"
+                          ? "bg-[var(--fy-400)]"
+                          : "bg-[var(--fy-strong)]"
                 }`}
               />
             </button>

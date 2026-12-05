@@ -3,6 +3,7 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useNavigate,
   useRouter,
   useRouterState,
   HeadContent,
@@ -23,15 +24,65 @@ import { RootPendingSkeleton } from "../components/ui/SiteSkeletons";
 import { SCHEMA_ORGANIZATION, SITE_URL, DEFAULT_OG_IMAGE } from "../lib/seo";
 import { useSession } from "../hooks/use-session";
 import { syncSessionUserToCloud } from "../lib/admin-users";
+import { stopAdminPreviewUser } from "../lib/admin-impersonation";
+import { Eye, X } from "lucide-react";
 
 function GlobalUserSessionSync() {
-  const { user } = useSession();
+  const { realUser } = useSession({ ignorePreview: true });
   useEffect(() => {
-    if (user?.email) {
-      syncSessionUserToCloud(user).catch(() => {});
+    if (realUser?.email) {
+      syncSessionUserToCloud(realUser).catch(() => {});
     }
-  }, [user]);
+  }, [realUser]);
   return null;
+}
+
+function AdminReadOnlyPreviewBanner() {
+  const { isAdminPreview, previewTarget } = useSession();
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+
+  if (!isAdminPreview || !previewTarget || isAdminRoute) return null;
+
+  return (
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[200] flex items-center gap-3 rounded-full border border-blue-200 bg-white/95 backdrop-blur-md px-4 py-2 shadow-xl text-xs text-neutral-800 max-w-[95vw]">
+      <span className="inline-flex items-center gap-1.5 font-semibold text-blue-700 shrink-0">
+        <Eye className="h-3.5 w-3.5" />
+        Read-Only Preview
+      </span>
+      <span className="truncate text-neutral-600">
+        {previewTarget.targetName} ({previewTarget.targetEmail})
+      </span>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <Link
+          to="/profile"
+          className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-0.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100"
+        >
+          Profile
+        </Link>
+        {previewTarget.targetRole === "Intern" && (
+          <Link
+            to="/intern"
+            className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100"
+          >
+            Intern
+          </Link>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            stopAdminPreviewUser();
+            navigate({ to: "/admin" });
+          }}
+          className="inline-flex items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-neutral-800 cursor-pointer"
+        >
+          <X className="h-3 w-3" />
+          Exit
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function NotFoundComponent() {
@@ -234,6 +285,7 @@ function RootThemedShell() {
       <Outlet />
       {isHome && <Footer />}
       <Toaster position="top-center" richColors closeButton />
+      <AdminReadOnlyPreviewBanner />
     </>
   );
 }

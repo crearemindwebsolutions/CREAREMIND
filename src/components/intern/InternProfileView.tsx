@@ -99,7 +99,7 @@ export function InternProfileView({
           <div className="text-center sm:text-left flex-1 min-w-0">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
               <span className="font-mono text-xs font-semibold text-neutral-400">
-                {profile.id}
+                #{profile.id}
               </span>
               <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-100">
                 Active Intern

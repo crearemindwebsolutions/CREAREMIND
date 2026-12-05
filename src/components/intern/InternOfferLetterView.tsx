@@ -10,10 +10,11 @@ import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternOfferLetterViewProps {
   profile: InternProfile;
+  preferredOfferId?: string;
 }
 
 /** Intern-only view displaying their own issued Offer Letters with A4 preview, PDF & PNG export. */
-export function InternOfferLetterView({ profile }: InternOfferLetterViewProps) {
+export function InternOfferLetterView({ profile, preferredOfferId }: InternOfferLetterViewProps) {
   const [offers, setOffers] = useState<OfferLetterRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -27,7 +28,11 @@ export function InternOfferLetterView({ profile }: InternOfferLetterViewProps) {
         .then((list) => {
           if (!active) return;
           setOffers(list);
-          if (list[0]) setSelectedId((prev) => prev || list[0].id);
+          const preferred =
+            (preferredOfferId && list.find((o) => o.id === preferredOfferId)) ||
+            list.find((o) => o.domain?.toLowerCase() === profile.department?.toLowerCase()) ||
+            list[0];
+          if (preferred) setSelectedId((prev) => (prev && list.some((o) => o.id === prev) ? prev : preferred.id));
         })
         .finally(() => {
           if (active) setLoading(false);

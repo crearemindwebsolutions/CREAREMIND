@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
+import { format8DigitUserId, resolveSingleInternId } from "@/lib/user-id";
 import {
   fetchOfferLettersFromCloud,
   issueAndSendOfferLetter,
@@ -160,7 +161,7 @@ export function AdminOfferLettersView({
     setSelectedAppId(appId);
     const app = applications.find((a) => a.id === appId);
     if (!app) return;
-    setInternId(app.id);
+    setInternId(app.status === "Approved as Intern" ? format8DigitUserId(app.email) : "");
     setCandidateName(app.fullName);
     setCandidateEmail(app.email);
     setCandidatePhone(app.contactNumber);
@@ -190,7 +191,7 @@ export function AdminOfferLettersView({
 
   const openGeneratorForRevision = (rec: OfferLetterRecord) => {
     setRevisingRecord(rec);
-    setInternId(rec.internId || rec.applicationId || "");
+    setInternId(resolveSingleInternId(rec.candidateEmail, rec.internId));
     setSelectedAppId(rec.applicationId || "");
     setCandidateName(rec.candidateName);
     setCandidateEmail(rec.candidateEmail);
@@ -220,7 +221,7 @@ export function AdminOfferLettersView({
     setSending(true);
     try {
       const payload = {
-        internId: internId.trim() || undefined,
+        internId: resolveSingleInternId(candidateEmail, internId),
         candidateName,
         candidateEmail,
         candidatePhone,
@@ -635,11 +636,11 @@ export function AdminOfferLettersView({
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold text-neutral-700">Intern / App ID</label>
+                    <label className="text-xs font-semibold text-neutral-700">Intern ID (8-Digit)</label>
                     <input
                       value={internId}
                       onChange={(e) => setInternId(e.target.value)}
-                      placeholder="Optional ID"
+                      placeholder="Auto-generated from email"
                       className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
                     />
                   </div>

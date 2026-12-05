@@ -11,6 +11,7 @@ import {
 
 export interface CloudInternTask extends InternTask {
   assignedTo: string; // intern email (lowercase)
+  domain?: string; // internship domain for workspace isolation
   assignedBy?: string;
   updatedAt?: number;
   isDeleted?: boolean;
@@ -18,12 +19,14 @@ export interface CloudInternTask extends InternTask {
 
 export interface CloudInternProject extends InternProject {
   assignedEmails: string[]; // empty or ["ALL"] means all interns
+  domain?: string;
   updatedAt?: number;
   isDeleted?: boolean;
 }
 
 export interface CloudScheduleItem extends ScheduleItem {
   assignedTo: string; // "ALL" or specific intern email
+  domain?: string;
   date?: string; // optional YYYY-MM-DD
   updatedAt?: number;
   isDeleted?: boolean;
@@ -36,6 +39,7 @@ export interface CloudAnnouncementItem extends AnnouncementItem {
 
 export interface CloudAttendanceDay extends AttendanceDay {
   email: string; // intern email (lowercase)
+  domain?: string;
   updatedAt?: number;
   isDeleted?: boolean;
 }
@@ -48,6 +52,7 @@ export interface CloudResourceItem extends ResourceItem {
 export interface CloudInternLeaveRequest {
   id: string;
   email: string;
+  domain?: string;
   date: string;
   reason: string;
   status: "Pending" | "Approved" | "Rejected";
@@ -60,6 +65,7 @@ export interface CloudInternLeaveRequest {
 export interface CloudInternActivity {
   id: string;
   email: string;
+  domain?: string;
   title: string;
   type: "task_completed" | "project_updated" | "feedback_received" | "system";
   timestamp: string;
@@ -70,6 +76,7 @@ export interface CloudInternActivity {
 
 export interface CloudInternProfile {
   email: string;
+  domain?: string;
   name?: string;
   phone?: string;
   bio?: string;
@@ -240,9 +247,10 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
             break;
           case "intern_attendance":
             if (parsed?.email && parsed?.date) {
+              const dom = String(parsed.domain || "").trim().toLowerCase();
               rawAttendance.push({
                 ...parsed,
-                id: `${parsed.email.toLowerCase()}__${parsed.date}`,
+                id: `${parsed.email.toLowerCase()}__${dom}__${parsed.date}`,
               });
             }
             break;
@@ -269,8 +277,10 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
           case "intern_profile":
             if (parsed?.email) {
               const em = String(parsed.email).trim().toLowerCase();
-              if (!profilesMap[em]) {
-                profilesMap[em] = { ...parsed, email: em };
+              const dom = String(parsed.domain || "").trim().toLowerCase();
+              const profKey = dom ? `${em}__${dom}` : em;
+              if (!profilesMap[profKey]) {
+                profilesMap[profKey] = { ...parsed, email: em };
               }
             }
             break;

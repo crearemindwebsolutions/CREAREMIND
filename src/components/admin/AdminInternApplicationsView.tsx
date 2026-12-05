@@ -112,6 +112,7 @@ export function AdminInternApplicationsView({
         saveUserToCloud(newIntern),
         updateApplicationInCloud(updatedApp),
         issueAndSendOfferLetter({
+          internId: newIntern.id,
           candidateName: app.fullName,
           candidateEmail: emailLower,
           candidatePhone: app.contactNumber,
@@ -337,7 +338,12 @@ export function AdminInternApplicationsView({
             >
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[10px] font-semibold text-neutral-400">{app.id}</span>
+                  {app.status === "Approved as Intern" && (
+                    <span className="font-mono text-[10px] font-semibold text-neutral-700">
+                      Intern ID: #{format8DigitUserId(app.email)}
+                    </span>
+                  )}
+                  <span className="font-mono text-[10px] text-neutral-400">App: {app.id}</span>
                   <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-700">
                     {app.domain}
                   </span>
@@ -363,16 +369,8 @@ export function AdminInternApplicationsView({
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-600">
                   <span className="inline-flex items-center gap-1">
-                    <Mail className="h-3 w-3 text-neutral-400" />
-                    {app.email}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Phone className="h-3 w-3 text-neutral-400" />
-                    {app.contactNumber}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <GraduationCap className="h-3 w-3 text-neutral-400" />
-                    {app.collegeName} · {app.qualification} ({app.currentYear})
+                    <Globe className="h-3 w-3 text-neutral-400" />
+                    {app.country || "—"}
                   </span>
                   {app.resumeUrl && (
                     <button
@@ -442,7 +440,12 @@ export function AdminInternApplicationsView({
           <div className="w-full max-w-lg rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
-                <span className="font-mono text-[10px] text-neutral-400">{selectedApp.id}</span>
+                <span className="font-mono text-[10px] text-neutral-500">
+                  {selectedApp.status === "Approved as Intern"
+                    ? `Intern ID: #${format8DigitUserId(selectedApp.email)} · `
+                    : ""}
+                  App: {selectedApp.id}
+                </span>
                 <h3 className="text-lg font-bold text-neutral-900">{selectedApp.fullName}</h3>
               </div>
               <button type="button" onClick={() => setSelectedApp(null)} className="text-neutral-400 hover:text-neutral-700">

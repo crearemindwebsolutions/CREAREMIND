@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useEffect, type CSSProperties } from "react";
+import { useState, useEffect, useMemo, type CSSProperties } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useSession } from "@/hooks/use-session";
 import {
@@ -10,7 +10,22 @@ import {
   type ManagedUser,
 } from "@/lib/admin-users";
 import { useInternStore } from "@/lib/use-intern-store";
-import type { InternTask, InternProject } from "@/lib/intern-data";
+import {
+  buildInternAccountsForUser,
+  type InternAccountOption,
+  type InternTask,
+  type InternProject,
+} from "@/lib/intern-data";
+import {
+  fetchApplicationsFromCloud,
+  getStoredApplications,
+  type InternshipApplication,
+} from "@/lib/intern-applications";
+import {
+  fetchOfferLettersForIntern,
+  getStoredOfferLetters,
+  type OfferLetterRecord,
+} from "@/lib/offer-letters";
 import { InternSidebar, type InternNavTab } from "@/components/intern/InternSidebar";
 import { InternHeader } from "@/components/intern/InternHeader";
 import { InternOverviewView } from "@/components/intern/InternOverviewView";
@@ -27,7 +42,19 @@ import { InternOfferLetterView } from "@/components/intern/InternOfferLetterView
 import { InternTaskDetailModal } from "@/components/intern/InternTaskDetailModal";
 import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
 import { FERNLY_INTERN_STYLE, fyViewV } from "@/components/intern/fernly-theme";
-import { ShieldCheck, Lock, AlertCircle, ArrowRight, UserX, Loader2, ArrowLeft } from "lucide-react";
+import {
+  ShieldCheck,
+  Lock,
+  AlertCircle,
+  ArrowRight,
+  UserX,
+  Loader2,
+  ArrowLeft,
+  Briefcase,
+  Award,
+  Calendar,
+  UserCheck,
+} from "lucide-react";
 
 export const Route = createFileRoute("/intern")({
   head: () => ({
@@ -220,7 +247,45 @@ interface InternWorkspacePageProps {
 }
 
 export function InternWorkspacePage({ user, managedUser }: InternWorkspacePageProps) {
-  const store = useInternStore({ user, managedUser });
+  const [applications, setApplications] = useState<InternshipApplication[]>(() =>
+    getStoredApplications()
+  );
+  const [offerLetters, setOfferLetters] = useState<OfferLetterRecord[]>(() =>
+    getStoredOfferLetters()
+  );
+  const [selectedAccount, setSelectedAccount] = useState<InternAccountOption | null>(null);
+
+  useEffect(() => {
+    const email = (user?.email || managedUser?.email || "").trim().toLowerCase();
+    if (!email) return;
+    let active = true;
+    Promise.all([
+      fetchApplicationsFromCloud(),
+      fetchOfferLettersForIntern(email, managedUser?.id),
+    ])
+      .then(([apps, offers]) => {
+        if (!active) return;
+        setApplications(apps);
+        setOfferLetters(offers);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.email, managedUser?.email, managedUser?.id]);
+
+  const internAccounts = useMemo(
+    () =>
+      buildInternAccountsForUser({
+        email: user?.email || managedUser?.email,
+        managedUser,
+        applications,
+        offerLetters,
+      }),
+    [user?.email, managedUser, applications, offerLetters]
+  );
+
+  const store = useInternStore({ user, managedUser, activeAccount: selectedAccount });
   const [currentTab, setCurrentTab] = useState<InternNavTab>("home");
   const [isOpenMobile, setIsOpenMobile] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -307,6 +372,134 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     );
   }
 
+  if (!showIntro && !selectedAccount) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div
+          className={`fy-root ${theme === "dark" ? "fy-dark" : ""} min-h-screen w-full bg-[#eef2f9] px-4 py-10 sm:py-16 flex items-center justify-center`}
+          style={{ "--fy-a": "#1951fc" } as CSSProperties}
+        >
+          <style>{FERNLY_INTERN_STYLE}</style>
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, ease: "easeOut" }}
+            className="w-full max-w-3xl space-y-6"
+          >
+            <div className="text-center space-y-2">
+              <div className="flex justify-center pb-1">
+                <span
+                  role="img"
+                  aria-label="Creare Mind"
+                  className="inline-block h-14 w-24 sm:h-16 sm:w-28"
+                  style={{
+                    backgroundColor: "#1951fc",
+                    WebkitMaskImage: "url('/logo-black.png')",
+                    maskImage: "url('/logo-black.png')",
+                    WebkitMaskSize: "contain",
+                    maskSize: "contain",
+                    WebkitMaskRepeat: "no-repeat",
+                    maskRepeat: "no-repeat",
+                    WebkitMaskPosition: "center",
+                    maskPosition: "center",
+                  }}
+                />
+              </div>
+              <h1 className="font-['Plus_Jakarta_Sans',sans-serif] text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900">
+                Choose Your Intern Account
+              </h1>
+              <p className="text-xs sm:text-sm text-neutral-600 max-w-lg mx-auto">
+                Select an approved internship domain below to open its workspace. You can switch between your approved domains anytime.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {internAccounts.map((acc) => (
+                <button
+                  key={acc.accountId}
+                  type="button"
+                  onClick={() => {
+                    setSelectedAccount(acc);
+                    setCurrentTab("home");
+                  }}
+                  className="group text-left rounded-[22px] border border-neutral-200/90 bg-white p-5 sm:p-6 shadow-xs transition-all hover:border-[#1951fc] hover:shadow-md active:scale-[0.99] cursor-pointer flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-end gap-2">
+                      <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        {acc.statusLabel}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h2 className="text-base sm:text-lg font-bold text-neutral-900 group-hover:text-[#1951fc] transition-colors">
+                        {acc.roleTitle}
+                      </h2>
+                      {acc.candidateName && (
+                        <p className="text-xs text-neutral-500 mt-0.5">
+                          {acc.candidateName}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#f7f8fc] border border-neutral-100 p-3 text-[11px]">
+                      <div>
+                        <span className="block text-[10px] uppercase tracking-wider text-neutral-400 font-semibold">
+                          Intern ID
+                        </span>
+                        <span className="font-mono font-bold text-neutral-900">
+                          #{acc.internId}
+                        </span>
+                      </div>
+                      {acc.offerId ? (
+                        <div>
+                          <span className="block text-[10px] uppercase tracking-wider text-neutral-400 font-semibold">
+                            Offer ID
+                          </span>
+                          <span className="font-mono font-semibold text-neutral-800">
+                            {acc.offerId}
+                          </span>
+                        </div>
+                      ) : acc.applicationId ? (
+                        <div>
+                          <span className="block text-[10px] uppercase tracking-wider text-neutral-400 font-semibold">
+                            App ID
+                          </span>
+                          <span className="font-mono font-semibold text-neutral-800">
+                            {acc.applicationId}
+                          </span>
+                        </div>
+                      ) : (
+                        <div>
+                          <span className="block text-[10px] uppercase tracking-wider text-neutral-400 font-semibold">
+                            Mentor
+                          </span>
+                          <span className="font-semibold text-neutral-800 truncate block">
+                            {acc.mentorName || "Gowthaman PR"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {acc.startDate && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-neutral-500">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="h-3.5 w-3.5 text-neutral-400" />
+                          {acc.startDate}
+                          {acc.endDate ? ` – ${acc.endDate}` : ""}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        </div>
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <div
@@ -340,7 +533,10 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
             </motion.div>
           )}
         </AnimatePresence>
-        <div className="flex min-h-[100dvh] w-full gap-3 p-2 sm:p-3 lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden">
+        <div
+          key={selectedAccount?.accountId || "default"}
+          className="flex min-h-[100dvh] w-full gap-3 p-2 sm:p-3 lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden"
+        >
           {/* 1. Persistent Fernly Left Sidebar */}
           <InternSidebar
             currentTab={currentTab}
@@ -373,6 +569,9 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               onMarkAnnouncementRead={store.markAnnouncementRead}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
+              activeAccount={selectedAccount}
+              internAccountsCount={internAccounts.length}
+              onSwitchAccount={() => setSelectedAccount(null)}
             />
 
             {store.panelConfig.noticeBanner && (
@@ -465,7 +664,10 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           )}
 
           {currentTab === "offer-letter" && (
-            <InternOfferLetterView profile={store.profile} />
+            <InternOfferLetterView
+              profile={store.profile}
+              preferredOfferId={selectedAccount?.offerId}
+            />
           )}
 
           {currentTab === "profile" && (

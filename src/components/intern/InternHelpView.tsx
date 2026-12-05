@@ -244,7 +244,7 @@ export function InternSettingsView({
           Your portal session is tied to your verified email: <strong>{profile.email}</strong>.
         </p>
         <div className="flex items-center justify-between pt-1">
-          <span className="font-mono text-xs text-neutral-500">Internship ID: {profile.id}</span>
+          <span className="font-mono text-xs text-neutral-500">Intern ID: #{profile.id}</span>
           <button
             onClick={() => {
               navigator.clipboard.writeText(profile.id);

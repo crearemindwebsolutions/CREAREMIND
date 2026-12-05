@@ -19,13 +19,64 @@ interface InternCalendarViewProps {
 }
 
 export function InternCalendarView({ schedule }: InternCalendarViewProps) {
-  const [selectedDate, setSelectedDate] = useState<number>(14);
+  const now = new Date();
+  const todayYear = now.getFullYear();
+  const todayMonth = now.getMonth();
+  const todayDay = now.getDate();
+  const todayIso = `${todayYear}-${String(todayMonth + 1).padStart(2, "0")}-${String(todayDay).padStart(2, "0")}`;
+
+  const [viewYear, setViewYear] = useState<number>(todayYear);
+  const [viewMonth, setViewMonth] = useState<number>(todayMonth);
+  const [selectedDate, setSelectedDate] = useState<number>(todayDay);
   const [activeView, setActiveView] = useState<"day" | "week" | "month">("month");
   const [selectedMeeting, setSelectedMeeting] = useState<ScheduleItem | null>(null);
 
   const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  // November 2026 starts on Sunday (day 1)
-  const novemberDays = Array.from({ length: 30 }, (_, i) => i + 1);
+  const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+  const firstDayOffset = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const monthDays = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+
+  const toIso = (day: number) =>
+    `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+  const getEventsForIso = (iso: string) =>
+    schedule.filter((item) => (item.date ? item.date === iso : iso === todayIso));
+
+  const selectedIso = toIso(Math.min(selectedDate, daysInMonth));
+  const selectedDayEvents = getEventsForIso(selectedIso);
+  const selectedDateLabel = new Date(
+    viewYear,
+    viewMonth,
+    Math.min(selectedDate, daysInMonth)
+  ).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  const handlePrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+    setSelectedDate(1);
+  };
+
+  const handleNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+    setSelectedDate(1);
+  };
 
   return (
     <div className="space-y-6 w-full">
@@ -43,9 +94,29 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
               <CalendarIcon className="h-3 w-3 text-neutral-700" />
               <span>Intern Schedule</span>
             </div>
-            <h2 className="mt-2 text-lg sm:text-xl font-bold text-neutral-900">
-              November 2026
-            </h2>
+            <div className="mt-2 flex items-center gap-2">
+              <h2 className="text-lg sm:text-xl font-bold text-neutral-900">
+                {monthLabel}
+              </h2>
+              <div className="flex items-center gap-1 ml-1">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  aria-label="Previous month"
+                  className="grid h-7 w-7 place-items-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-50 cursor-pointer"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  aria-label="Next month"
+                  className="grid h-7 w-7 place-items-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-50 cursor-pointer"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
             <p className="mt-0.5 text-xs text-neutral-500">
               Standups, sprint reviews, task deliverables, and technical mentor syncs.
             </p>
@@ -98,11 +169,14 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
 
           {/* Days Grid */}
           <div className="grid grid-cols-7 divide-x divide-y divide-neutral-100 bg-white">
-            {novemberDays.map((day) => {
-              const isToday = day === 14;
+            {Array.from({ length: firstDayOffset }).map((_, idx) => (
+              <div key={`empty-${idx}`} className="min-h-[75px] sm:min-h-[85px] bg-neutral-50/40" />
+            ))}
+            {monthDays.map((day) => {
+              const iso = toIso(day);
+              const isToday = iso === todayIso;
               const isSelected = day === selectedDate;
-              // Add mock event markers on specific days
-              const hasEvents = [10, 12, 14, 16, 18, 20, 25].includes(day);
+              const dayEvents = getEventsForIso(iso);
 
               return (
                 <div
@@ -131,19 +205,20 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
                     )}
                   </div>
 
-                  {hasEvents && (
+                  {dayEvents.length > 0 && (
                     <div className="mt-1.5 space-y-1">
-                      {day === 14 ? (
-                        <>
-                          <div className="rounded bg-neutral-100 px-1.5 py-0.5 text-[9px] font-semibold text-neutral-800 border border-neutral-200 truncate">
-                            10:00 AM Standup
-                          </div>
-                          <div className="hidden sm:block rounded bg-neutral-100 px-1.5 py-0.5 text-[9px] font-semibold text-neutral-800 border border-neutral-200 truncate">
-                            06:00 PM TSK Due
-                          </div>
-                        </>
-                      ) : (
-                        <div className="h-1.5 w-1.5 rounded-full bg-neutral-900 mx-auto sm:mx-0 mt-2" />
+                      {dayEvents.slice(0, 2).map((evt) => (
+                        <div
+                          key={evt.id}
+                          className="rounded bg-neutral-100 px-1.5 py-0.5 text-[9px] font-semibold text-neutral-800 border border-neutral-200 truncate"
+                        >
+                          {evt.time ? `${evt.time} ` : ""}{evt.title}
+                        </div>
+                      ))}
+                      {dayEvents.length > 2 && (
+                        <div className="text-[9px] font-medium text-neutral-500 px-1">
+                          +{dayEvents.length - 2} more
+                        </div>
                       )}
                     </div>
                   )}
@@ -158,15 +233,15 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
       <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs">
         <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
           <h3 className="text-sm font-bold text-neutral-900">
-            Agenda for {selectedDate} November 2026
+            Agenda for {selectedDateLabel}
           </h3>
           <span className="text-xs font-mono text-neutral-500">
-            {schedule.length} Events Scheduled
+            {selectedDayEvents.length} {selectedDayEvents.length === 1 ? "Event" : "Events"} Scheduled
           </span>
         </div>
 
         <div className="mt-4 space-y-3">
-          {schedule.length === 0 ? (
+          {selectedDayEvents.length === 0 ? (
             <div className="py-8 text-center text-neutral-400 text-xs">
               <CalendarIcon className="h-6 w-6 mx-auto mb-2 text-neutral-300" />
               <p className="font-semibold text-neutral-700">No meetings scheduled for this date</p>
@@ -175,7 +250,7 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
               </p>
             </div>
           ) : (
-            schedule.map((item) => (
+            selectedDayEvents.map((item) => (
               <div
                 key={item.id}
                 onClick={() => setSelectedMeeting(item)}

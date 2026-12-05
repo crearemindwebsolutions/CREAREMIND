@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Menu, Bell, Search } from "lucide-react";
-import type { InternProfile, AnnouncementItem } from "@/lib/intern-data";
+import { Menu, Bell, Search, ArrowLeftRight } from "lucide-react";
+import type { InternAccountOption, InternProfile, AnnouncementItem } from "@/lib/intern-data";
 import type { InternNavTab } from "./InternSidebar";
 import { FY_E_OUT } from "./fernly-theme";
 
@@ -14,6 +14,9 @@ interface InternHeaderProps {
   onMarkAnnouncementRead: (id: string) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  activeAccount?: InternAccountOption | null;
+  internAccountsCount?: number;
+  onSwitchAccount?: () => void;
 }
 
 export function InternHeader({
@@ -25,6 +28,9 @@ export function InternHeader({
   onMarkAnnouncementRead,
   searchQuery,
   onSearchChange,
+  activeAccount,
+  internAccountsCount = 0,
+  onSwitchAccount,
 }: InternHeaderProps) {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -117,6 +123,20 @@ export function InternHeader({
       </form>
 
       <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
+        {activeAccount && onSwitchAccount && (
+          <button
+            type="button"
+            onClick={onSwitchAccount}
+            title="Switch Intern Account / Domain"
+            className="fy-focus inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] transition-colors hover:border-[#1951fc]/40 hover:bg-[#1951fc]/5 cursor-pointer"
+          >
+            <span className="max-w-[100px] sm:max-w-[160px] truncate">{activeAccount.domain}</span>
+            <span className="hidden md:inline text-[11px] font-mono text-[var(--muted-foreground)]">
+              #{activeAccount.internId}
+            </span>
+            <ArrowLeftRight className="h-3.5 w-3.5 text-[#1951fc] shrink-0" />
+          </button>
+        )}
         <div className="sm:relative">
           <motion.button
             ref={bellRef}

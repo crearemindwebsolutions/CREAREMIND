@@ -73,9 +73,95 @@ export function saveStoredApplications(list: InternshipApplication[]): void {
   }
 }
 
+export function normalizeDomain(domain: string): string {
+  return (domain || "").trim().toLowerCase();
+}
+
+export function getUserAppliedDomains(
+  email: string,
+  apps?: InternshipApplication[]
+): string[] {
+  const emailLower = (email || "").trim().toLowerCase();
+  if (!emailLower) return [];
+  const source = apps ?? getStoredApplications();
+  const seen = new Set<string>();
+  const domains: string[] = [];
+  for (const app of source) {
+    if (!app || app.isDeleted) continue;
+    if ((app.email || "").trim().toLowerCase() !== emailLower) continue;
+    const norm = normalizeDomain(app.domain);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    domains.push(app.domain.trim());
+  }
+  return domains;
+}
+
+export function hasUserAppliedForDomain(
+  email: string,
+  domain: string,
+  apps?: InternshipApplication[]
+): boolean {
+  const emailLower = (email || "").trim().toLowerCase();
+  const normDomain = normalizeDomain(domain);
+  if (!emailLower || !normDomain) return false;
+  const source = apps ?? getStoredApplications();
+  return source.some(
+    (app) =>
+      app &&
+      !app.isDeleted &&
+      (app.email || "").trim().toLowerCase() === emailLower &&
+      normalizeDomain(app.domain) === normDomain
+  );
+}
+
 export async function submitInternshipApplication(
   data: Omit<InternshipApplication, "id" | "status" | "createdAt" | "timestamp">
 ): Promise<{ success: boolean; application: InternshipApplication }> {
+  const emailLower = data.email.trim().toLowerCase();
+  const domainTrimmed = data.domain.trim();
+
+  // Enforce unique domain per user across local cache and cloud records
+  const current = getStoredApplications();
+  if (hasUserAppliedForDomain(emailLower, domainTrimmed, current)) {
+    throw new Error(
+      `You have already applied for ${domainTrimmed}. Please select a different domain.`
+    );
+  }
+
+  try {
+    const { data: cloudRows } = await supabasePublic
+      .from("media")
+      .select("url")
+      .eq("resource_type", "internship_application")
+      .eq("original_filename", emailLower)
+      .order("created_at", { ascending: false });
+
+    if (Array.isArray(cloudRows)) {
+      const seenCloudIds = new Set<string>();
+      const latestCloudApps: InternshipApplication[] = [];
+      for (const row of cloudRows) {
+        if (!row.url) continue;
+        try {
+          const parsed = JSON.parse(row.url) as InternshipApplication;
+          if (parsed?.id && !seenCloudIds.has(parsed.id)) {
+            seenCloudIds.add(parsed.id);
+            if (!parsed.isDeleted) latestCloudApps.push(parsed);
+          }
+        } catch {}
+      }
+      if (hasUserAppliedForDomain(emailLower, domainTrimmed, latestCloudApps)) {
+        throw new Error(
+          `You have already applied for ${domainTrimmed}. Please select a different domain.`
+        );
+      }
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("already applied")) {
+      throw err;
+    }
+  }
+
   const id = `CM-INT-${Math.floor(10000 + Math.random() * 90000)}`;
   const now = new Date();
   const createdAt =
@@ -85,7 +171,8 @@ export async function submitInternshipApplication(
 
   const application: InternshipApplication = {
     ...data,
-    email: data.email.trim().toLowerCase(),
+    email: emailLower,
+    domain: domainTrimmed,
     fullName: data.fullName.trim(),
     paymentReferenceId: data.paymentReferenceId?.trim(),
     paymentScreenshotUrl: data.paymentScreenshotUrl?.trim(),
@@ -97,7 +184,6 @@ export async function submitInternshipApplication(
   };
 
   // Local cache
-  const current = getStoredApplications();
   saveStoredApplications([application, ...current]);
 
   // Supabase cloud sync

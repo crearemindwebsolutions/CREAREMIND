@@ -13,7 +13,14 @@ import {
   Lock,
 } from "lucide-react";
 import { toast } from "sonner";
-import { submitInternshipApplication, INTERNSHIP_DOMAINS } from "@/lib/intern-applications";
+import {
+  submitInternshipApplication,
+  INTERNSHIP_DOMAINS,
+  fetchApplicationsFromCloud,
+  getStoredApplications,
+  getUserAppliedDomains,
+  normalizeDomain,
+} from "@/lib/intern-applications";
 import { useSession } from "@/hooks/use-session";
 
 interface InternshipApplicationModalProps {
@@ -39,6 +46,25 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
   const [referralSource, setReferralSource] = useState("");
   const [followedLinkedIn, setFollowedLinkedIn] = useState("");
   const [joinedWhatsApp, setJoinedWhatsApp] = useState("");
+  const [appliedDomains, setAppliedDomains] = useState<string[]>([]);
+
+  useEffect(() => {
+    const activeEmail = (email || user?.email || "").trim().toLowerCase();
+    if (!activeEmail) {
+      setAppliedDomains([]);
+      return;
+    }
+    setAppliedDomains(getUserAppliedDomains(activeEmail, getStoredApplications()));
+    let active = true;
+    fetchApplicationsFromCloud()
+      .then((apps) => {
+        if (active) setAppliedDomains(getUserAppliedDomains(activeEmail, apps));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [email, user?.email, isOpen]);
 
   useEffect(() => {
     if (user?.email && !email) {
@@ -104,10 +130,17 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
         joinedWhatsApp,
       });
       setSubmittedId(res.application.id);
+      setAppliedDomains((prev) =>
+        prev.some((d) => normalizeDomain(d) === normalizeDomain(domain))
+          ? prev
+          : [...prev, domain]
+      );
       setStep("submitted");
       toast.success("Internship application submitted! Reference: " + res.application.id);
-    } catch {
-      toast.error("Failed to submit application. Please try again.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to submit application. Please try again."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -444,12 +477,22 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
                 className="w-full sm:w-80 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-red-600 focus:outline-hidden"
               >
                 <option value="">Choose</option>
-                {INTERNSHIP_DOMAINS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
+                {INTERNSHIP_DOMAINS.map((d) => {
+                  const isApplied = appliedDomains.some(
+                    (a) => normalizeDomain(a) === normalizeDomain(d)
+                  );
+                  return (
+                    <option key={d} value={d} disabled={isApplied}>
+                      {isApplied ? `${d} (Already Applied)` : d}
+                    </option>
+                  );
+                })}
               </select>
+              {appliedDomains.length > 0 && (
+                <p className="text-[11px] text-amber-700">
+                  Already applied: {appliedDomains.join(", ")}. You can apply for another domain.
+                </p>
+              )}
             </div>
 
             {/* Q10: Where did you learn about Creare Mind? */}
