@@ -109,16 +109,21 @@ export async function fetchInvoicesFromCloud(): Promise<AdminInvoice[]> {
 
     const cloudInvoices: AdminInvoice[] = [];
     const seenIds = new Set<string>();
+    const deletedIds = new Set<string>(getDeletedInvoiceIds());
     if (!error && Array.isArray(data)) {
       for (const row of data) {
         try {
           if (row.url) {
             const parsed = JSON.parse(row.url) as AdminInvoice & { isDeleted?: boolean };
             if (parsed && parsed.id) {
-              if (seenIds.has(parsed.id)) continue;
-              seenIds.add(parsed.id);
-              if (parsed.isDeleted) continue;
-              if (!isFakeInvoice(parsed)) {
+              const id = String(parsed.id).trim();
+              if (seenIds.has(id)) continue;
+              seenIds.add(id);
+              if (parsed.isDeleted) {
+                deletedIds.add(id);
+                continue;
+              }
+              if (!deletedIds.has(id) && !isFakeInvoice(parsed)) {
                 cloudInvoices.push(parsed);
               }
             }
@@ -130,8 +135,9 @@ export async function fetchInvoicesFromCloud(): Promise<AdminInvoice[]> {
     const local = getStoredInvoices();
     const map = new Map<string, AdminInvoice>();
     for (const inv of [...cloudInvoices, ...local]) {
-      if (!map.has(inv.id)) {
-        map.set(inv.id, inv);
+      const id = String(inv.id || "").trim();
+      if (id && !deletedIds.has(id) && !map.has(id) && !isFakeInvoice(inv)) {
+        map.set(id, inv);
       }
     }
     const combined = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -168,25 +174,46 @@ export async function saveInvoiceToCloud(invoice: AdminInvoice): Promise<boolean
   }
 }
 
+const DELETED_INVOICES_KEY = "creare_deleted_invoices";
+
+function getDeletedInvoiceIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(DELETED_INVOICES_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function addDeletedInvoiceId(id: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const next = Array.from(new Set([id.trim(), ...getDeletedInvoiceIds()])).slice(0, 500);
+    localStorage.setItem(DELETED_INVOICES_KEY, JSON.stringify(next));
+  } catch {}
+}
+
 /**
  * Delete an invoice from Supabase cloud database
  */
 export async function deleteInvoiceFromCloud(invoiceId: string): Promise<boolean> {
+  const cleanId = invoiceId.trim();
+  addDeletedInvoiceId(cleanId);
+  const current = getStoredInvoices();
+  saveInvoicesList(current.filter((i) => i.id !== cleanId));
+
   try {
-    const invKey = `CREARE_INVOICE_${invoiceId}`;
-    // Insert deletion tombstone
-    await supabase.from("media").insert({
-      public_id: invKey,
+    const invKey = `CREARE_INVOICE_${cleanId}`;
+    await supabase.from("media").delete().eq("public_id", invKey);
+    const { error } = await supabase.from("media").insert({
+      public_id: `CREARE_INVOICE_DEL_${cleanId}_${Date.now()}`,
       resource_type: "admin_invoice",
-      url: JSON.stringify({ id: invoiceId, isDeleted: true }),
-      original_filename: `DELETED_${invoiceId}`,
+      url: JSON.stringify({ id: cleanId, isDeleted: true }),
+      original_filename: `DELETED_${cleanId}`,
     });
 
-    const current = getStoredInvoices();
-    const updated = current.filter((i) => i.id !== invoiceId);
-    saveInvoicesList(updated);
-
-    return true;
+    return !error;
   } catch (err) {
     console.warn("Could not delete invoice from cloud:", err);
     return false;

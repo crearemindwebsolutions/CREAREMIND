@@ -9,6 +9,13 @@ import {
 } from "@/lib/offer-letter.utils";
 
 import { resolveSingleInternId } from "./user-id";
+import {
+  addLocalDeletedId,
+  deleteCloudMediaRecord,
+  getLocalDeletedIds,
+} from "@/lib/deletion-sync";
+
+const DELETED_OFFERS_KEY = "creare_deleted_offer_letters";
 
 export const CAREER_SENDER_EMAIL = "career@crearemind.in";
 
@@ -93,6 +100,7 @@ export async function fetchOfferLettersFromCloud(): Promise<OfferLetterRecord[]>
       .order("created_at", { ascending: false });
 
     const seen = new Set<string>();
+    const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_OFFERS_KEY));
     const list: OfferLetterRecord[] = [];
 
     if (!error && Array.isArray(data)) {
@@ -102,7 +110,13 @@ export async function fetchOfferLettersFromCloud(): Promise<OfferLetterRecord[]>
           const parsed = JSON.parse(row.url) as OfferLetterRecord;
           if (parsed?.id && !seen.has(parsed.id)) {
             seen.add(parsed.id);
-            if (!parsed.isDeleted) list.push(parsed);
+            if (parsed.isDeleted) {
+              deletedIds.add(parsed.id);
+              continue;
+            }
+            if (!deletedIds.has(parsed.id)) {
+              list.push(parsed);
+            }
           }
         } catch {}
       }
@@ -514,19 +528,17 @@ export async function fetchOfferLettersForIntern(
 }
 
 export async function deleteOfferLetterFromCloud(id: string): Promise<boolean> {
-  try {
-    await supabasePublic.from("media").insert({
-      public_id: `CREARE_OFFER_${id}`,
-      resource_type: "intern_offer_letter",
-      url: JSON.stringify({ id, isDeleted: true, timestamp: Date.now() }),
-      original_filename: `DELETED_${id}`,
-    });
-    const current = getStoredOfferLetters();
-    saveStoredOfferLetters(current.filter((o) => o.id !== id));
-    return true;
-  } catch {
-    return false;
-  }
+  const cleanId = id.trim();
+  addLocalDeletedId(DELETED_OFFERS_KEY, cleanId);
+  const current = getStoredOfferLetters();
+  saveStoredOfferLetters(current.filter((o) => o.id !== cleanId));
+
+  return deleteCloudMediaRecord(supabasePublic, {
+    publicId: `CREARE_OFFER_${cleanId}`,
+    resourceType: "intern_offer_letter",
+    payload: { id: cleanId, isDeleted: true, timestamp: Date.now() },
+    deletedFilename: `DELETED_${cleanId}`,
+  });
 }
 
 function buildOfferLetterEmailContent(record: OfferLetterRecord): {

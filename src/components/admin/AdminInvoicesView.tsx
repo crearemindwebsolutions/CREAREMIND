@@ -33,6 +33,7 @@ import {
   type InvoiceType,
   saveInvoicesList,
   fetchInvoicesFromCloud,
+  deleteInvoiceFromCloud,
 } from "@/lib/admin-invoices";
 import { recordAdminLog } from "@/lib/admin-logs";
 import { buildWhatsAppLink } from "@/lib/admin-comms";
@@ -234,11 +235,12 @@ export function AdminInvoicesView({
     setIsModalOpen(false);
   };
 
-  const handleDeleteInvoice = (id: string, num: string) => {
+  const handleDeleteInvoice = async (id: string, num: string) => {
     if (!confirm(`Delete invoice ${num}?`)) return;
     const updated = invoices.filter((i) => i.id !== id);
     onInvoicesChange(updated);
     saveInvoicesList(updated);
+    await deleteInvoiceFromCloud(id).catch(() => false);
     recordAdminLog(adminEmail, "Deleted Invoice", "Invoices", `Deleted invoice ${num}`);
     toast.success("Invoice removed");
   };

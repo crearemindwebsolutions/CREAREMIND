@@ -1,4 +1,11 @@
 import { supabasePublic } from "@/lib/supabase-public";
+import {
+  addLocalDeletedId,
+  deleteCloudMediaRecord,
+  getLocalDeletedIds,
+} from "@/lib/deletion-sync";
+
+const DELETED_APPS_KEY = "creare_deleted_intern_apps";
 
 export const INTERNSHIP_DOMAINS = [
   "Generative AI",
@@ -210,6 +217,7 @@ export async function fetchApplicationsFromCloud(): Promise<InternshipApplicatio
       .order("created_at", { ascending: false });
 
     const seen = new Set<string>();
+    const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_APPS_KEY));
     const cloudApps: InternshipApplication[] = [];
 
     if (!error && Array.isArray(data)) {
@@ -219,7 +227,11 @@ export async function fetchApplicationsFromCloud(): Promise<InternshipApplicatio
           const parsed = JSON.parse(row.url) as InternshipApplication;
           if (parsed?.id && !seen.has(parsed.id)) {
             seen.add(parsed.id);
-            if (!parsed.isDeleted) {
+            if (parsed.isDeleted) {
+              deletedIds.add(parsed.id);
+              continue;
+            }
+            if (!deletedIds.has(parsed.id)) {
               cloudApps.push(parsed);
             }
           }
@@ -253,19 +265,17 @@ export async function updateApplicationInCloud(app: InternshipApplication): Prom
 }
 
 export async function deleteApplicationFromCloud(id: string): Promise<boolean> {
-  try {
-    const { error } = await supabasePublic.from("media").insert({
-      public_id: `CREARE_INTERN_APP_${id}`,
-      resource_type: "internship_application",
-      url: JSON.stringify({ id, isDeleted: true, timestamp: Date.now() }),
-      original_filename: `DELETED_${id}`,
-    });
-    const current = getStoredApplications();
-    saveStoredApplications(current.filter((a) => a.id !== id));
-    return !error;
-  } catch {
-    return false;
-  }
+  const cleanId = id.trim();
+  addLocalDeletedId(DELETED_APPS_KEY, cleanId);
+  const current = getStoredApplications();
+  saveStoredApplications(current.filter((a) => a.id !== cleanId));
+
+  return deleteCloudMediaRecord(supabasePublic, {
+    publicId: `CREARE_INTERN_APP_${cleanId}`,
+    resourceType: "internship_application",
+    payload: { id: cleanId, isDeleted: true, timestamp: Date.now() },
+    deletedFilename: `DELETED_${cleanId}`,
+  });
 }
 
 const RESUME_CACHE_KEY = "creare_intern_resumes_v1";

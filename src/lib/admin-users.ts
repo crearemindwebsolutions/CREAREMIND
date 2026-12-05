@@ -2,6 +2,13 @@ import type { User } from "@supabase/supabase-js";
 import { supabasePublic } from "@/lib/supabase-public";
 import { isAdmin, ADMIN_EMAILS } from "@/lib/admin";
 import { format8DigitUserId } from "@/lib/user-id";
+import {
+  addLocalDeletedId,
+  deleteCloudMediaRecord,
+  getLocalDeletedIds,
+} from "@/lib/deletion-sync";
+
+const DELETED_USERS_KEY = "creare_deleted_users";
 
 export interface ManagedUser {
   id: string; // Unique 8-digit User ID
@@ -216,10 +223,10 @@ export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
     }
 
     const cloudUsers: ManagedUser[] = [];
-    const deletedEmails = new Set<string>();
+    const deletedEmails = new Set<string>(getLocalDeletedIds(DELETED_USERS_KEY));
 
     for (const [emailKey, rows] of rowsByEmail.entries()) {
-      if (DUMMY_EMAILS.has(emailKey) || emailKey.startsWith("testgoogleuser")) continue;
+      if (deletedEmails.has(emailKey) || DUMMY_EMAILS.has(emailKey) || emailKey.startsWith("testgoogleuser")) continue;
 
       // Authoritative: Inspect the NEWEST record for this email
       const newest = rows[0];
@@ -512,26 +519,20 @@ export async function getUserRoleAsync(email: string): Promise<"Super Admin" | "
  * Permanently deletes a user from cloud database and local cache
  */
 export async function deleteUserFromCloud(userId: string, email: string): Promise<boolean> {
-  try {
-    const publicId = getEmailStorageKey(email);
-    // Insert tombstone to propagate deletion across all devices
-    await supabasePublic.from("media").insert({
-      public_id: publicId,
-      resource_type: "user_account",
-      url: JSON.stringify({ email, isDeleted: true, id: userId, role: "Deleted" }),
-      original_filename: `DELETED_${email}`,
-    });
+  const cleanEmail = email.trim().toLowerCase();
+  addLocalDeletedId(DELETED_USERS_KEY, cleanEmail);
+  const current = getStoredUsers();
+  const updated = current.filter(
+    (u) => u.id !== userId && u.email.toLowerCase() !== cleanEmail
+  );
+  saveUsersToLocalStorage(updated);
 
-    const current = getStoredUsers();
-    const updated = current.filter(
-      (u) => u.id !== userId && u.email.toLowerCase() !== email.toLowerCase()
-    );
-    saveUsersToLocalStorage(updated);
-    return true;
-  } catch (err) {
-    console.warn("Failed to delete user from Supabase cloud:", err);
-    return false;
-  }
+  return deleteCloudMediaRecord(supabasePublic, {
+    publicId: getEmailStorageKey(cleanEmail),
+    resourceType: "user_account",
+    payload: { email: cleanEmail, isDeleted: true, id: userId, role: "Deleted" },
+    deletedFilename: `DELETED_${cleanEmail}`,
+  });
 }
 
 /**

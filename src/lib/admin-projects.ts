@@ -1,4 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
+import {
+  addLocalDeletedId,
+  deleteCloudMediaRecord,
+  getLocalDeletedIds,
+} from "@/lib/deletion-sync";
+
+const DELETED_PROJECTS_KEY = "creare_deleted_projects";
 
 export type ProjectStage =
   | "Discovery"
@@ -109,16 +116,21 @@ export async function fetchProjectsFromCloud(): Promise<AdminProject[]> {
 
     const cloudProjects: AdminProject[] = [];
     const seenIds = new Set<string>();
+    const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_PROJECTS_KEY));
     if (!error && Array.isArray(data)) {
       for (const row of data) {
         try {
           if (row.url) {
             const parsed = JSON.parse(row.url) as AdminProject & { isDeleted?: boolean };
             if (parsed && parsed.id) {
-              if (seenIds.has(parsed.id)) continue;
-              seenIds.add(parsed.id);
-              if (parsed.isDeleted) continue;
-              if (!isFakeProject(parsed)) {
+              const id = String(parsed.id).trim();
+              if (seenIds.has(id)) continue;
+              seenIds.add(id);
+              if (parsed.isDeleted) {
+                deletedIds.add(id);
+                continue;
+              }
+              if (!deletedIds.has(id) && !isFakeProject(parsed)) {
                 cloudProjects.push(parsed);
               }
             }
@@ -130,8 +142,9 @@ export async function fetchProjectsFromCloud(): Promise<AdminProject[]> {
     const local = getStoredProjects();
     const map = new Map<string, AdminProject>();
     for (const prj of [...cloudProjects, ...local]) {
-      if (!map.has(prj.id)) {
-        map.set(prj.id, prj);
+      const id = String(prj.id || "").trim();
+      if (id && !deletedIds.has(id) && !map.has(id)) {
+        map.set(id, prj);
       }
     }
     const combined = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -172,23 +185,15 @@ export async function saveProjectToCloud(project: AdminProject): Promise<boolean
  * Delete a project from Supabase cloud database
  */
 export async function deleteProjectFromCloud(projectId: string): Promise<boolean> {
-  try {
-    const prjKey = `CREARE_PROJECT_${projectId}`;
-    // Insert deletion tombstone
-    await supabase.from("media").insert({
-      public_id: prjKey,
-      resource_type: "admin_project",
-      url: JSON.stringify({ id: projectId, isDeleted: true }),
-      original_filename: `DELETED_${projectId}`,
-    });
+  const cleanId = projectId.trim();
+  addLocalDeletedId(DELETED_PROJECTS_KEY, cleanId);
+  const current = getStoredProjects();
+  saveProjectsList(current.filter((p) => p.id !== cleanId));
 
-    const current = getStoredProjects();
-    const updated = current.filter((p) => p.id !== projectId);
-    saveProjectsList(updated);
-
-    return true;
-  } catch (err) {
-    console.warn("Could not delete project from cloud:", err);
-    return false;
-  }
+  return deleteCloudMediaRecord(supabase, {
+    publicId: `CREARE_PROJECT_${cleanId}`,
+    resourceType: "admin_project",
+    payload: { id: cleanId, isDeleted: true },
+    deletedFilename: `DELETED_${cleanId}`,
+  });
 }
