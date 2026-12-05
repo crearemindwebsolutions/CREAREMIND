@@ -372,6 +372,15 @@ export function AdminOfferLettersView({
     return count;
   }, [emailOfferCounts]);
 
+  const domainCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const o of offerLetters) {
+      if (!o.domain) continue;
+      map.set(o.domain, (map.get(o.domain) || 0) + 1);
+    }
+    return map;
+  }, [offerLetters]);
+
   const uniqueDomains = useMemo(
     () => Array.from(new Set(offerLetters.map((o) => o.domain).filter(Boolean))).sort(),
     [offerLetters]
@@ -461,10 +470,10 @@ export function AdminOfferLettersView({
           onChange={(e) => setDomainFilter(e.target.value)}
           className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
         >
-          <option value="ALL">All Domains</option>
+          <option value="ALL">All Domains ({offerLetters.length})</option>
           {uniqueDomains.map((d) => (
             <option key={d} value={d}>
-              {d}
+              {d} ({domainCounts.get(d) || 0})
             </option>
           ))}
         </select>

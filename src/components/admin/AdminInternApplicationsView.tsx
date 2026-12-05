@@ -272,9 +272,23 @@ export function AdminInternApplicationsView({
     return list;
   }, [applications, onlyMultiEmail, emailAppCounts, domainFilter, statusFilter, search]);
 
-  const pendingCount = applications.filter((a) => a.status === "Pending Review").length;
-  const shortlistedCount = applications.filter((a) => a.status === "Shortlisted" || a.status === "Offer Sent").length;
-  const approvedCount = applications.filter((a) => a.status === "Approved as Intern").length;
+  const domainCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const a of applications) {
+      if (!a.domain) continue;
+      map.set(a.domain, (map.get(a.domain) || 0) + 1);
+    }
+    return map;
+  }, [applications]);
+
+  const scopedApplications = useMemo(
+    () => (domainFilter === "ALL" ? applications : applications.filter((a) => a.domain === domainFilter)),
+    [applications, domainFilter]
+  );
+
+  const pendingCount = scopedApplications.filter((a) => a.status === "Pending Review").length;
+  const shortlistedCount = scopedApplications.filter((a) => a.status === "Shortlisted" || a.status === "Offer Sent").length;
+  const approvedCount = scopedApplications.filter((a) => a.status === "Approved as Intern").length;
 
   return (
     <div className="space-y-6">
@@ -317,8 +331,10 @@ export function AdminInternApplicationsView({
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-neutral-200 bg-white p-4">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">Total Applications</p>
-          <p className="text-2xl font-bold text-neutral-900 mt-1">{applications.length}</p>
+          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
+            {domainFilter === "ALL" ? "Total Applications" : `${domainFilter} Total`}
+          </p>
+          <p className="text-2xl font-bold text-neutral-900 mt-1">{scopedApplications.length}</p>
         </div>
         <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4">
           <p className="text-[11px] font-mono uppercase tracking-wider text-amber-700">Pending Review</p>
@@ -351,10 +367,10 @@ export function AdminInternApplicationsView({
           onChange={(e) => setDomainFilter(e.target.value)}
           className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
         >
-          <option value="ALL">All Domains</option>
+          <option value="ALL">All Domains ({applications.length})</option>
           {uniqueDomains.map((d) => (
             <option key={d} value={d}>
-              {d}
+              {d} ({domainCounts.get(d) || 0})
             </option>
           ))}
         </select>
