@@ -277,10 +277,54 @@ export function SmoothScroll() {
       });
     });
 
-    // Refresh ScrollTrigger calculations after initial render & web fonts load
+    // Refresh ScrollTrigger calculations after initial render, web fonts load, and layout height shifts
     const refreshTimer = window.setTimeout(() => {
       ScrollTrigger.refresh();
     }, 200);
+
+    let resizeTimer: number | undefined;
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            window.clearTimeout(resizeTimer);
+            resizeTimer = window.setTimeout(() => {
+              ScrollTrigger.refresh();
+            }, 150);
+          })
+        : null;
+    if (ro && typeof document !== "undefined") {
+      ro.observe(document.body);
+    }
+
+    // Safety net: ensure no [data-reveal] element ever stays stuck hidden at opacity: 0 on mobile
+    const revealEls = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]"));
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const el = entry.target as HTMLElement;
+                const isStagger = el.dataset["reveal"] === "stagger";
+                const targets = isStagger && el.children.length > 0 ? Array.from(el.children) : [el];
+                gsap.to(targets, {
+                  opacity: 1,
+                  y: 0,
+                  duration: 0.55,
+                  stagger: isStagger ? 0.06 : 0,
+                  ease: "power2.out",
+                  overwrite: "auto",
+                  clearProps: "transform,opacity",
+                });
+                io.unobserve(el);
+              }
+            },
+            { threshold: 0.01, rootMargin: "80px 0px" }
+          )
+        : null;
+    if (io) {
+      revealEls.forEach((el) => io.observe(el));
+    }
 
     if (typeof document !== "undefined" && document.fonts?.ready) {
       document.fonts.ready.then(() => {
@@ -290,6 +334,9 @@ export function SmoothScroll() {
 
     return () => {
       window.clearTimeout(refreshTimer);
+      window.clearTimeout(resizeTimer);
+      ro?.disconnect();
+      io?.disconnect();
       ctx.revert();
     };
   }, [path]);

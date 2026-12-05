@@ -56,7 +56,11 @@ export type ProjectDeckProps = {
 export function ProjectDeck({ projects = DEFAULT_PROJECTS, ground = "#E7E8EA", className, children }: ProjectDeckProps) {
   const deck = useRef(null as HTMLElement | null);
   const reduce = useReducedMotion() ?? false;
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(max-width: 767px), (pointer: coarse)").matches
+      : false
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -128,7 +132,7 @@ function Card({ p, i, count, progress, still, isMobile, ground }: {
       className="col-start-1 row-start-1 w-[min(100%,calc(66svh*16/9),1280px)] origin-[50%_25%] transform-gpu [backface-visibility:hidden] will-change-transform max-sm:w-full"
       style={{
         zIndex: i + 1,
-        ...(still ? { y: stillY } : isMobile ? { y, scale } : { y, rotateX, scale, filter }),
+        ...(still ? { y: stillY, filter: "none" } : isMobile ? { y, scale, filter: "none" } : { y, rotateX, scale, filter }),
       }}
     >
       <div className="relative overflow-hidden rounded-[20px] sm:rounded-[24px] shadow-xl sm:shadow-[0_50px_90px_-35px_rgba(10,12,20,0.5)]" style={{ background: ground }}>

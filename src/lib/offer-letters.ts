@@ -44,11 +44,15 @@ export interface OfferLetterRecord {
 
 const STORAGE_KEY = "creare_intern_offer_letters";
 
+const PUBLIC_SITE_ORIGIN = "https://crearemind.in";
+
 export function getOfferLetterPublicUrl(id: string): string {
-  const origin =
+  const rawOrigin =
     typeof window !== "undefined" && window.location?.origin
       ? window.location.origin
-      : "https://crearemind.in";
+      : "";
+  const isOfficialDomain = /^https:\/\/([a-z0-9-]+\.)*crearemind\.in$/i.test(rawOrigin);
+  const origin = isOfficialDomain ? rawOrigin : PUBLIC_SITE_ORIGIN;
   return `${origin}/offer-letter?id=${encodeURIComponent(id)}`;
 }
 
