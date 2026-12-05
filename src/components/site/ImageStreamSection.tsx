@@ -1,127 +1,60 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Sparkles, Layers } from "lucide-react";
-import { CurvedLensCarousel, type LensSlide } from "@/components/ui/3d-curved-carousel";
-import { useSiteContent } from "@/lib/site-content";
+import { ArcGallery, type ArcItem } from "@/components/ui/arc-gallery";
 
-import tplCoffee from "@/assets/templates/tpl-ecom-coffee.jpg";
-import tplMobile from "@/assets/templates/tpl-mobile.jpg";
-import tplSneakers from "@/assets/templates/tpl-ecom-sneakers.jpg";
-import tplPos from "@/assets/templates/tpl-pos.jpg";
-import tplSaas from "@/assets/templates/tpl-saas.jpg";
-import tplFashion from "@/assets/templates/tpl-fashion.jpg";
-import tplEcomDashboard from "@/assets/templates/tpl-ecom-dashboard.jpg";
-import tplEcomPantry from "@/assets/templates/tpl-ecom-pantry.jpg";
-import tplEcomMobile from "@/assets/templates/tpl-ecom-mobile.jpg";
-import tplAgency from "@/assets/templates/tpl-agency.jpg";
-import tplBeauty from "@/assets/templates/tpl-ecom-beauty.jpg";
-import tplJewelry from "@/assets/templates/tpl-ecom-jewelry.jpg";
-
-type StreamImage = {
-  src: string;
-  alt: string;
-};
-
-const STREAM_IMAGES: StreamImage[] = [
-  {
-    src: tplCoffee,
-    alt: "Amber & Ash Coffee — Specialty Roastery & E-Commerce Store",
-  },
-  {
-    src: tplMobile,
-    alt: "Mira Native Mobile App — iOS & Android Fintech Wallet",
-  },
-  {
-    src: tplSneakers,
-    alt: "Hyperdrive Sneaker Lab — Interactive 3D E-Commerce Drop",
-  },
-  {
-    src: tplPos,
-    alt: "QuickCart POS — High-Speed Retail Barcode & Thermal Billing",
-  },
-  {
-    src: tplSaas,
-    alt: "CloudScale Enterprise SaaS — Analytics & Billing Engine",
-  },
-  {
-    src: tplFashion,
-    alt: "Aura Luxury Linen — Editorial Seasonal E-Commerce",
-  },
-  {
-    src: tplEcomDashboard,
-    alt: "Performance Analytics Dashboard — Real-time telemetry",
-  },
-  {
-    src: tplEcomPantry,
-    alt: "Organic Grocer & Artisan Pantry Storefront",
-  },
-  {
-    src: tplEcomMobile,
-    alt: "Crypto Portfolio & Asset Management App",
-  },
-  {
-    src: tplAgency,
-    alt: "Aether Motion Creative Studio — WebGL Experience",
-  },
-  {
-    src: tplBeauty,
-    alt: "Luminuxe Botanical Skincare — Luxury Digital Boutique",
-  },
-  {
-    src: tplJewelry,
-    alt: "Solis High Jewelry — Custom Diamond Craftsmanship",
-  },
+const WORK = [
+  { name: "Afterglow", line: "Identity and site for a night of dance, built around one long exposure.", photo: "violet-blur" },
+  { name: "Heat", line: "A booking site for a movement studio, with classes that fill themselves.", photo: "orange-dancers" },
+  { name: "Turn", line: "Season pages for a folk dance company, from the poster to the box office.", photo: "spinning-dress" },
+  { name: "Green Room", line: "A casting agency site that opens on the reel and gets out of the way.", photo: "green-dancer" },
+  { name: "Tide", line: "A swimwear shop that feels like the last hour on the beach.", photo: "beach-blur" },
+  { name: "Encore", line: "Listings and tickets for a dance hall, readable from the back row.", photo: "stage-dancers" },
+  { name: "Night Market", line: "Maps, stalls and opening times for a city market after dark.", photo: "neon-crowd" },
+  { name: "Procession", line: "A fashion lookbook told in long exposures, one frame at a time.", photo: "yellow-walk" },
 ];
 
-function toLensSlide(item: StreamImage, idx: number): LensSlide {
-  const parts = item.alt.split(/\s+[—-]\s+/);
-  const title = (parts[0] || `Project ${idx + 1}`).trim();
-  const caption = parts.slice(1).join(" — ").trim() || "Production-grade digital architecture engineered by Creare Mind.";
-  return {
-    title,
-    kicker: "CREARE MIND · DEPLOYMENT",
-    caption,
-    image: item.src,
-    alt: item.alt,
-  };
-}
+const ITEMS: ArcItem[] = WORK.map((w) => ({
+  image: `https://reacthive.dev/library/photos/${w.photo}.webp`,
+  title: w.name,
+  caption: w.line,
+  href: "/templates",
+}));
 
 export function ImageStreamSection() {
-  const { content } = useSiteContent();
-  const streamImages: StreamImage[] = content.streamImages?.items?.length
-    ? content.streamImages.items.map((item) => ({ src: item.src, alt: item.alt }))
-    : STREAM_IMAGES;
-  const slides: LensSlide[] = streamImages.map(toLensSlide);
-
   return (
-    <section className="relative overflow-hidden bg-[#0b0c0e] text-white border-y border-white/10 select-none">
-      {/* Section Header */}
-      <div className="relative z-10 mx-auto max-w-4xl px-5 pt-14 sm:pt-20 pb-6 text-center">
-        <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-black/70 px-4 py-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-white shadow-lg backdrop-blur-md">
-          <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-          <span>Production Corridor • 120+ Deployments</span>
-        </span>
-        <h2 className="mt-5 text-balance text-4xl font-semibold tracking-tight sm:text-5xl md:text-6xl text-white leading-[1.08]">
-          Your work, front and centre.
-        </h2>
-        <p className="mx-auto mt-4 max-w-xl text-balance text-xs sm:text-sm md:text-base text-neutral-300 leading-relaxed">
-          Every system, app, and platform we engineer is built for extreme velocity, conversion,
-          and total source code ownership.
-        </p>
-      </div>
-
-      {/* 3D Curved Lens Carousel */}
-      <CurvedLensCarousel
-        slides={slides}
-        label="CREARE MIND — WORK STREAM"
-        bend={0.42}
-        background="#0b0c0e"
-        ink="#f4f3ef"
-        height="540px"
-        className="sm:h-[600px]"
-      />
+    <section className="relative overflow-hidden bg-[#111111] text-[#f2f2f2] border-y border-white/10 select-none">
+      <ArcGallery
+        items={ITEMS}
+        curve={1}
+        split={1}
+        parallax={1}
+        accent="#f2f2f2"
+        ink="rgba(242,242,242,0.66)"
+        titleWeight={400}
+        captionWeight={300}
+        cursor={
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#f2f2f2] text-[12px] font-semibold text-[#111111] shadow-[0_16px_36px_-12px_rgba(0,0,0,0.7)]">
+            View
+          </span>
+        }
+      >
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 mx-auto max-w-4xl px-5 pt-10 sm:pt-14 text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-black/70 px-4 py-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-white shadow-lg backdrop-blur-md">
+            <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+            <span>Production Corridor • 120+ Deployments</span>
+          </span>
+          <h2 className="mt-4 text-balance text-3xl font-semibold tracking-tight sm:text-5xl md:text-6xl text-white leading-[1.08]">
+            Your work, front and centre.
+          </h2>
+          <p className="mx-auto mt-3 max-w-xl text-balance text-xs sm:text-sm md:text-base text-neutral-300 leading-relaxed">
+            Scroll or drag to browse our showcase. Every system, app, and platform we engineer is
+            built for extreme velocity, conversion, and total source code ownership.
+          </p>
+        </div>
+      </ArcGallery>
 
       {/* Bottom Action Bar */}
-      <div className="relative z-10 flex flex-wrap items-center justify-center gap-3 sm:gap-4 px-5 pt-4 pb-14 sm:pb-20">
+      <div className="relative z-20 flex flex-wrap items-center justify-center gap-3 sm:gap-4 px-5 pb-12 pt-2">
         <Link
           to="/templates"
           className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3 text-xs sm:text-sm font-semibold tracking-wider text-black shadow-xl transition-all duration-300 hover:bg-neutral-200 hover:scale-105 active:scale-95"
