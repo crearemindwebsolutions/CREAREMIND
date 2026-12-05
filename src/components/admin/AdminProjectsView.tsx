@@ -24,6 +24,8 @@ import {
   type AdminProject,
   type ProjectStage,
   saveProjectsList,
+  saveProjectToCloud,
+  deleteProjectFromCloud,
   fetchProjectsFromCloud,
 } from "@/lib/admin-projects";
 import { recordAdminLog } from "@/lib/admin-logs";
@@ -141,8 +143,12 @@ export function AdminProjectsView({
             }
           : p
       );
+      const updatedProjectObj = updated.find((p) => p.id === editingProject.id);
       onProjectsChange(updated);
       saveProjectsList(updated);
+      if (updatedProjectObj) {
+        saveProjectToCloud(updatedProjectObj).catch(() => {});
+      }
       recordAdminLog(adminEmail, "Updated Project", "Projects", `Updated project ${editingProject.id} (${formTitle})`);
       toast.success("Project updated successfully");
     } else {
@@ -172,6 +178,7 @@ export function AdminProjectsView({
       const updated = [newPrj, ...projects];
       onProjectsChange(updated);
       saveProjectsList(updated);
+      saveProjectToCloud(newPrj).catch(() => {});
       recordAdminLog(adminEmail, "Created Project", "Projects", `Created project ${newPrj.id} (${newPrj.title}) for ${formClientName}`);
       toast.success("New project created and tracked");
     }
@@ -179,11 +186,12 @@ export function AdminProjectsView({
     setIsModalOpen(false);
   };
 
-  const handleDeleteProject = (id: string, title: string) => {
+  const handleDeleteProject = async (id: string, title: string) => {
     if (!confirm(`Delete project "${title}"?`)) return;
     const updated = projects.filter((p) => p.id !== id);
     onProjectsChange(updated);
     saveProjectsList(updated);
+    await deleteProjectFromCloud(id).catch(() => false);
     recordAdminLog(adminEmail, "Deleted Project", "Projects", `Deleted project ${id} (${title})`);
     toast.success("Project deleted");
   };
@@ -193,11 +201,13 @@ export function AdminProjectsView({
     if (currentIndex < STAGES.length - 1) {
       const nextStage = STAGES[currentIndex + 1];
       const nextProgress = Math.min(100, Math.round(((currentIndex + 2) / STAGES.length) * 100));
+      const updatedProject: AdminProject = { ...p, stage: nextStage, progressPercent: nextProgress };
       const updated = projects.map((item) =>
-        item.id === p.id ? { ...item, stage: nextStage, progressPercent: nextProgress } : item
+        item.id === p.id ? updatedProject : item
       );
       onProjectsChange(updated);
       saveProjectsList(updated);
+      saveProjectToCloud(updatedProject).catch(() => {});
       recordAdminLog(adminEmail, "Advanced Project Stage", "Projects", `Advanced ${p.id} to ${nextStage}`);
       toast.success(`Project moved to ${nextStage}`);
     }

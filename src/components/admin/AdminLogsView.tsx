@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   Search,
@@ -14,13 +14,25 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
-import { getAdminLogs, type AdminLogEntry } from "@/lib/admin-logs";
+import { fetchAdminLogsFromCloud, getAdminLogs, type AdminLogEntry } from "@/lib/admin-logs";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 
 export function AdminLogsView() {
   const [logs, setLogs] = useState<AdminLogEntry[]>(() => getAdminLogs());
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
+
+  useEffect(() => {
+    let active = true;
+    fetchAdminLogsFromCloud()
+      .then((cloud) => {
+        if (active) setLogs(cloud);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredLogs = logs.filter((log) => {
     if (!log) return false;
@@ -41,8 +53,9 @@ export function AdminLogsView() {
     toast.success("Audit trail cleared");
   };
 
-  const handleRefresh = () => {
-    setLogs(getAdminLogs());
+  const handleRefresh = async () => {
+    const cloud = await fetchAdminLogsFromCloud().catch(() => getAdminLogs());
+    setLogs(cloud);
     toast.success("Audit trail refreshed");
   };
 
