@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   FileSpreadsheet,
   Search,
@@ -52,6 +52,8 @@ export function AdminInternApplicationsView({
 }: AdminInternApplicationsViewProps) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | ApplicationStatus>("ALL");
+  const [domainFilter, setDomainFilter] = useState("ALL");
+  const [onlyMultiEmail, setOnlyMultiEmail] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [selectedApp, setSelectedApp] = useState<InternshipApplication | null>(null);
@@ -216,21 +218,55 @@ export function AdminInternApplicationsView({
     toast.success("Exported internship applications to CSV");
   };
 
-  const filtered = applications.filter((a) => {
-    if (statusFilter !== "ALL" && a.status !== statusFilter) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (
-        a.fullName.toLowerCase().includes(q) ||
-        a.email.toLowerCase().includes(q) ||
-        a.collegeName.toLowerCase().includes(q) ||
-        a.domain.toLowerCase().includes(q) ||
-        a.id.toLowerCase().includes(q) ||
-        a.contactNumber.includes(q)
+  const emailAppCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const a of applications) {
+      const em = (a.email || "").trim().toLowerCase();
+      if (!em) continue;
+      map.set(em, (map.get(em) || 0) + 1);
+    }
+    return map;
+  }, [applications]);
+
+  const multiEmailCount = useMemo(() => {
+    let count = 0;
+    for (const n of emailAppCounts.values()) {
+      if (n > 1) count++;
+    }
+    return count;
+  }, [emailAppCounts]);
+
+  const uniqueDomains = useMemo(
+    () => Array.from(new Set(applications.map((a) => a.domain).filter(Boolean))).sort(),
+    [applications]
+  );
+
+  const filtered = useMemo(() => {
+    const list = applications.filter((a) => {
+      const em = (a.email || "").trim().toLowerCase();
+      if (onlyMultiEmail && (emailAppCounts.get(em) || 0) <= 1) return false;
+      if (domainFilter !== "ALL" && a.domain !== domainFilter) return false;
+      if (statusFilter !== "ALL" && a.status !== statusFilter) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        return (
+          a.fullName.toLowerCase().includes(q) ||
+          a.email.toLowerCase().includes(q) ||
+          a.collegeName.toLowerCase().includes(q) ||
+          a.domain.toLowerCase().includes(q) ||
+          a.id.toLowerCase().includes(q) ||
+          a.contactNumber.includes(q)
+        );
+      }
+      return true;
+    });
+    if (onlyMultiEmail) {
+      return [...list].sort((a, b) =>
+        (a.email || "").toLowerCase().localeCompare((b.email || "").toLowerCase())
       );
     }
-    return true;
-  });
+    return list;
+  }, [applications, onlyMultiEmail, emailAppCounts, domainFilter, statusFilter, search]);
 
   const pendingCount = applications.filter((a) => a.status === "Pending Review").length;
   const shortlistedCount = applications.filter((a) => a.status === "Shortlisted" || a.status === "Offer Sent").length;
@@ -307,6 +343,18 @@ export function AdminInternApplicationsView({
           />
         </div>
         <select
+          value={domainFilter}
+          onChange={(e) => setDomainFilter(e.target.value)}
+          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+        >
+          <option value="ALL">All Domains</option>
+          {uniqueDomains.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+        <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as any)}
           className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
@@ -318,6 +366,24 @@ export function AdminInternApplicationsView({
           <option value="Approved as Intern">Approved as Intern</option>
           <option value="Rejected">Rejected</option>
         </select>
+        <button
+          type="button"
+          onClick={() => setOnlyMultiEmail((v) => !v)}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            onlyMultiEmail
+              ? "border-blue-600 bg-blue-600 text-white"
+              : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
+          }`}
+        >
+          <span>Multiple Internships (Same Email)</span>
+          <span
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
+              onlyMultiEmail ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"
+            }`}
+          >
+            {multiEmailCount}
+          </span>
+        </button>
       </div>
 
       {/* Applications List */}

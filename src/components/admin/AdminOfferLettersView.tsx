@@ -65,6 +65,9 @@ export function AdminOfferLettersView({
   adminEmail,
 }: AdminOfferLettersViewProps) {
   const [search, setSearch] = useState("");
+  const [domainFilter, setDomainFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "issued" | "draft" | "revoked">("ALL");
+  const [onlyMultiEmail, setOnlyMultiEmail] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [revisingRecord, setRevisingRecord] = useState<OfferLetterRecord | null>(null);
@@ -351,16 +354,58 @@ export function AdminOfferLettersView({
     );
   });
 
-  const filtered = offerLetters.filter((o) => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      o.candidateName.toLowerCase().includes(q) ||
-      o.candidateEmail.toLowerCase().includes(q) ||
-      o.domain.toLowerCase().includes(q) ||
-      o.id.toLowerCase().includes(q)
-    );
-  });
+  const emailOfferCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const o of offerLetters) {
+      const em = (o.candidateEmail || "").trim().toLowerCase();
+      if (!em) continue;
+      map.set(em, (map.get(em) || 0) + 1);
+    }
+    return map;
+  }, [offerLetters]);
+
+  const multiEmailUsersCount = useMemo(() => {
+    let count = 0;
+    for (const n of emailOfferCounts.values()) {
+      if (n > 1) count++;
+    }
+    return count;
+  }, [emailOfferCounts]);
+
+  const uniqueDomains = useMemo(
+    () => Array.from(new Set(offerLetters.map((o) => o.domain).filter(Boolean))).sort(),
+    [offerLetters]
+  );
+
+  const filtered = useMemo(() => {
+    const list = offerLetters.filter((o) => {
+      const em = (o.candidateEmail || "").trim().toLowerCase();
+      if (onlyMultiEmail && (emailOfferCounts.get(em) || 0) <= 1) {
+        return false;
+      }
+      if (domainFilter !== "ALL" && o.domain !== domainFilter) {
+        return false;
+      }
+      const lifecycle = o.status || "issued";
+      if (statusFilter !== "ALL" && lifecycle !== statusFilter) {
+        return false;
+      }
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        o.candidateName.toLowerCase().includes(q) ||
+        o.candidateEmail.toLowerCase().includes(q) ||
+        o.domain.toLowerCase().includes(q) ||
+        o.id.toLowerCase().includes(q)
+      );
+    });
+    if (onlyMultiEmail) {
+      return [...list].sort((a, b) =>
+        (a.candidateEmail || "").toLowerCase().localeCompare((b.candidateEmail || "").toLowerCase())
+      );
+    }
+    return list;
+  }, [offerLetters, onlyMultiEmail, emailOfferCounts, domainFilter, statusFilter, search]);
 
   return (
     <div className="space-y-6">
@@ -399,16 +444,58 @@ export function AdminOfferLettersView({
         </div>
       </div>
 
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search offer letters by name, email, domain, or ID..."
-          className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
-        />
+      {/* Search & Filters */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search offer letters by name, email, domain, or ID..."
+            className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+          />
+        </div>
+        <select
+          value={domainFilter}
+          onChange={(e) => setDomainFilter(e.target.value)}
+          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+        >
+          <option value="ALL">All Domains</option>
+          {uniqueDomains.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as any)}
+          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="issued">Issued</option>
+          <option value="draft">Draft</option>
+          <option value="revoked">Revoked</option>
+        </select>
+        <button
+          type="button"
+          onClick={() => setOnlyMultiEmail((v) => !v)}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            onlyMultiEmail
+              ? "border-blue-600 bg-blue-600 text-white"
+              : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
+          }`}
+        >
+          <span>Multiple Internships (Same Email)</span>
+          <span
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
+              onlyMultiEmail ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"
+            }`}
+          >
+            {multiEmailUsersCount}
+          </span>
+        </button>
       </div>
 
       {/* List */}
