@@ -361,10 +361,10 @@ export function Header() {
             : "bg-black text-white border-b border-white/10 shadow-sm"
         }`}
       >
-        <div className="relative mx-auto grid h-14 sm:h-16 max-w-[1920px] lg:h-[72px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:gap-4 px-4 sm:px-6 md:px-8 lg:grid-cols-[1fr_auto_1fr]">
+        <div className="relative mx-auto grid h-16 sm:h-[68px] max-w-[1920px] lg:h-[72px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:gap-4 px-5 sm:px-6 md:px-8 lg:grid-cols-[1fr_auto_1fr]">
           
           {/* Left: Logo */}
-          <div className="relative h-8 sm:h-9 lg:h-10 min-w-0">
+          <div className="relative h-9 sm:h-10 min-w-0">
             <Link
               to="/"
               aria-label="Creare Mind home"
@@ -481,7 +481,7 @@ export function Header() {
             ) : (
               <Link
                 to="/profile"
-                className={`group relative flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full border transition-all duration-300 focus:outline-none border-white/30 bg-white/10 text-white hover:border-white hover:bg-white hover:text-black ${
+                className={`group relative flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-300 focus:outline-none border-white/30 bg-white/10 text-white hover:border-white hover:bg-white hover:text-black ${
                   feature || mobile ? "hidden sm:flex" : ""
                 }`}
                 aria-label="View Account Profile"
@@ -501,11 +501,11 @@ export function Header() {
             </Link>
 
             <button
-              className="lg:hidden p-1.5 -mr-1.5 rounded-lg transition-colors focus:outline-none cursor-pointer text-white hover:bg-white/10"
+              className="lg:hidden p-2 -mr-2 rounded-lg transition-colors focus:outline-none cursor-pointer text-white hover:bg-white/10"
               aria-label={mobile ? "Close menu" : "Open menu"}
               onClick={() => setMobile(!mobile)}
             >
-              {mobile ? <X className="h-5 w-5 sm:h-6 sm:w-6" /> : <Menu className="h-5 w-5 sm:h-6 sm:w-6" />}
+              {mobile ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
             </button>
           </div>
         </div>
