@@ -205,6 +205,9 @@ export async function handleSendOfferLetterRequest(
   const safeCustomNote = body.customNote ? escapeHtml(body.customNote) : "";
 
   const html = `
+    <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:transparent;opacity:0;">
+      Congratulations ${safeName}! Your official ${safeRole} Offer Letter (${safeId}) is ready.
+    </div>
     <div style="margin:0;padding:24px 12px;background-color:#0b0d12;font-family:Inter,Arial,Helvetica,sans-serif;color:#f3f4f6;">
       <div style="max-width:560px;margin:0 auto;border-radius:14px;overflow:hidden;border:1px solid #262b36;background-color:#11141b;">
         <!-- Company Branded Header (Burgundy #8B122B) -->
