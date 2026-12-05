@@ -15,12 +15,18 @@ import {
 import { toast } from "sonner";
 import {
   submitInternshipApplication,
-  INTERNSHIP_DOMAINS,
   fetchApplicationsFromCloud,
   getStoredApplications,
   getUserAppliedDomains,
   normalizeDomain,
+  type InternshipApplication,
 } from "@/lib/intern-applications";
+import {
+  fetchManagedDomainsFromCloud,
+  getDomainAvailability,
+  getStoredManagedDomains,
+  type ManagedInternDomain,
+} from "@/lib/intern-domains";
 import { useSession } from "@/hooks/use-session";
 
 interface InternshipApplicationModalProps {
@@ -47,18 +53,22 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
   const [followedLinkedIn, setFollowedLinkedIn] = useState("");
   const [joinedWhatsApp, setJoinedWhatsApp] = useState("");
   const [appliedDomains, setAppliedDomains] = useState<string[]>([]);
+  const [managedDomains, setManagedDomains] = useState<ManagedInternDomain[]>(() =>
+    getStoredManagedDomains()
+  );
+  const [allApplications, setAllApplications] = useState<InternshipApplication[]>(() =>
+    getStoredApplications()
+  );
 
   useEffect(() => {
-    const activeEmail = (email || user?.email || "").trim().toLowerCase();
-    if (!activeEmail) {
-      setAppliedDomains([]);
-      return;
-    }
-    setAppliedDomains(getUserAppliedDomains(activeEmail, getStoredApplications()));
     let active = true;
-    fetchApplicationsFromCloud()
-      .then((apps) => {
-        if (active) setAppliedDomains(getUserAppliedDomains(activeEmail, apps));
+    Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()])
+      .then(([doms, apps]) => {
+        if (!active) return;
+        setManagedDomains(doms);
+        setAllApplications(apps);
+        const activeEmail = (email || user?.email || "").trim().toLowerCase();
+        setAppliedDomains(activeEmail ? getUserAppliedDomains(activeEmail, apps) : []);
       })
       .catch(() => {});
     return () => {
@@ -477,13 +487,25 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
                 className="w-full sm:w-80 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-red-600 focus:outline-hidden"
               >
                 <option value="">Choose</option>
-                {INTERNSHIP_DOMAINS.map((d) => {
+                {managedDomains.map((d) => {
                   const isApplied = appliedDomains.some(
-                    (a) => normalizeDomain(a) === normalizeDomain(d)
+                    (a) => normalizeDomain(a) === normalizeDomain(d.name)
                   );
+                  const avail = getDomainAvailability(d.name, managedDomains, allApplications);
+                  const isDisabled = isApplied || !avail.isOpen || avail.isFull;
+                  const suffix = isApplied
+                    ? " (Already Applied)"
+                    : !avail.isOpen
+                    ? " (Paused)"
+                    : avail.isFull
+                    ? " (Slots Filled)"
+                    : avail.remaining !== null
+                    ? ` (${avail.remaining} slots left)`
+                    : "";
                   return (
-                    <option key={d} value={d} disabled={isApplied}>
-                      {isApplied ? `${d} (Already Applied)` : d}
+                    <option key={d.id} value={d.name} disabled={isDisabled}>
+                      {d.name}
+                      {suffix}
                     </option>
                   );
                 })}

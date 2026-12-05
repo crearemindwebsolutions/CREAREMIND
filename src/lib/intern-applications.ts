@@ -4,6 +4,10 @@ import {
   deleteCloudMediaRecord,
   getLocalDeletedIds,
 } from "@/lib/deletion-sync";
+import {
+  fetchManagedDomainsFromCloud,
+  getDomainAvailability,
+} from "@/lib/intern-domains";
 
 const DELETED_APPS_KEY = "creare_deleted_intern_apps";
 
@@ -163,8 +167,30 @@ export async function submitInternshipApplication(
         );
       }
     }
+
+    // Check managed domain availability (open/paused & maxApplications slot cap)
+    const [managedDomains, allCloudApps] = await Promise.all([
+      fetchManagedDomainsFromCloud(),
+      fetchApplicationsFromCloud(),
+    ]);
+    const availability = getDomainAvailability(domainTrimmed, managedDomains, allCloudApps);
+    if (!availability.isOpen) {
+      throw new Error(
+        `Applications for ${domainTrimmed} are currently paused. Please choose another domain.`
+      );
+    }
+    if (availability.isFull) {
+      throw new Error(
+        `Slots filled for ${domainTrimmed} (${availability.currentCount}/${availability.maxApplications}). Please choose another domain.`
+      );
+    }
   } catch (err) {
-    if (err instanceof Error && err.message.includes("already applied")) {
+    if (
+      err instanceof Error &&
+      (err.message.includes("already applied") ||
+        err.message.includes("Slots filled") ||
+        err.message.includes("currently paused"))
+    ) {
       throw err;
     }
   }

@@ -138,7 +138,13 @@ import { AdminLogsView } from "@/components/admin/AdminLogsView";
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
 import { buildInternAccountsForUser } from "@/lib/intern-data";
 import { AdminInternApplicationsView } from "@/components/admin/AdminInternApplicationsView";
+import { AdminManageDomainsView } from "@/components/admin/AdminManageDomainsView";
 import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView";
+import {
+  fetchManagedDomainsFromCloud,
+  getStoredManagedDomains,
+  type ManagedInternDomain,
+} from "@/lib/intern-domains";
 import {
   getStoredApplications,
   fetchApplicationsFromCloud,
@@ -205,6 +211,7 @@ type AdminTab =
   | "projects"
   | "interns"
   | "internApplications"
+  | "manageDomains"
   | "offerLetters"
   | "invoices"
   | "seo"
@@ -297,6 +304,7 @@ function AdminPage() {
   const [inquiriesList, setInquiriesList] = useState<ClientInquiry[]>(() => getStoredInquiries());
   const [projectsList, setProjectsList] = useState<AdminProject[]>(() => getStoredProjects());
   const [applicationsList, setApplicationsList] = useState<InternshipApplication[]>(() => getStoredApplications());
+  const [managedDomainsList, setManagedDomainsList] = useState<ManagedInternDomain[]>(() => getStoredManagedDomains());
   const [offerLettersList, setOfferLettersList] = useState<OfferLetterRecord[]>(() => getStoredOfferLetters());
   const [invoicesList, setInvoicesList] = useState<AdminInvoice[]>(() => getStoredInvoices());
   const [inquirySearch, setInquirySearch] = useState("");
@@ -343,6 +351,7 @@ function AdminPage() {
     fetchProjectsFromCloud().then((p) => setProjectsList(p)).catch(() => {});
     fetchInvoicesFromCloud().then((inv) => setInvoicesList(inv)).catch(() => {});
     fetchApplicationsFromCloud().then((apps) => setApplicationsList(apps)).catch(() => {});
+    fetchManagedDomainsFromCloud().then((doms) => setManagedDomainsList(doms)).catch(() => {});
     fetchOfferLettersFromCloud().then((offers) => setOfferLettersList(offers)).catch(() => {});
 
     // 2. Realtime WebSocket listener on public.media table
@@ -1204,6 +1213,7 @@ function AdminPage() {
         { id: "projects", label: "Projects & Milestones", icon: Briefcase, count: projectsList.length },
         { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern" && !isAdminEmail(u.email)).reduce((total, intern) => total + buildInternAccountsForUser({ email: intern.email, managedUser: intern, applications: applicationsList, offerLetters: offerLettersList }).length, 0) },
         { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
+        { id: "manageDomains", label: "Manage Domain", icon: Layers, count: managedDomainsList.length },
         { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
         { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
       ],
@@ -1584,6 +1594,15 @@ function AdminPage() {
               onOfferLetterIssued={(record) => {
                 setOfferLettersList((prev) => [record, ...prev.filter((o) => o.id !== record.id)]);
               }}
+              adminEmail={user?.email || "admin@crearemind.in"}
+            />
+          )}
+
+          {activeTab === "manageDomains" && (
+            <AdminManageDomainsView
+              domains={managedDomainsList}
+              applications={applicationsList}
+              onDomainsChange={(next) => setManagedDomainsList(next)}
               adminEmail={user?.email || "admin@crearemind.in"}
             />
           )}
