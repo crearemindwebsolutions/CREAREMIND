@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { supabasePublic } from "@/lib/supabase-public";
 import {
   addLocalDeletedId,
   deleteCloudMediaRecord,
@@ -108,7 +108,7 @@ export async function syncAllProjectsToCloud(projects: AdminProject[]): Promise<
  */
 export async function fetchProjectsFromCloud(): Promise<AdminProject[]> {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await supabasePublic
       .from("media")
       .select("url, created_at")
       .eq("resource_type", "admin_project")
@@ -162,8 +162,8 @@ export async function fetchProjectsFromCloud(): Promise<AdminProject[]> {
 export async function saveProjectToCloud(project: AdminProject): Promise<boolean> {
   try {
     const prjKey = `CREARE_PROJECT_${project.id}`;
-    await supabase.from("media").delete().eq("public_id", prjKey);
-    const { error } = await supabase.from("media").insert({
+    await supabasePublic.from("media").delete().eq("public_id", prjKey);
+    const { error } = await supabasePublic.from("media").insert({
       public_id: prjKey,
       resource_type: "admin_project",
       url: JSON.stringify(project),
@@ -190,7 +190,7 @@ export async function deleteProjectFromCloud(projectId: string): Promise<boolean
   const current = getStoredProjects();
   saveProjectsList(current.filter((p) => p.id !== cleanId));
 
-  return deleteCloudMediaRecord(supabase, {
+  return deleteCloudMediaRecord(supabasePublic, {
     publicId: `CREARE_PROJECT_${cleanId}`,
     resourceType: "admin_project",
     payload: { id: cleanId, isDeleted: true },

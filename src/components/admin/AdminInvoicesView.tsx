@@ -32,6 +32,7 @@ import {
   type InvoiceStatus,
   type InvoiceType,
   saveInvoicesList,
+  saveInvoiceToCloud,
   fetchInvoicesFromCloud,
   deleteInvoiceFromCloud,
 } from "@/lib/admin-invoices";
@@ -197,8 +198,12 @@ export function AdminInvoicesView({
             }
           : inv
       );
+      const updatedInvoiceObj = updated.find((i) => i.id === editingInvoice.id);
       onInvoicesChange(updated);
       saveInvoicesList(updated);
+      if (updatedInvoiceObj) {
+        saveInvoiceToCloud(updatedInvoiceObj).catch(() => {});
+      }
       recordAdminLog(adminEmail, "Updated Invoice", "Invoices", `Updated ${formNumber} for ${formClientName}`);
       toast.success("Invoice updated successfully");
     } else {
@@ -228,6 +233,7 @@ export function AdminInvoicesView({
       const updated = [newInv, ...invoices];
       onInvoicesChange(updated);
       saveInvoicesList(updated);
+      saveInvoiceToCloud(newInv).catch(() => {});
       recordAdminLog(adminEmail, "Generated Invoice", "Invoices", `Generated ${newInv.invoiceNumber} (₹${total.toLocaleString("en-IN")})`);
       toast.success("New invoice generated");
     }
@@ -289,6 +295,7 @@ export function AdminInvoicesView({
     setPreviewInvoice(updatedInvoice);
     onInvoicesChange(updatedList);
     saveInvoicesList(updatedList);
+    saveInvoiceToCloud(updatedInvoice).catch(() => {});
     recordAdminLog(
       adminEmail,
       "Updated Invoice Tax",

@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { supabasePublic } from "@/lib/supabase-public";
 
 export interface InvoiceItem {
   id: string;
@@ -101,7 +101,7 @@ export async function syncAllInvoicesToCloud(invoices: AdminInvoice[]): Promise<
  */
 export async function fetchInvoicesFromCloud(): Promise<AdminInvoice[]> {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await supabasePublic
       .from("media")
       .select("url, created_at")
       .eq("resource_type", "admin_invoice")
@@ -155,8 +155,8 @@ export async function fetchInvoicesFromCloud(): Promise<AdminInvoice[]> {
 export async function saveInvoiceToCloud(invoice: AdminInvoice): Promise<boolean> {
   try {
     const invKey = `CREARE_INVOICE_${invoice.id}`;
-    await supabase.from("media").delete().eq("public_id", invKey);
-    const { error } = await supabase.from("media").insert({
+    await supabasePublic.from("media").delete().eq("public_id", invKey);
+    const { error } = await supabasePublic.from("media").insert({
       public_id: invKey,
       resource_type: "admin_invoice",
       url: JSON.stringify(invoice),
@@ -205,8 +205,8 @@ export async function deleteInvoiceFromCloud(invoiceId: string): Promise<boolean
 
   try {
     const invKey = `CREARE_INVOICE_${cleanId}`;
-    await supabase.from("media").delete().eq("public_id", invKey);
-    const { error } = await supabase.from("media").insert({
+    await supabasePublic.from("media").delete().eq("public_id", invKey);
+    const { error } = await supabasePublic.from("media").insert({
       public_id: `CREARE_INVOICE_DEL_${cleanId}_${Date.now()}`,
       resource_type: "admin_invoice",
       url: JSON.stringify({ id: cleanId, isDeleted: true }),
