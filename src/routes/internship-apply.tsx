@@ -34,11 +34,15 @@ import {
   fetchManagedDomainsFromCloud,
   getDomainAvailability,
   getStoredManagedDomains,
+  MANAGED_DOMAINS_EVENT,
   type ManagedInternDomain,
 } from "@/lib/intern-domains";
 import { useSession } from "@/hooks/use-session";
 
 export const Route = createFileRoute("/internship-apply")({
+  validateSearch: (search: Record<string, unknown>): { domain?: string } => ({
+    domain: typeof search.domain === "string" ? search.domain : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Apply for Internship — Creare Mind Studio" },
@@ -87,17 +91,52 @@ function InternshipApplyPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()])
-      .then(([doms, apps]) => {
-        if (!active) return;
-        setManagedDomains(doms);
-        setAllApplications(apps);
-        const activeEmail = (email || user?.email || "").trim().toLowerCase();
-        setAppliedDomains(activeEmail ? getUserAppliedDomains(activeEmail, apps) : []);
-      })
-      .catch(() => {});
+    const searchDomain =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("domain") || ""
+        : "";
+    const syncDomainsAndApps = () => {
+      Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()])
+        .then(([doms, apps]) => {
+          if (!active) return;
+          setManagedDomains(doms);
+          setAllApplications(apps);
+          const activeEmail = (email || user?.email || "").trim().toLowerCase();
+          const userApplied = activeEmail ? getUserAppliedDomains(activeEmail, apps) : [];
+          setAppliedDomains(userApplied);
+
+          // Pre-select domain from ?domain=... if valid & open, or clear stale unavailable selection
+          setDomain((prev) => {
+            const candidate = prev || searchDomain || "";
+            if (!candidate) return "";
+            const match = doms.find((d) => normalizeDomain(d.name) === normalizeDomain(candidate));
+            if (!match) return "";
+            const avail = getDomainAvailability(match.name, doms, apps);
+            const already = userApplied.some((a) => normalizeDomain(a) === normalizeDomain(match.name));
+            if (!avail.isOpen || avail.isFull || already) return "";
+            return match.name;
+          });
+        })
+        .catch(() => {});
+    };
+
+    syncDomainsAndApps();
+
+    const handleDomainEvent = () => syncDomainsAndApps();
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key.includes("managed_intern_domains") || e.key.includes("intern")) {
+        syncDomainsAndApps();
+      }
+    };
+
+    window.addEventListener("focus", syncDomainsAndApps);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
     return () => {
       active = false;
+      window.removeEventListener("focus", syncDomainsAndApps);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
     };
   }, [email, user?.email]);
 

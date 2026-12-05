@@ -15,6 +15,7 @@ export interface ManagedInternDomain {
 const STORAGE_KEY = "creare_managed_intern_domains_v1";
 const CLOUD_RESOURCE_TYPE = "internship_domains_config";
 const CLOUD_PUBLIC_ID = "CREARE_INTERN_DOMAINS_V1";
+export const MANAGED_DOMAINS_EVENT = "creare:managed-domains-updated";
 
 export function buildDefaultManagedDomains(): ManagedInternDomain[] {
   const now = Date.now();
@@ -48,6 +49,7 @@ export function saveStoredManagedDomains(domains: ManagedInternDomain[]): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(domains));
+    window.dispatchEvent(new CustomEvent(MANAGED_DOMAINS_EVENT, { detail: domains }));
   } catch {}
 }
 
@@ -62,7 +64,7 @@ export async function fetchManagedDomainsFromCloud(): Promise<ManagedInternDomai
 
     if (!error && Array.isArray(data) && data[0]?.url) {
       const parsed = JSON.parse(data[0].url) as ManagedInternDomain[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         saveStoredManagedDomains(parsed);
         return parsed;
       }
@@ -145,5 +147,96 @@ export function getDomainAvailability(
     currentCount,
     isFull,
     remaining,
+  };
+}
+
+export type DomainCategory = "Web & Fullstack" | "Mobile" | "AI & Automation" | "Design";
+
+const DEFAULT_ROLE_META: Record<string, { category: DomainCategory; summary: string; skills: string[] }> = {
+  "generative ai": {
+    category: "AI & Automation",
+    summary:
+      "Build LLM-powered features, RAG pipelines, prompt workflows, and intelligent assistants for real-world studio products.",
+    skills: ["LLMs", "Prompt Engineering", "RAG", "APIs", "Python / TypeScript"],
+  },
+  "ui/ux development": {
+    category: "Design",
+    summary:
+      "Design clean user interfaces, design systems, interactive prototypes, and responsive layouts from Figma to code.",
+    skills: ["Figma", "Design Systems", "Wireframing", "Prototyping", "UX Flows"],
+  },
+  "web development": {
+    category: "Web & Fullstack",
+    summary:
+      "Develop fast, SEO-friendly websites and business landing pages with modern responsive styling and interactive components.",
+    skills: ["HTML5", "CSS3", "JavaScript", "Tailwind CSS", "Responsive UI"],
+  },
+  "frontend development": {
+    category: "Web & Fullstack",
+    summary:
+      "Craft interactive React & TypeScript user interfaces, state management, and smooth animations for production web apps.",
+    skills: ["React", "TypeScript", "Tailwind CSS", "REST APIs", "Component Architecture"],
+  },
+  "backend development": {
+    category: "Web & Fullstack",
+    summary:
+      "Build secure REST APIs, database schemas, authentication flows, and cloud integrations for scalable applications.",
+    skills: ["Node.js", "PostgreSQL / Supabase", "REST APIs", "Auth & Security", "Cloud Functions"],
+  },
+  "fullstack development": {
+    category: "Web & Fullstack",
+    summary:
+      "Ship end-to-end web applications from frontend UI to backend APIs, database modeling, and cloud deployment.",
+    skills: ["React", "TypeScript", "Node.js", "Supabase / SQL", "Deployment"],
+  },
+  "flutter development": {
+    category: "Mobile",
+    summary:
+      "Build cross-platform Android & iOS apps using Flutter and Dart with clean state management and API integration.",
+    skills: ["Flutter", "Dart", "State Management", "REST / Firebase", "Mobile UI"],
+  },
+  "mobile app development": {
+    category: "Mobile",
+    summary:
+      "Develop modern mobile applications with responsive screens, local storage, push notifications, and smooth navigation.",
+    skills: ["Mobile UI", "Cross-Platform", "API Integration", "Offline Sync", "Testing"],
+  },
+  "ai automations": {
+    category: "AI & Automation",
+    summary:
+      "Create automated business workflows connecting webhooks, CRMs, WhatsApp, email, and AI agents.",
+    skills: ["Workflow Automation", "Webhooks", "AI Agents", "API Integrations", "No-Code / Code"],
+  },
+};
+
+export function inferDomainRoleMeta(
+  domainName: string,
+  customDescription?: string
+): { category: DomainCategory; summary: string; skills: string[] } {
+  const norm = normalizeDomain(domainName);
+  const preset = DEFAULT_ROLE_META[norm];
+  if (preset) {
+    return {
+      category: preset.category,
+      summary: customDescription?.trim() || preset.summary,
+      skills: preset.skills,
+    };
+  }
+
+  let category: DomainCategory = "Web & Fullstack";
+  if (/\b(ai|ml|data|automation|agent|llm|python|bot)\b/i.test(domainName)) {
+    category = "AI & Automation";
+  } else if (/\b(mobile|flutter|android|ios|react native)\b/i.test(domainName)) {
+    category = "Mobile";
+  } else if (/\b(ui|ux|design|figma|graphic|product design)\b/i.test(domainName)) {
+    category = "Design";
+  }
+
+  return {
+    category,
+    summary:
+      customDescription?.trim() ||
+      `Work on real-world ${domainName} projects, sprint deliverables, and production engineering mentorship.`,
+    skills: ["Real-World Projects", "Code Reviews", "Sprint Milestones", "Mentorship"],
   };
 }

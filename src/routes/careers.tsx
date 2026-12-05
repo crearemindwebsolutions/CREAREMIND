@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   Compass,
   FileText,
   Laptop,
+  Lock,
   Mail,
   MapPin,
   Rocket,
@@ -19,6 +20,20 @@ import {
 } from "lucide-react";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
+import {
+  fetchApplicationsFromCloud,
+  getStoredApplications,
+  type InternshipApplication,
+} from "@/lib/intern-applications";
+import {
+  fetchManagedDomainsFromCloud,
+  getDomainAvailability,
+  getStoredManagedDomains,
+  inferDomainRoleMeta,
+  MANAGED_DOMAINS_EVENT,
+  type DomainCategory,
+  type ManagedInternDomain,
+} from "@/lib/intern-domains";
 
 export const Route = createFileRoute("/careers")({
   head: () => ({
@@ -55,110 +70,24 @@ export const Route = createFileRoute("/careers")({
   pendingComponent: PageSkeleton,
 });
 
-type RoleCategory = "All" | "Web & Fullstack" | "Mobile" | "AI & Automation" | "Design";
+type RoleCategory = "All" | DomainCategory;
 
 interface InternshipRoleCard {
   id: string;
+  domainName: string;
   title: string;
-  category: Exclude<RoleCategory, "All">;
+  category: DomainCategory;
   type: string;
   location: string;
   summary: string;
   skills: string[];
+  badge?: string;
+  featured?: boolean;
+  isOpen: boolean;
+  isFull: boolean;
+  remaining: number | null;
+  maxApplications: number | null;
 }
-
-const OPEN_ROLES: InternshipRoleCard[] = [
-  {
-    id: "generative-ai",
-    title: "Generative AI Intern",
-    category: "AI & Automation",
-    type: "1-Month Internship",
-    location: "Virtual / Remote",
-    summary:
-      "Build LLM-powered features, RAG pipelines, prompt workflows, and intelligent assistants for real-world studio products.",
-    skills: ["LLMs", "Prompt Engineering", "RAG", "APIs", "Python / TypeScript"],
-  },
-  {
-    id: "ui-ux-development",
-    title: "UI/UX Development Intern",
-    category: "Design",
-    type: "1-Month Internship",
-    location: "Virtual / Remote",
-    summary:
-      "Design clean user interfaces, design systems, interactive prototypes, and responsive layouts from Figma to code.",
-    skills: ["Figma", "Design Systems", "Wireframing", "Prototyping", "UX Flows"],
-  },
-  {
-    id: "web-development",
-    title: "Web Development Intern",
-    category: "Web & Fullstack",
-    type: "1-Month Internship",
-    location: "Virtual / Remote",
-    summary:
-      "Develop fast, SEO-friendly websites and business landing pages with modern responsive styling and interactive components.",
-    skills: ["HTML5", "CSS3", "JavaScript", "Tailwind CSS", "Responsive UI"],
-  },
-  {
-    id: "frontend-development",
-    title: "Frontend Development Intern",
-    category: "Web & Fullstack",
-    type: "1-Month Internship",
-    location: "Virtual / Remote",
-    summary:
-      "Craft interactive React & TypeScript user interfaces, state management, and smooth animations for production web apps.",
-    skills: ["React", "TypeScript", "Tailwind CSS", "REST APIs", "Component Architecture"],
-  },
-  {
-    id: "backend-development",
-    title: "Backend Development Intern",
-    category: "Web & Fullstack",
-    type: "1-Month Internship",
-    location: "Virtual / Remote",
-    summary:
-      "Build secure REST APIs, database schemas, authentication flows, and cloud integrations for scalable applications.",
-    skills: ["Node.js", "PostgreSQL / Supabase", "REST APIs", "Auth & Security", "Cloud Functions"],
-  },
-  {
-    id: "fullstack-development",
-    title: "Fullstack Development Intern",
-    category: "Web & Fullstack",
-    type: "1-Month Internship",
-    location: "Virtual / Remote",
-    summary:
-      "Ship end-to-end web applications from frontend UI to backend APIs, database modeling, and cloud deployment.",
-    skills: ["React", "TypeScript", "Node.js", "Supabase / SQL", "Deployment"],
-  },
-  {
-    id: "flutter-development",
-    title: "Flutter Development Intern",
-    category: "Mobile",
-    type: "1-Month Internship",
-    location: "Virtual / Remote",
-    summary:
-      "Build cross-platform Android & iOS apps using Flutter and Dart with clean state management and API integration.",
-    skills: ["Flutter", "Dart", "State Management", "REST / Firebase", "Mobile UI"],
-  },
-  {
-    id: "mobile-app-development",
-    title: "Mobile App Development Intern",
-    category: "Mobile",
-    type: "1-Month Internship",
-    location: "Virtual / Remote",
-    summary:
-      "Develop modern mobile applications with responsive screens, local storage, push notifications, and smooth navigation.",
-    skills: ["Mobile UI", "Cross-Platform", "API Integration", "Offline Sync", "Testing"],
-  },
-  {
-    id: "ai-automations",
-    title: "AI Automations Intern",
-    category: "AI & Automation",
-    type: "1-Month Internship",
-    location: "Virtual / Remote",
-    summary:
-      "Create automated business workflows connecting webhooks, CRMs, WhatsApp, email, and AI agents.",
-    skills: ["Workflow Automation", "Webhooks", "AI Agents", "API Integrations", "No-Code / Code"],
-  },
-];
 
 const STUDIO_PERKS = [
   {
@@ -185,11 +114,75 @@ const STUDIO_PERKS = [
 
 export function CareersPage() {
   const [selectedCategory, setSelectedCategory] = useState<RoleCategory>("All");
+  const [managedDomains, setManagedDomains] = useState<ManagedInternDomain[]>(() =>
+    getStoredManagedDomains()
+  );
+  const [allApplications, setAllApplications] = useState<InternshipApplication[]>(() =>
+    getStoredApplications()
+  );
+
+  useEffect(() => {
+    let active = true;
+    const syncData = () => {
+      Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()])
+        .then(([doms, apps]) => {
+          if (!active) return;
+          setManagedDomains(doms);
+          setAllApplications(apps);
+        })
+        .catch(() => {});
+    };
+
+    syncData();
+    const handleStorage = (e: StorageEvent) => {
+      if (!e.key || e.key.includes("managed_intern_domains") || e.key.includes("intern")) {
+        syncData();
+      }
+    };
+    const handleDomainEvent = (e: Event) => {
+      if (e instanceof CustomEvent && Array.isArray(e.detail)) {
+        setManagedDomains(e.detail as ManagedInternDomain[]);
+      }
+      syncData();
+    };
+    window.addEventListener("focus", syncData);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", syncData);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
+    };
+  }, []);
+
+  const liveRoles: InternshipRoleCard[] = useMemo(() => {
+    return managedDomains.map((d) => {
+      const meta = inferDomainRoleMeta(d.name, d.description);
+      const avail = getDomainAvailability(d.name, managedDomains, allApplications);
+      return {
+        id: d.id,
+        domainName: d.name,
+        title: `${d.name} Intern`,
+        category: meta.category,
+        type: "1-Month Internship",
+        location: "Virtual / Remote",
+        summary: meta.summary,
+        skills: meta.skills,
+        badge: d.badge,
+        featured: d.featured,
+        isOpen: avail.isOpen,
+        isFull: avail.isFull,
+        remaining: avail.remaining,
+        maxApplications: avail.maxApplications,
+      };
+    });
+  }, [managedDomains, allApplications]);
 
   const filteredRoles =
     selectedCategory === "All"
-      ? OPEN_ROLES
-      : OPEN_ROLES.filter((role) => role.category === selectedCategory);
+      ? liveRoles
+      : liveRoles.filter((role) => role.category === selectedCategory);
 
   const displayFont = { fontFamily: "'Fraunces', Georgia, serif" };
   const bodyFont = { fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" };
@@ -319,58 +312,91 @@ export function CareersPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {filteredRoles.map((role) => (
-              <div
-                key={role.id}
-                className="flex flex-col justify-between rounded-2xl border border-neutral-200/90 bg-white p-6 shadow-2xs hover:border-neutral-300 transition-colors space-y-5"
-              >
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="rounded-full bg-[#8B122B]/8 border border-[#8B122B]/15 px-2.5 py-0.5 font-semibold text-[#8B122B]">
-                      {role.category}
-                    </span>
-                    <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 font-medium text-neutral-700">
-                      {role.type}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-neutral-500">
-                      <MapPin className="h-3 w-3" />
-                      {role.location}
-                    </span>
-                  </div>
-
-                  <h3 className="text-lg font-bold tracking-tight text-neutral-900">
-                    {role.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
-                    {role.summary}
-                  </p>
-
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {role.skills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="rounded-lg border border-neutral-200/80 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-neutral-700"
-                      >
-                        {skill}
+            {filteredRoles.map((role) => {
+              const disabled = !role.isOpen || role.isFull;
+              return (
+                <div
+                  key={role.id}
+                  className={`flex flex-col justify-between rounded-2xl border bg-white p-6 shadow-2xs transition-colors space-y-5 ${
+                    disabled
+                      ? "border-neutral-200/70 opacity-80"
+                      : "border-neutral-200/90 hover:border-neutral-300"
+                  }`}
+                >
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="rounded-full bg-[#8B122B]/8 border border-[#8B122B]/15 px-2.5 py-0.5 font-semibold text-[#8B122B]">
+                        {role.category}
                       </span>
-                    ))}
+                      <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 font-medium text-neutral-700">
+                        {role.type}
+                      </span>
+                      {role.badge && (
+                        <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 font-semibold text-amber-800">
+                          {role.badge}
+                        </span>
+                      )}
+                      {!role.isOpen ? (
+                        <span className="rounded-full bg-neutral-200 px-2.5 py-0.5 font-semibold text-neutral-700">
+                          Paused
+                        </span>
+                      ) : role.isFull ? (
+                        <span className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 font-semibold text-rose-700">
+                          Slots Filled
+                        </span>
+                      ) : role.remaining !== null ? (
+                        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 font-semibold text-emerald-700">
+                          {role.remaining} slots left
+                        </span>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1 text-neutral-500">
+                        <MapPin className="h-3 w-3" />
+                        {role.location}
+                      </span>
+                    </div>
+
+                    <h3 className="text-lg font-bold tracking-tight text-neutral-900">
+                      {role.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
+                      {role.summary}
+                    </p>
+
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {role.skills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="rounded-lg border border-neutral-200/80 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-neutral-700"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-4 border-t border-neutral-100 flex items-center justify-between gap-3">
+                    {disabled ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-200 px-4 py-2 text-xs font-semibold text-neutral-600 cursor-not-allowed">
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>{!role.isOpen ? "Applications Paused" : "Slots Filled"}</span>
+                      </span>
+                    ) : (
+                      <Link
+                        to="/internship-apply"
+                        search={{ domain: role.domainName }}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 px-4 py-2 text-xs font-semibold text-white transition-colors"
+                      >
+                        <span>Apply Now</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    )}
+                    <span className="text-[11px] font-medium text-neutral-500">
+                      Batch: 10 Dec 2026
+                    </span>
                   </div>
                 </div>
-
-                <div className="pt-4 border-t border-neutral-100 flex items-center justify-between gap-3">
-                  <Link
-                    to="/internship-apply"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 px-4 py-2 text-xs font-semibold text-white transition-colors"
-                  >
-                    <span>Apply Now</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                  <span className="text-[11px] font-medium text-neutral-500">
-                    Batch: 10 Dec 2026
-                  </span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 

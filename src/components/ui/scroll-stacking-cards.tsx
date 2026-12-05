@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MotionConfig, motion, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import kinetixSaasImg from "@/assets/templates/kinetix-saas.jpg";
 
 export type Project = {
   name: string;
@@ -39,7 +40,7 @@ export const DEFAULT_PROJECTS: Project[] = [
   { name: "PosFlex Billing", summary: "High-speed retail POS counter software with GST invoicing and inventory sync.", url: "https://posflexgrowth.com", image: "https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=1600&q=80", accent: "#2563EB" },
   { name: "Atelier Savile", summary: "Bespoke menswear e-commerce storefront with custom tailoring appointments.", url: "https://ateliersavile.com", image: "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1600&q=80", accent: "#1C1917" },
   { name: "Aura Botanicals", summary: "Direct-to-consumer skincare storefront and mobile shopping experience.", url: "https://aurabotanicals.in", image: "https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1600&q=80", accent: "#9D174D" },
-  { name: "Kinetix SaaS", summary: "Real-time cloud analytics dashboard and automated workflow platform.", url: "https://kinetixcloud.io", image: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1600&q=80", accent: "#0F766E" },
+  { name: "Kinetix SaaS", summary: "Real-time cloud analytics dashboard and automated workflow platform.", url: "https://kinetixcloud.io", image: kinetixSaasImg, accent: "#0F766E" },
 ];
 
 const host = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -86,7 +87,7 @@ export function ProjectDeck({ projects = DEFAULT_PROJECTS, ground = "#E7E8EA", c
         style={{ height: `${Math.max(1, count) * (isMobile ? 120 : 180)}svh` }}
         aria-label="Projects"
       >
-        <div className="sticky top-0 grid h-[100svh] place-items-center overflow-hidden px-2.5 pt-20 pb-4 [perspective:1800px] sm:px-10 sm:pt-24 sm:pb-6 lg:px-14 lg:pt-28">
+        <div className="sticky top-0 grid h-[100svh] place-items-center overflow-hidden px-2.5 pt-14 pb-4 [perspective:1800px] sm:px-10 sm:pt-16 sm:pb-6 lg:px-14 lg:pt-20">
           {projects.map((p, i) => (
             <Card key={p.url} p={p} i={i} count={count} progress={progress} still={reduce} isMobile={isMobile} ground={ground} />
           ))}
@@ -129,7 +130,7 @@ function Card({ p, i, count, progress, still, isMobile, ground }: {
   return (
     <motion.article
       aria-label={`${p.name}: ${p.summary}`}
-      className="col-start-1 row-start-1 w-[min(100%,calc(66svh*16/9),1280px)] origin-[50%_25%] transform-gpu [backface-visibility:hidden] will-change-transform max-sm:w-full"
+      className="col-start-1 row-start-1 w-[min(100%,calc(72svh*16/9),1280px)] origin-[50%_25%] transform-gpu [backface-visibility:hidden] will-change-transform max-sm:w-full"
       style={{
         zIndex: i + 1,
         ...(still ? { y: stillY, filter: "none" } : isMobile ? { y, scale, filter: "none" } : { y, rotateX, scale, filter }),

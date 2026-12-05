@@ -155,7 +155,7 @@ export function FeatureCards() {
   };
 
   return (
-    <section id="feature-cards" className="bg-paper px-0 sm:px-5 pb-16 pt-6 text-ink sm:pb-24 sm:pt-10 md:px-10 md:pb-28">
+    <section id="feature-cards" className="bg-paper px-0 sm:px-5 pb-6 pt-6 text-ink sm:pb-8 sm:pt-10 md:px-10 md:pb-10">
       <div className="mx-auto max-w-[1560px]">
         <div className="px-4 sm:px-0 mb-6 sm:mb-10 md:mb-14">
           <h2 className="max-w-3xl text-2xl font-medium leading-[1.18] tracking-tight sm:text-3xl md:text-[42px]">
@@ -211,7 +211,7 @@ export function FeatureCards() {
         </div>
 
         {/* Carousel Dots & Controls */}
-        <div className="px-4 sm:px-0 relative mt-6 sm:mt-10 flex items-center justify-between md:justify-center">
+        <div className="px-4 sm:px-0 relative mt-5 sm:mt-7 flex items-center justify-between md:justify-center">
           <div className="flex items-center gap-1.5">
             {items.map((c, i) => (
               <button

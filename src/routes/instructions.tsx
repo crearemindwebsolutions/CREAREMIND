@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -17,6 +18,12 @@ import {
 } from "lucide-react";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
+import {
+  fetchManagedDomainsFromCloud,
+  getStoredManagedDomains,
+  MANAGED_DOMAINS_EVENT,
+  type ManagedInternDomain,
+} from "@/lib/intern-domains";
 
 export const Route = createFileRoute("/instructions")({
   head: () => ({
@@ -37,15 +44,6 @@ export const Route = createFileRoute("/instructions")({
   component: InstructionsPage,
   pendingComponent: PageSkeleton,
 });
-
-const DOMAINS = [
-  "Full Stack Development",
-  "Frontend Development",
-  "Backend Development",
-  "Mobile App Development / Flutter",
-  "AI Automations",
-  "UI/UX Design",
-];
 
 const STEPS = [
   {
@@ -86,6 +84,29 @@ const RULES = [
 ];
 
 export function InstructionsPage() {
+  const [managedDomains, setManagedDomains] = useState<ManagedInternDomain[]>(() =>
+    getStoredManagedDomains()
+  );
+
+  useEffect(() => {
+    let active = true;
+    const sync = () => {
+      fetchManagedDomainsFromCloud()
+        .then((doms) => {
+          if (active) setManagedDomains(doms);
+        })
+        .catch(() => {});
+    };
+    sync();
+    window.addEventListener("focus", sync);
+    window.addEventListener(MANAGED_DOMAINS_EVENT, sync);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", sync);
+      window.removeEventListener(MANAGED_DOMAINS_EVENT, sync);
+    };
+  }, []);
+
   const displayFont = { fontFamily: "'Fraunces', Georgia, serif" };
   const bodyFont = { fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif" };
 
@@ -129,13 +150,28 @@ export function InstructionsPage() {
               Available Domains
             </h2>
             <div className="grid grid-cols-2 gap-2.5">
-              {DOMAINS.map((domain) => (
+              {managedDomains.map((d) => (
                 <div
-                  key={domain}
-                  className="flex items-center gap-2 rounded-xl border border-neutral-100 bg-[#FAF8F5] px-3 py-2 text-xs font-medium text-neutral-800"
+                  key={d.id}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                    d.isOpen
+                      ? "border-neutral-100 bg-[#FAF8F5] text-neutral-800"
+                      : "border-neutral-200/70 bg-neutral-100/70 text-neutral-500"
+                  }`}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                  <span>{domain}</span>
+                  <span className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        d.isOpen ? "text-emerald-600" : "text-neutral-400"
+                      }`}
+                    />
+                    <span className="truncate">{d.name}</span>
+                  </span>
+                  {!d.isOpen && (
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 shrink-0">
+                      Paused
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
