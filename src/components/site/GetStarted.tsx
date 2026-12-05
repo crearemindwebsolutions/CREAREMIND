@@ -5,6 +5,7 @@ import { useSession } from "@/hooks/use-session";
 import { useSiteContent, DEFAULT_SITE_CONTENT } from "@/lib/site-content";
 import { TEMPLATES } from "@/components/site/templates-data";
 import { AdaptiveMedia } from "@/components/ui/adaptive-media";
+import { BoopBotMascot } from "@/components/site/BoopBotMascot";
 
 function Thumbs({ items, cols = 3 }: { items: string[]; cols?: number }) {
   // Partition items across columns so each column shows distinct current templates
@@ -104,35 +105,41 @@ export function GetStarted() {
   }, []);
 
   return (
-    <section ref={sectionRef} className={`relative overflow-hidden bg-[linear-gradient(180deg,var(--paper)_0%,var(--taupe)_35%,var(--warm)_70%,var(--background)_100%)] px-5 pb-32 pt-24 ${isVisible ? "" : "paused"}`}>
+    <section ref={sectionRef} className={`relative overflow-hidden bg-[linear-gradient(180deg,var(--paper)_0%,var(--taupe)_35%,var(--warm)_70%,var(--background)_100%)] px-5 pb-16 sm:pb-20 pt-24 ${isVisible ? "" : "paused"}`}>
       <div data-reveal className="mx-auto max-w-2xl text-center text-ink">
         <span className="mx-auto mb-6 flex w-fit items-end gap-1" aria-hidden><span className="h-4 w-4 rounded-full bg-ink" /><span className="h-2.5 w-2.5 rounded-full bg-ink" /></span>
-        <h2 className="text-3xl font-medium leading-[1.05] md:text-[44px]">Partnering with us is simple & transparent</h2>
+        <h2 className="text-3xl font-medium leading-[1.05] md:text-[44px]">Intelligent AI chat bot, built for instant support</h2>
       </div>
       <div data-reveal="stagger" className="mx-auto mt-16 grid max-w-[900px] gap-10 md:grid-cols-2">
         {[
-          { label: "Custom Engineering & Scope", d: "Tell us what you want to build and get an architectural estimate, timeline, and quote.", cta: "Start a project", to: "/contact", search: undefined, cols: 1 },
           { label: "Our Delivered Work & Services", d: "Explore our client apps, websites, shop billing systems, and creative media.", cta: "Explore our work", to: "/templates", search: undefined, cols: 3 },
-        ].map((c) => (
-          <Link key={c.label} to={c.to} search={c.search} className="group overflow-hidden rounded-md bg-background text-foreground">
-            <div className="relative h-72 overflow-hidden">
-              {c.cols === 1 ? (
+          { label: "Conversational AI & Automation", d: "Deploy a custom-trained AI chat bot for your website, WhatsApp, or support desk in days.", cta: "Build your AI bot", to: "/contact", search: undefined, cols: 1 },
+        ].map((c) =>
+          c.cols === 3 ? (
+            <div
+              key={c.label}
+              className="flex min-h-[250px] md:min-h-[420px] items-center justify-center bg-transparent"
+            >
+              <BoopBotMascot />
+            </div>
+          ) : (
+            <Link key={c.label} to={c.to} search={c.search} className="group overflow-hidden rounded-md bg-background text-foreground">
+              <div className="relative h-72 overflow-hidden">
                 <div className="absolute inset-0 flex flex-col justify-start gap-4 p-6">
-                  <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-5 py-4 text-2xl"><span className="flex items-end gap-1"><span className="h-5 w-5 rounded-full bg-foreground" /><span className="h-3 w-3 rounded-full bg-foreground" /></span>Creare Scope</div>
-                  {["Web & Mobile App", "Shop Billing POS", "Full-Stack Team"].map((q, i) => (
+                  <div className="flex items-center gap-2 rounded-xl bg-surface-2 px-5 py-4 text-2xl"><span className="flex items-end gap-1"><span className="h-5 w-5 rounded-full bg-foreground" /><span className="h-3 w-3 rounded-full bg-foreground" /></span>Creare AI Bot</div>
+                  {["24/7 Smart Support", "Instant Lead Capture", "Custom Knowledge Base"].map((q, i) => (
                     <span key={q} className="w-fit rounded-full border px-4 py-2 text-sm text-muted-foreground" style={{ animation: `pop-in 600ms ${300 + i * 150}ms both cubic-bezier(.34,1.56,.64,1)` }}>{q}</span>
                   ))}
                 </div>
-              ) : <Thumbs items={currentTemplates} />}
-              <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-background to-transparent" />
-            </div>
-            <div className="px-8 pb-10 text-center">
-              <p className="text-xs text-muted-foreground">{c.label}</p>
-              <p className="mx-auto mt-4 max-w-xs text-sm text-muted-foreground">{c.d}</p>
-              <p className="mt-4 inline-flex items-center gap-2 text-lg font-medium">{c.cta} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></p>
-            </div>
-          </Link>
-        ))}
+                <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-background to-transparent" />
+              </div>
+              <div className="px-8 pb-10 text-center">
+                <p className="text-xs text-muted-foreground">{c.label}</p>
+                <p className="mt-4 inline-flex items-center gap-2 text-lg font-medium">{c.cta} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" /></p>
+              </div>
+            </Link>
+          )
+        )}
       </div>
     </section>
   );

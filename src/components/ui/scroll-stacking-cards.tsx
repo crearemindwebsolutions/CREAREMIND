@@ -87,7 +87,7 @@ export function ProjectDeck({ projects = DEFAULT_PROJECTS, ground = "#E7E8EA", c
         style={{ height: `${Math.max(1, count) * (isMobile ? 120 : 180)}svh` }}
         aria-label="Projects"
       >
-        <div className="sticky top-0 grid h-[100svh] items-start justify-items-center overflow-hidden px-3 pt-24 pb-6 [perspective:1800px] sm:px-6 sm:pt-24 sm:pb-5 lg:px-8 lg:pt-24">
+        <div className="sticky top-0 grid h-[100svh] items-start justify-items-center overflow-hidden px-3 pt-28 pb-6 [perspective:1800px] sm:px-6 sm:pt-28 sm:pb-5 lg:px-8 lg:pt-32">
           {projects.map((p, i) => (
             <Card key={p.url} p={p} i={i} count={count} progress={progress} still={reduce} isMobile={isMobile} ground={ground} />
           ))}
@@ -117,12 +117,9 @@ function Card({ p, i, count, progress, still, isMobile, ground }: {
     for (let j = i + 1; j < count; j++) n += arrived(j, v, count);
     return Math.min(3, n);
   };
-  const y = useTransform(progress, (v) => `${(1 - arrived(i, v, count)) * 108 - above(v) * 1.6}svh`); // covered cards lift subtly without reaching the header
+  const y = useTransform(progress, (v) => `${(1 - arrived(i, v, count)) * 108 - above(v) * 1.4}svh`); // covered cards lift subtly without reaching the header
   const rotateX = useTransform(progress, (v) => (isMobile ? 0 : -(1 - arrived(i, v, count)) * 30 + above(v) * 4));
   const scale = useTransform(progress, (v) => 0.9 + 0.1 * arrived(i, v, count) - above(v) * 0.05);
-  const filter = useTransform(progress, (v) =>
-    isMobile ? "none" : `blur(${((1 - arrived(i, v, count)) ** 2 * 12 + above(v) * 1.1).toFixed(2)}px)`
-  );
   const dim = useTransform(progress, (v) => above(v) * 0.15);
   // reduced motion: no travel, each card simply appears in place when its turn comes
   const stillY = useTransform(progress, (v) => (arrived(i, v, count) >= 0.5 ? "0svh" : "110svh"));
@@ -130,13 +127,13 @@ function Card({ p, i, count, progress, still, isMobile, ground }: {
   return (
     <motion.article
       aria-label={`${p.name}: ${p.summary}`}
-      className="col-start-1 row-start-1 w-[min(100%,calc(78svh*16/9),1440px)] origin-[50%_25%] transform-gpu [backface-visibility:hidden] will-change-transform max-sm:w-full"
+      className="col-start-1 row-start-1 w-[min(100%,calc(74svh*16/9),1380px)] origin-[50%_25%] transform-gpu [backface-visibility:hidden] will-change-transform max-sm:w-full"
       style={{
         zIndex: i + 1,
-        ...(still ? { y: stillY, filter: "none" } : isMobile ? { y, scale, filter: "none" } : { y, rotateX, scale, filter }),
+        ...(still ? { y: stillY } : isMobile ? { y, scale } : { y, rotateX, scale }),
       }}
     >
-      <div className="relative overflow-hidden rounded-[20px] sm:rounded-[24px] shadow-xl sm:shadow-[0_50px_90px_-35px_rgba(10,12,20,0.5)]" style={{ background: ground }}>
+      <div className="relative overflow-hidden rounded-[20px] sm:rounded-[24px] shadow-xl sm:shadow-2xl" style={{ background: ground }}>
         {/* the whole site, edge to edge */}
         <img
           src={p.image}

@@ -154,8 +154,8 @@ export function ArcGallery({ items, curve = 1, split = 1, parallax = 1, ratio = 
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
-    const SX = 48;
-    const SY = 6;
+    const SX = 24;
+    const SY = 2;
     const verts: number[] = [];
     for (let j = 0; j <= SY; j++) for (let i = 0; i <= SX; i++) verts.push(i / SX - 0.5, j / SY - 0.5);
     const idx: number[] = [];
@@ -256,13 +256,13 @@ export function ArcGallery({ items, curve = 1, split = 1, parallax = 1, ratio = 
     const layout = () => {
       W = pane.clientWidth;
       H = pane.clientHeight;
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = Math.min(1.5, window.devicePixelRatio || 1);
       el.width = Math.round(W * dpr);
       el.height = Math.round(H * dpr);
       const phone = W < 640;
       // A tablet held upright gets the phone's large single panel, not a laptop's small row.
       const upright = !phone && W < 1024 && H > W;
-      const w = phone ? Math.min(W * 0.8, 380) : upright ? Math.min(W * 0.64, 560) : Math.min(W * 0.36, 600, (H * 0.72) / (0.044 * 1.6 + 1 / ratio + 0.033 * 5.15));
+      const w = phone ? Math.min(W * 0.8, 380) : upright ? Math.min(W * 0.64, 560) : Math.min(W * 0.36, 600, (H * 0.86) / (0.044 * 1.6 + 1 / ratio + 0.033 * 5.15));
       // A panel: the name, the picture and up to three lines of caption under it. The type scales with the panel but
       // never drops below a readable size on small screens, and wraps wider there.
       const name = Math.max(w * 0.044, 15);
@@ -335,7 +335,7 @@ export function ArcGallery({ items, curve = 1, split = 1, parallax = 1, ratio = 
       gl.uniform4f(U.img, 0, size.top, size.w, size.img);
       gl.uniform1f(U.radius, 10);
       const { parallax } = settings.current;
-      const cy = H * 0.075;
+      const cy = 0;
       hovered = -1;
       hits.length = 0;
       let cursorMoving = false;
@@ -490,16 +490,18 @@ export function ArcGallery({ items, curve = 1, split = 1, parallax = 1, ratio = 
         const b = pane.getBoundingClientRect();
         const tx = e.clientX - b.left - b.width / 2;
         const ty = e.clientY - b.top - b.height / 2;
-        const top = H * 0.075 - size.h / 2 + size.top;
+        const top = -size.h / 2 + size.top;
         const hit = hits.find((h) => Math.abs(tx - h.x) < size.w / 2 && ty > top && ty < top + size.img);
         if (hit) at = hit.i;
       }
       const href = at >= 0 ? items[at].href : undefined;
       if (href) window.location.assign(href);
     };
-    // The wheel or trackpad over the section moves the strip, either way, without end.
+    // Horizontal wheel/trackpad or shift+wheel moves the strip; vertical wheel scrolls the page smoothly.
     const onWheel = (e: WheelEvent) => {
       if (reduced) return;
+      const isHorizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
+      if (!isHorizontal) return;
       e.preventDefault();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? H : 1;
       const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * unit;
@@ -544,7 +546,7 @@ export function ArcGallery({ items, curve = 1, split = 1, parallax = 1, ratio = 
 
   return (
     <section className={`relative ${className}`}>
-      <div ref={panel} className="relative h-svh touch-pan-y overflow-hidden select-none">
+      <div ref={panel} className="relative h-[66svh] min-h-[460px] max-h-[660px] touch-pan-y overflow-hidden select-none">
         {children}
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" aria-hidden="true" />
         {cursor && (

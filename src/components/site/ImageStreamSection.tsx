@@ -1,5 +1,3 @@
-import { Link } from "@tanstack/react-router";
-import { ArrowRight, Sparkles, Layers } from "lucide-react";
 import { ArcGallery, type ArcItem } from "@/components/ui/arc-gallery";
 
 const WORK = [
@@ -22,7 +20,7 @@ const ITEMS: ArcItem[] = WORK.map((w) => ({
 
 export function ImageStreamSection() {
   return (
-    <section className="relative overflow-hidden bg-[#111111] text-[#f2f2f2] border-y border-white/10 select-none">
+    <section className="relative overflow-hidden bg-black text-[#f2f2f2] border-b border-white/10 select-none">
       <ArcGallery
         items={ITEMS}
         curve={1}
@@ -37,40 +35,7 @@ export function ImageStreamSection() {
             View
           </span>
         }
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 mx-auto max-w-4xl px-5 pt-10 sm:pt-14 text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-black/70 px-4 py-1.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-white shadow-lg backdrop-blur-md">
-            <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Production Corridor • 120+ Deployments</span>
-          </span>
-          <h2 className="mt-4 text-balance text-3xl font-semibold tracking-tight sm:text-5xl md:text-6xl text-white leading-[1.08]">
-            Your work, front and centre.
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-balance text-xs sm:text-sm md:text-base text-neutral-300 leading-relaxed">
-            Scroll or drag to browse our showcase. Every system, app, and platform we engineer is
-            built for extreme velocity, conversion, and total source code ownership.
-          </p>
-        </div>
-      </ArcGallery>
-
-      {/* Bottom Action Bar */}
-      <div className="relative z-20 flex flex-wrap items-center justify-center gap-3 sm:gap-4 px-5 pb-12 pt-2">
-        <Link
-          to="/templates"
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 py-3 text-xs sm:text-sm font-semibold tracking-wider text-black shadow-xl transition-all duration-300 hover:bg-neutral-200 hover:scale-105 active:scale-95"
-        >
-          <span>EXPLORE ALL CLIENT WORK</span>
-          <ArrowRight className="h-4 w-4" />
-        </Link>
-
-        <Link
-          to="/contact"
-          className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-neutral-900/80 px-7 py-3 text-xs sm:text-sm font-semibold tracking-wider text-white backdrop-blur-md transition-all duration-300 hover:border-white/40 hover:bg-neutral-800 hover:scale-105 active:scale-95"
-        >
-          <Layers className="h-4 w-4" />
-          <span>START A PROJECT</span>
-        </Link>
-      </div>
+      />
     </section>
   );
 }
