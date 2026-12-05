@@ -15,6 +15,12 @@ export const ADMIN_EMAILS: readonly string[] = [
   "admin@crearemind.in",
 ];
 
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const clean = email.trim().toLowerCase();
+  return ADMIN_EMAILS.some((adm) => adm.toLowerCase() === clean);
+}
+
 /**
  * Check if the given user has administrative rights via whitelist or server-controlled app_metadata.
  * NEVER trust user_metadata here because authenticated users can self-edit user_metadata.

@@ -3,6 +3,7 @@ import { LogoMark } from "@/components/site/Logo";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { useSession } from "@/hooks/use-session";
 import { startAdminPreviewUser } from "@/lib/admin-impersonation";
+import { isAdminEmail } from "@/lib/admin";
 import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
 import { isAdmin, PRIMARY_ADMIN_EMAIL } from "@/lib/admin";
@@ -771,6 +772,10 @@ function AdminPage() {
   const handleRoleChange = async (id: string, newRole: ManagedUser["role"]) => {
     const target = usersList.find((u) => u.id === id);
     if (!target) return;
+    if (newRole === "Intern" && (target.role === "Super Admin" || isAdminEmail(target.email))) {
+      toast.error("Super Admins cannot be appointed as Interns. They can open /intern in 0-data test mode.");
+      return;
+    }
     const updatedUser = { ...target, role: newRole };
     const updated = usersList.map((u) => (u.id === id ? updatedUser : u));
     saveUsersList(updated);
@@ -1197,7 +1202,7 @@ function AdminPage() {
         { id: "analytics", label: "Executive Analytics", icon: TrendingUp },
         { id: "inquiries", label: "Client Inquiries", icon: Inbox, count: inquiriesList.length },
         { id: "projects", label: "Projects & Milestones", icon: Briefcase, count: projectsList.length },
-        { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern").reduce((total, intern) => total + buildInternAccountsForUser({ email: intern.email, managedUser: intern, applications: applicationsList, offerLetters: offerLettersList }).length, 0) },
+        { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern" && !isAdminEmail(u.email)).reduce((total, intern) => total + buildInternAccountsForUser({ email: intern.email, managedUser: intern, applications: applicationsList, offerLetters: offerLettersList }).length, 0) },
         { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
         { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
         { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },

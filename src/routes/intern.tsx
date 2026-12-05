@@ -41,6 +41,9 @@ import { InternHelpView, InternSettingsView } from "@/components/intern/InternHe
 import { InternOfferLetterView } from "@/components/intern/InternOfferLetterView";
 import { InternTaskDetailModal } from "@/components/intern/InternTaskDetailModal";
 import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
+import { isAdminEmail } from "@/lib/admin";
+import { isAdminReadOnlyPreview } from "@/lib/admin-impersonation";
+import { resolveSingleInternId } from "@/lib/user-id";
 import { FERNLY_INTERN_STYLE, fyViewV } from "@/components/intern/fernly-theme";
 import {
   ShieldCheck,
@@ -247,15 +250,27 @@ interface InternWorkspacePageProps {
 }
 
 export function InternWorkspacePage({ user, managedUser }: InternWorkspacePageProps) {
+  const emailLower = (user?.email || managedUser?.email || "").trim().toLowerCase();
+  const isAdminTestMode =
+    (managedUser?.role === "Super Admin" ||
+      managedUser?.role === "Admin" ||
+      isAdminEmail(emailLower)) &&
+    !isAdminReadOnlyPreview();
+
   const [applications, setApplications] = useState<InternshipApplication[]>(() =>
-    getStoredApplications()
+    isAdminTestMode ? [] : getStoredApplications()
   );
   const [offerLetters, setOfferLetters] = useState<OfferLetterRecord[]>(() =>
-    getStoredOfferLetters()
+    isAdminTestMode ? [] : getStoredOfferLetters()
   );
   const [selectedAccount, setSelectedAccount] = useState<InternAccountOption | null>(null);
 
   useEffect(() => {
+    if (isAdminTestMode) {
+      setApplications([]);
+      setOfferLetters([]);
+      return;
+    }
     const email = (user?.email || managedUser?.email || "").trim().toLowerCase();
     if (!email) return;
     let active = true;
@@ -272,20 +287,32 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     return () => {
       active = false;
     };
-  }, [user?.email, managedUser?.email, managedUser?.id]);
+  }, [user?.email, managedUser?.email, managedUser?.id, isAdminTestMode]);
 
-  const internAccounts = useMemo(
-    () =>
-      buildInternAccountsForUser({
-        email: user?.email || managedUser?.email,
-        managedUser,
-        applications,
-        offerLetters,
-      }),
-    [user?.email, managedUser, applications, offerLetters]
-  );
+  const internAccounts = useMemo(() => {
+    if (isAdminTestMode) {
+      return [
+        {
+          accountId: "admin-test-0data",
+          internId: resolveSingleInternId(emailLower, managedUser?.id),
+          domain: "Test Workspace",
+          roleTitle: "Super Admin Test Mode",
+          department: "0-Data Sandbox",
+          mentorName: "—",
+          statusLabel: "0-Data Test Mode",
+        } satisfies InternAccountOption,
+      ];
+    }
+    return buildInternAccountsForUser({
+      email: user?.email || managedUser?.email,
+      managedUser,
+      applications,
+      offerLetters,
+    });
+  }, [isAdminTestMode, emailLower, user?.email, managedUser, applications, offerLetters]);
 
-  const store = useInternStore({ user, managedUser, activeAccount: selectedAccount });
+  const effectiveAccount = selectedAccount || (isAdminTestMode ? internAccounts[0] : null);
+  const store = useInternStore({ user, managedUser, activeAccount: effectiveAccount });
   const [currentTab, setCurrentTab] = useState<InternNavTab>("home");
   const [isOpenMobile, setIsOpenMobile] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -372,7 +399,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     );
   }
 
-  if (!showIntro && !selectedAccount) {
+  if (!showIntro && !effectiveAccount) {
     return (
       <MotionConfig reducedMotion="user">
         <div
@@ -534,7 +561,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           )}
         </AnimatePresence>
         <div
-          key={selectedAccount?.accountId || "default"}
+          key={effectiveAccount?.accountId || "default"}
           className="flex min-h-[100dvh] w-full gap-3 p-2 sm:p-3 lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden"
         >
           {/* 1. Persistent Fernly Left Sidebar */}
@@ -569,7 +596,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               onMarkAnnouncementRead={store.markAnnouncementRead}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
-              activeAccount={selectedAccount}
+              activeAccount={effectiveAccount}
               internAccountsCount={internAccounts.length}
               onSwitchAccount={() => setSelectedAccount(null)}
             />
@@ -666,7 +693,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           {currentTab === "offer-letter" && (
             <InternOfferLetterView
               profile={store.profile}
-              preferredOfferId={selectedAccount?.offerId}
+              preferredOfferId={effectiveAccount?.offerId}
             />
           )}
 

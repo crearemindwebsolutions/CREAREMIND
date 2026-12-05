@@ -4,6 +4,7 @@ import type { User } from "@supabase/supabase-js";
 import type { ManagedUser } from "./admin-users";
 import { supabasePublic } from "./supabase-public";
 import { isAdminReadOnlyPreview } from "./admin-impersonation";
+import { isAdminEmail } from "./admin";
 import {
   InternAccountOption,
   InternProfile,
@@ -47,6 +48,11 @@ export function useInternStore(options?: UseInternStoreOptions) {
   const managedUser = options?.managedUser ?? null;
   const activeAccount = options?.activeAccount ?? null;
   const currentEmail = (user?.email || managedUser?.email || "").trim().toLowerCase();
+  const isAdminTestMode =
+    (managedUser?.role === "Super Admin" ||
+      managedUser?.role === "Admin" ||
+      isAdminEmail(currentEmail)) &&
+    !isAdminReadOnlyPreview();
   const activeDomainLabel = activeAccount?.domain?.trim() || undefined;
   const activeDomain = (activeDomainLabel || "").toLowerCase();
 
@@ -185,6 +191,20 @@ export function useInternStore(options?: UseInternStoreOptions) {
 
   // Reload workspace-scoped local storage whenever the user switches intern domain/account
   useEffect(() => {
+    if (isAdminTestMode) {
+      setTasksState([]);
+      setProjectsState([]);
+      setScheduleState([]);
+      setAnnouncementsState([]);
+      setActivitiesState([]);
+      setAttendanceState([]);
+      setResourcesState(INITIAL_RESOURCES);
+      setLeaveRequests([]);
+      setIsCheckedIn(false);
+      setCheckInTime("");
+      setCheckOutTime("");
+      return;
+    }
     setTasksState(getFromStorage("tasks", INITIAL_TASKS));
     setProjectsState(getFromStorage("projects", INITIAL_PROJECTS));
     setScheduleState(getFromStorage("schedule", INITIAL_SCHEDULE));
@@ -204,7 +224,23 @@ export function useInternStore(options?: UseInternStoreOptions) {
     setIsCloudSyncing(true);
     try {
       const snap = await fetchInternWorkspaceSnapshot();
-      const isAdminViewing = managedUser?.role === "Super Admin" || managedUser?.role === "Admin";
+      setResourcesState(snap.resources);
+      saveToStorage("resources", snap.resources);
+      setPanelConfig(snap.panelConfig);
+      saveToStorage("panel_config", snap.panelConfig);
+
+      // Super Admins / Admins open a clean 0-data test workspace instead of real intern data
+      if (isAdminTestMode) {
+        setTasksState([]);
+        setProjectsState([]);
+        setScheduleState([]);
+        setAnnouncementsState([]);
+        setAttendanceState([]);
+        setLeaveRequests([]);
+        setActivitiesState([]);
+        return;
+      }
+
       const matchesDomain = (itemDomain?: string) => {
         const d = (itemDomain || "").trim().toLowerCase();
         if (!activeDomain) return true;
@@ -215,11 +251,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
       const myTasks = snap.tasks.filter((t) => {
         const domainOk = t.domain ? matchesDomain(t.domain) : t.assignedTo === "all" || !activeDomain;
         if (!domainOk) return false;
-        return (
-          t.assignedTo === currentEmail ||
-          t.assignedTo === "all" ||
-          (isAdminViewing && !snap.tasks.some((x) => x.assignedTo === currentEmail))
-        );
+        return t.assignedTo === currentEmail || t.assignedTo === "all";
       });
       setTasksState(myTasks);
       saveToStorage("tasks", myTasks);
@@ -229,7 +261,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
         const isGlobal = !p.assignedEmails?.length || p.assignedEmails.includes("all");
         const domainOk = p.domain ? matchesDomain(p.domain) : isGlobal || !activeDomain;
         if (!domainOk) return false;
-        return isGlobal || p.assignedEmails.includes(currentEmail) || isAdminViewing;
+        return isGlobal || p.assignedEmails.includes(currentEmail);
       });
       setProjectsState(myProjects);
       saveToStorage("projects", myProjects);
@@ -308,7 +340,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     } finally {
       setIsCloudSyncing(false);
     }
-  }, [currentEmail, activeDomain, managedUser?.role]);
+  }, [currentEmail, activeDomain, isAdminTestMode]);
 
   useEffect(() => {
     if (!currentEmail) return;

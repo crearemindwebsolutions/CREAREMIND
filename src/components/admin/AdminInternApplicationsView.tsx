@@ -26,6 +26,7 @@ import {
 } from "@/lib/intern-applications";
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
 import { format8DigitUserId } from "@/lib/user-id";
+import { isAdminEmail } from "@/lib/admin";
 import { recordAdminLog } from "@/lib/admin-logs";
 import {
   issueAndSendOfferLetter,
@@ -82,9 +83,12 @@ export function AdminInternApplicationsView({
 
   const handleApproveAndAppoint = async (app: InternshipApplication) => {
     if (approvingId === app.id) return;
-    setApprovingId(app.id);
-
     const emailLower = app.email.trim().toLowerCase();
+    if (isAdminEmail(emailLower)) {
+      toast.error("Super Admins cannot be appointed as Interns. They can test /intern in 0-data mode.");
+      return;
+    }
+    setApprovingId(app.id);
     const newIntern: ManagedUser = {
       id: format8DigitUserId(emailLower),
       name: app.fullName,

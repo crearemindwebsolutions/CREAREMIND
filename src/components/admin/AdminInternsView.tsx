@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
+import { isAdminEmail } from "@/lib/admin";
 import { buildInternAccountsForUser, type InternAccountOption } from "@/lib/intern-data";
 import type { InternshipApplication } from "@/lib/intern-applications";
 import type { OfferLetterRecord } from "@/lib/offer-letters";
@@ -129,7 +130,7 @@ export function AdminInternsView({
   adminName = "Gowthaman PR",
   onUpdateUser,
 }: AdminInternsViewProps) {
-  const interns = usersList.filter((u) => u.role === "Intern");
+  const interns = usersList.filter((u) => u.role === "Intern" && !isAdminEmail(u.email));
 
   const rosterProfiles = useMemo(() => {
     const profiles: Array<{
