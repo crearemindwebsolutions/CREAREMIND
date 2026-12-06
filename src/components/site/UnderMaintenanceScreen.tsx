@@ -1,4 +1,3 @@
-import { Wrench } from "lucide-react";
 import { Logo } from "@/components/site/Logo";
 
 /**
@@ -15,17 +14,25 @@ export function UnderMaintenanceScreen() {
       <div className="relative z-10 flex max-w-lg flex-col items-center">
         <Logo variant="white" className="mb-8 scale-110 sm:scale-125" />
 
-        <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-xs font-medium tracking-wide text-sky-300">
-          <Wrench className="h-3.5 w-3.5" />
+        <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
           Under Maintenance
-        </span>
-
-        <h1 className="mt-5 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-          We&apos;ll be back shortly
         </h1>
 
         <p className="mt-3 text-sm leading-relaxed text-white/65 sm:text-base">
-          Creare Mind is currently undergoing scheduled maintenance to improve your experience. Please check back in a little while.
+          Creare Mind is currently undergoing scheduled maintenance. Please check back shortly.
+        </p>
+
+        <p className="mt-4 text-xs leading-relaxed text-white/55">
+          To apply for an internship, please send your resume on WhatsApp to{" "}
+          <a
+            href="https://wa.me/916382068495"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-white/85 underline underline-offset-2 hover:text-white transition-colors"
+          >
+            +91 63820 68495
+          </a>
+          .
         </p>
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-white/50">
