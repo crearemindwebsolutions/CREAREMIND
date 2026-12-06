@@ -86,6 +86,7 @@ import {
   Sun,
   Moon,
   Flag,
+  Megaphone,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion, useAnimate, useReducedMotion } from "motion/react";
 import {
@@ -136,6 +137,7 @@ import { AdminInvoicesView } from "@/components/admin/AdminInvoicesView";
 import { AdminSeoView } from "@/components/admin/AdminSeoView";
 import { AdminLogsView } from "@/components/admin/AdminLogsView";
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
+import { AdminInternAnnouncementsView } from "@/components/admin/AdminInternAnnouncementsView";
 import { buildInternAccountsForUser } from "@/lib/intern-data";
 import { AdminInternApplicationsView } from "@/components/admin/AdminInternApplicationsView";
 import { AdminManageDomainsView } from "@/components/admin/AdminManageDomainsView";
@@ -210,6 +212,7 @@ type AdminTab =
   | "inquiries"
   | "projects"
   | "interns"
+  | "internAnnouncements"
   | "internApplications"
   | "manageDomains"
   | "offerLetters"
@@ -1212,6 +1215,7 @@ function AdminPage() {
         { id: "inquiries", label: "Client Inquiries", icon: Inbox, count: inquiriesList.length },
         { id: "projects", label: "Projects & Milestones", icon: Briefcase, count: projectsList.length },
         { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern" && !isAdminEmail(u.email)).reduce((total, intern) => total + buildInternAccountsForUser({ email: intern.email, managedUser: intern, applications: applicationsList, offerLetters: offerLettersList }).length, 0) },
+        { id: "internAnnouncements", label: "Intern Announcements", icon: Megaphone },
         { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
         { id: "manageDomains", label: "Manage Domain", icon: Layers, count: managedDomainsList.length },
         { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
@@ -1577,6 +1581,16 @@ function AdminPage() {
                 );
                 saveUsersList(nextList);
               }}
+            />
+          )}
+
+          {activeTab === "internAnnouncements" && (
+            <AdminInternAnnouncementsView
+              adminName={
+                (user?.user_metadata?.full_name as string) ||
+                (user?.user_metadata?.name as string) ||
+                "Gowthaman PR"
+              }
             />
           )}
 

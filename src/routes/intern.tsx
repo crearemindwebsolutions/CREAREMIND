@@ -579,6 +579,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
             disabledTabs={store.panelConfig.disabledTabs}
             openTasksCount={openTasksCount}
             completionPct={completionPct}
+            unreadAnnouncementsCount={store.announcements.filter((a) => a.unread).length}
           />
 
           {/* 2. Main Content Wrapper */}
@@ -671,7 +672,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
             />
           )}
 
-          {(currentTab === "community" || currentTab === "feed" || currentTab === "reels") && (
+          {(currentTab === "announcements" || currentTab === "community" || currentTab === "feed" || currentTab === "reels") && (
             <InternAnnouncementsView
               announcements={store.announcements}
               onMarkRead={store.markAnnouncementRead}

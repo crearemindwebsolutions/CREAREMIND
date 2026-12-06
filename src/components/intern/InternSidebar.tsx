@@ -8,6 +8,7 @@ import {
   FolderKanban,
   Clock,
   FileCheck2,
+  Megaphone,
   Settings,
   LifeBuoy,
   UserRound,
@@ -29,6 +30,7 @@ export type InternNavTab =
   | "attendance"
   | "leave"
   | "offer-letter"
+  | "announcements"
   | "profile"
   | "help"
   | "settings";
@@ -44,6 +46,7 @@ interface InternSidebarProps {
   disabledTabs?: string[];
   openTasksCount?: number;
   completionPct?: number;
+  unreadAnnouncementsCount?: number;
 }
 
 export function InternSidebar({
@@ -55,6 +58,7 @@ export function InternSidebar({
   disabledTabs = [],
   openTasksCount = 0,
   completionPct = 0,
+  unreadAnnouncementsCount = 0,
 }: InternSidebarProps) {
   const reduce = useReducedMotion();
   const [railScope, runRail] = useAnimate<HTMLSpanElement>();
@@ -73,6 +77,7 @@ export function InternSidebar({
     { id: "projects" as const, label: "Projects", icon: FolderKanban },
     { id: "attendance" as const, label: "Attendance", icon: Clock },
     { id: "offer-letter" as const, label: "Offer Letter", icon: FileCheck2 },
+    { id: "announcements" as const, label: "Announcements", icon: Megaphone },
   ].filter((item) => matchesFilter(item.id, item.label));
 
   const generalItems = [
@@ -207,6 +212,17 @@ export function InternSidebar({
                           className="ml-auto rounded-md bg-[var(--fy-950)] px-[7px] py-0.5 text-[10.5px] font-semibold text-[#f0f7f2]"
                         >
                           {openTasksCount}
+                        </motion.span>
+                      )}
+                      {n.id === "announcements" && unreadAnnouncementsCount > 0 && (
+                        <motion.span
+                          key={unreadAnnouncementsCount}
+                          initial={{ scale: 0.7 }}
+                          animate={{ scale: 1 }}
+                          transition={{ type: "spring", bounce: 0, duration: 0.4 }}
+                          className="ml-auto rounded-md bg-[#1951fc] px-[7px] py-0.5 text-[10.5px] font-semibold text-white"
+                        >
+                          {unreadAnnouncementsCount}
                         </motion.span>
                       )}
                     </button>

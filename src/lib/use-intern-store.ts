@@ -26,6 +26,9 @@ import {
 } from "./intern-data";
 import {
   fetchInternWorkspaceSnapshot,
+  getStoredGlobalAnnouncements,
+  INTERN_ANNOUNCEMENTS_EVENT,
+  INTERN_ANNOUNCEMENTS_STORAGE_KEY,
   saveCloudInternTask,
   saveCloudAttendance,
   saveCloudLeaveRequest,
@@ -163,9 +166,13 @@ export function useInternStore(options?: UseInternStoreOptions) {
     getFromStorage("schedule", INITIAL_SCHEDULE)
   );
 
-  const [announcements, setAnnouncementsState] = useState<AnnouncementItem[]>(() =>
-    getFromStorage("announcements", INITIAL_ANNOUNCEMENTS)
-  );
+  const [announcements, setAnnouncementsState] = useState<AnnouncementItem[]>(() => {
+    const localStored = getFromStorage<AnnouncementItem[]>("announcements", INITIAL_ANNOUNCEMENTS);
+    const globalStored = getStoredGlobalAnnouncements();
+    if (globalStored.length === 0) return localStored;
+    const readSet = new Set(localStored.filter((a) => !a.unread).map((a) => a.id));
+    return globalStored.map((a) => ({ ...a, unread: readSet.has(a.id) ? false : a.unread }));
+  });
 
   const [activities, setActivitiesState] = useState<ActivityItem[]>(() =>
     getFromStorage("activities", INITIAL_ACTIVITIES)
@@ -195,7 +202,12 @@ export function useInternStore(options?: UseInternStoreOptions) {
       setTasksState([]);
       setProjectsState([]);
       setScheduleState([]);
-      setAnnouncementsState([]);
+      const globalStored = getStoredGlobalAnnouncements();
+      const localStored = getFromStorage<AnnouncementItem[]>("announcements", INITIAL_ANNOUNCEMENTS);
+      const readSet = new Set(localStored.filter((a) => !a.unread).map((a) => a.id));
+      setAnnouncementsState(
+        globalStored.map((a) => ({ ...a, unread: readSet.has(a.id) ? false : a.unread }))
+      );
       setActivitiesState([]);
       setAttendanceState([]);
       setResourcesState(INITIAL_RESOURCES);
@@ -208,7 +220,14 @@ export function useInternStore(options?: UseInternStoreOptions) {
     setTasksState(getFromStorage("tasks", INITIAL_TASKS));
     setProjectsState(getFromStorage("projects", INITIAL_PROJECTS));
     setScheduleState(getFromStorage("schedule", INITIAL_SCHEDULE));
-    setAnnouncementsState(getFromStorage("announcements", INITIAL_ANNOUNCEMENTS));
+    const localStored = getFromStorage<AnnouncementItem[]>("announcements", INITIAL_ANNOUNCEMENTS);
+    const globalStored = getStoredGlobalAnnouncements();
+    if (globalStored.length > 0) {
+      const readSet = new Set(localStored.filter((a) => !a.unread).map((a) => a.id));
+      setAnnouncementsState(globalStored.map((a) => ({ ...a, unread: readSet.has(a.id) ? false : a.unread })));
+    } else {
+      setAnnouncementsState(localStored);
+    }
     setActivitiesState(getFromStorage("activities", INITIAL_ACTIVITIES));
     setAttendanceState(getFromStorage("attendance", INITIAL_ATTENDANCE));
     setResourcesState(getFromStorage("resources", INITIAL_RESOURCES));
@@ -230,11 +249,20 @@ export function useInternStore(options?: UseInternStoreOptions) {
       saveToStorage("panel_config", snap.panelConfig);
 
       // Super Admins / Admins open a clean 0-data test workspace instead of real intern data
+      // (Global announcements still show so admins can verify broadcasts in Test Workspace)
       if (isAdminTestMode) {
         setTasksState([]);
         setProjectsState([]);
         setScheduleState([]);
-        setAnnouncementsState([]);
+        setAnnouncementsState((prev) => {
+          const readSet = new Set(prev.filter((a) => !a.unread).map((a) => a.id));
+          const merged = snap.announcements.map((a) => ({
+            ...a,
+            unread: readSet.has(a.id) ? false : a.unread,
+          }));
+          saveToStorage("announcements", merged);
+          return merged;
+        });
         setAttendanceState([]);
         setLeaveRequests([]);
         setActivitiesState([]);
@@ -361,8 +389,30 @@ export function useInternStore(options?: UseInternStoreOptions) {
       )
       .subscribe();
 
+    const onLocalAnnUpdate = () => {
+      const globalList = getStoredGlobalAnnouncements();
+      setAnnouncementsState((prev) => {
+        const readSet = new Set(prev.filter((a) => !a.unread).map((a) => a.id));
+        const merged = globalList.map((a) => ({
+          ...a,
+          unread: readSet.has(a.id) ? false : a.unread,
+        }));
+        saveToStorage("announcements", merged);
+        return merged;
+      });
+    };
+    const onStorageUpdate = (e: StorageEvent) => {
+      if (e.key === INTERN_ANNOUNCEMENTS_STORAGE_KEY) {
+        onLocalAnnUpdate();
+      }
+    };
+    window.addEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
+    window.addEventListener("storage", onStorageUpdate);
+
     const interval = setInterval(refreshFromCloud, 20000);
     return () => {
+      window.removeEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
+      window.removeEventListener("storage", onStorageUpdate);
       clearInterval(interval);
       supabasePublic.removeChannel(channel);
     };

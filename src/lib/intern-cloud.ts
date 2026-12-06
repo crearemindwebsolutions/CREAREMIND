@@ -37,6 +37,31 @@ export interface CloudAnnouncementItem extends AnnouncementItem {
   isDeleted?: boolean;
 }
 
+export const INTERN_ANNOUNCEMENTS_STORAGE_KEY = "creare_intern_announcements_global_v1";
+export const INTERN_ANNOUNCEMENTS_EVENT = "creare:intern-announcements-updated";
+
+export function getStoredGlobalAnnouncements(): CloudAnnouncementItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(INTERN_ANNOUNCEMENTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as CloudAnnouncementItem[];
+    return Array.isArray(parsed) ? parsed.filter((a) => a && a.id && !a.isDeleted) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredGlobalAnnouncements(items: CloudAnnouncementItem[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(INTERN_ANNOUNCEMENTS_STORAGE_KEY, JSON.stringify(items));
+    window.dispatchEvent(new CustomEvent(INTERN_ANNOUNCEMENTS_EVENT, { detail: items }));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
 export interface CloudAttendanceDay extends AttendanceDay {
   email: string; // intern email (lowercase)
   domain?: string;
@@ -299,7 +324,13 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
     snapshot.tasks = dedupeById(rawTasks);
     snapshot.projects = dedupeById(rawProjects);
     snapshot.schedule = dedupeById(rawSchedule);
-    snapshot.announcements = dedupeById(rawAnnouncements);
+    const cloudAnnouncements = dedupeById(rawAnnouncements);
+    if (cloudAnnouncements.length > 0 || rawAnnouncements.length > 0) {
+      snapshot.announcements = cloudAnnouncements;
+      saveStoredGlobalAnnouncements(cloudAnnouncements);
+    } else {
+      snapshot.announcements = getStoredGlobalAnnouncements();
+    }
     snapshot.attendance = dedupeById(rawAttendance).map(({ id: _id, ...rest }) => rest);
     snapshot.leaveRequests = dedupeById(rawLeaveRequests);
     snapshot.activities = dedupeById(rawActivities);
@@ -388,10 +419,14 @@ export async function saveCloudAnnouncement(item: CloudAnnouncementItem): Promis
     ...item,
     updatedAt: Date.now(),
   };
+  const existing = getStoredGlobalAnnouncements().filter((a) => a.id !== clean.id);
+  saveStoredGlobalAnnouncements([clean, ...existing]);
   return upsertMediaRecord("intern_announcement", `CREARE_INTERN_ANN_${clean.id}`, clean.title, clean);
 }
 
 export async function deleteCloudAnnouncement(itemId: string): Promise<boolean> {
+  const existing = getStoredGlobalAnnouncements().filter((a) => a.id !== itemId);
+  saveStoredGlobalAnnouncements(existing);
   return upsertMediaRecord("intern_announcement", `CREARE_INTERN_ANN_${itemId}`, `DELETED_${itemId}`, {
     id: itemId,
     isDeleted: true,
