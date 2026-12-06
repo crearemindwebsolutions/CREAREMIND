@@ -37,10 +37,10 @@ export function UnderMaintenanceScreen() {
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-white/50">
           <a
-            href="mailto:crearemindwebsolutions@gmail.com"
+            href="mailto:support@crearemind.in"
             className="hover:text-white transition-colors"
           >
-            crearemindwebsolutions@gmail.com
+            support@crearemind.in
           </a>
           <span aria-hidden="true">•</span>
           <a
