@@ -16,6 +16,10 @@ import appCss from "../styles.css?url";
 import { Header } from "../components/site/Header";
 import { Footer } from "../components/site/Footer";
 import { SmoothScroll } from "../components/site/SmoothScroll";
+import { UnderMaintenanceScreen } from "../components/site/UnderMaintenanceScreen";
+
+/** Flip to `false` to disable the site-wide maintenance screen across all routes. */
+export const SITE_UNDER_MAINTENANCE = true;
 import { CurrencyProvider } from "../hooks/use-currency";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "../components/ui/sonner";
@@ -275,6 +279,10 @@ function RootThemedShell() {
     document.body.style.setProperty("background-color", "#07080a", "important");
     document.body.style.setProperty("color", "#ffffff", "important");
   }, [isStandaloneApp]);
+
+  if (SITE_UNDER_MAINTENANCE) {
+    return <UnderMaintenanceScreen />;
+  }
 
   return (
     <>
