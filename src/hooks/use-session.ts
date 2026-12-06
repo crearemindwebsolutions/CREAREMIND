@@ -10,6 +10,9 @@ import {
   type AdminPreviewTarget,
 } from "@/lib/admin-impersonation";
 
+const USER_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
+const lastUserSyncAt = new Map<string, number>();
+
 export interface UseSessionOptions {
   ignorePreview?: boolean;
 }
@@ -32,7 +35,12 @@ export function useSession(options?: UseSessionOptions) {
     let active = true;
 
     const handleUserSync = (sess: Session | null) => {
-      if (sess?.user && sess.user.email) {
+      const email = sess?.user?.email?.trim().toLowerCase();
+      if (sess?.user && email) {
+        const now = Date.now();
+        const prev = lastUserSyncAt.get(email) ?? 0;
+        if (now - prev < USER_SYNC_COOLDOWN_MS) return;
+        lastUserSyncAt.set(email, now);
         setTimeout(() => {
           syncSessionUserToCloud(sess.user).catch((e) => {
             console.warn("Auto-sync user to cloud failed:", e);

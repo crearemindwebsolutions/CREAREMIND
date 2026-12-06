@@ -188,11 +188,18 @@ export function saveUsersToLocalStorage(users: ManagedUser[]): void {
   }
 }
 
+let inFlightUsersFetch: Promise<ManagedUser[]> | null = null;
+
 /**
  * Fetches ALL live registered users from Supabase cloud database
  */
 export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
-  try {
+  if (inFlightUsersFetch) {
+    return inFlightUsersFetch;
+  }
+
+  inFlightUsersFetch = (async () => {
+    try {
     const { data, error } = await supabasePublic
       .from("media")
       .select("url, created_at, original_filename")
@@ -261,12 +268,17 @@ export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
       (u) => !deletedEmails.has(u.email.trim().toLowerCase())
     );
 
-    saveUsersToLocalStorage(combined);
-    return combined;
-  } catch (err) {
-    console.warn("Could not fetch users from Supabase cloud:", err);
-    return DEFAULT_MANAGED_USERS;
-  }
+      saveUsersToLocalStorage(combined);
+      return combined;
+    } catch (err) {
+      console.warn("Could not fetch users from Supabase cloud:", err);
+      return DEFAULT_MANAGED_USERS;
+    } finally {
+      inFlightUsersFetch = null;
+    }
+  })();
+
+  return inFlightUsersFetch;
 }
 
 /**

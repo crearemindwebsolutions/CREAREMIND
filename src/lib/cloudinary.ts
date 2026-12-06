@@ -412,9 +412,10 @@ export async function fetchUserMedia(userId?: string | null): Promise<MediaRecor
     // 1. Fetch strictly images and videos from publicSupabase (all media is visible)
     const { data, error } = await publicSupabase
       .from("media")
-      .select("*")
+      .select("id, public_id, resource_type, url, original_filename, created_at")
       .in("resource_type", ["image", "video"])
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(200);
 
     if (error) {
       console.warn("Supabase query returned error, serving local cached media:", error.message);
@@ -569,6 +570,11 @@ export async function deleteMediaRecord(
  * Persist site content globally to Supabase cloud database so edits in /admin
  * are immediately visible to all visitors and live on production domains.
  */
+let cachedSiteContent: any | null = null;
+let cachedSiteContentAt = 0;
+let inFlightSiteContent: Promise<any | null> | null = null;
+const SITE_CONTENT_TTL_MS = 5 * 60 * 1000;
+
 export async function syncSiteContentToCloud(content: any): Promise<boolean> {
   try {
     const serialized = JSON.stringify(content);
@@ -585,6 +591,8 @@ export async function syncSiteContentToCloud(content: any): Promise<boolean> {
       console.warn("Supabase site content sync error:", error.message);
       return false;
     }
+    cachedSiteContent = content;
+    cachedSiteContentAt = Date.now();
     return true;
   } catch (err) {
     console.warn("Failed to sync site content to Supabase cloud:", err);
@@ -594,22 +602,40 @@ export async function syncSiteContentToCloud(content: any): Promise<boolean> {
 
 /**
  * Fetch the latest globally published site content from Supabase database.
+ * Deduplicates concurrent calls and caches for 5 minutes to minimize egress & log ingestion.
  */
 export async function fetchSiteContentFromCloud(): Promise<any | null> {
-  try {
-    const { data, error } = await publicSupabase
-      .from("media")
-      .select("url, created_at")
-      .eq("public_id", "GLOBAL_SITE_CONTENT_CONFIG_V1")
-      .order("created_at", { ascending: false })
-      .limit(1);
-
-    if (!error && data && data.length > 0 && data[0]?.url) {
-      return JSON.parse(data[0].url);
-    }
-  } catch (err) {
-    console.warn("Could not fetch global site content from Supabase cloud:", err);
+  const now = Date.now();
+  if (cachedSiteContent && now - cachedSiteContentAt < SITE_CONTENT_TTL_MS) {
+    return cachedSiteContent;
   }
-  return null;
+  if (inFlightSiteContent) {
+    return inFlightSiteContent;
+  }
+
+  inFlightSiteContent = (async () => {
+    try {
+      const { data, error } = await publicSupabase
+        .from("media")
+        .select("url, created_at")
+        .eq("public_id", "GLOBAL_SITE_CONTENT_CONFIG_V1")
+        .order("created_at", { ascending: false })
+        .limit(1);
+
+      if (!error && data && data.length > 0 && data[0]?.url) {
+        const parsed = JSON.parse(data[0].url);
+        cachedSiteContent = parsed;
+        cachedSiteContentAt = Date.now();
+        return parsed;
+      }
+    } catch (err) {
+      console.warn("Could not fetch global site content from Supabase cloud:", err);
+    } finally {
+      inFlightSiteContent = null;
+    }
+    return null;
+  })();
+
+  return inFlightSiteContent;
 }
 
