@@ -27,8 +27,8 @@ export function Cta() {
         spill={0.16}
         linger={1}
         swirl={1}
-        outline="rgba(255,255,255,0.34)"
-        scale={isCompact ? 0.92 : 0.78}
+        outline={isCompact ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.34)"}
+        scale={isCompact ? 0.84 : 0.78}
         className="font-bold tracking-[-0.04em]"
       />
     </section>

@@ -87,7 +87,7 @@ export function ProjectDeck({ projects = DEFAULT_PROJECTS, ground = "#E7E8EA", c
         style={{ height: `${Math.max(1, count) * (isMobile ? 120 : 180)}svh` }}
         aria-label="Projects"
       >
-        <div className="sticky top-0 grid h-[100svh] items-start justify-items-center overflow-hidden px-3 pt-28 pb-6 [perspective:1800px] sm:px-6 sm:pt-28 sm:pb-5 lg:px-8 lg:pt-32">
+        <div className="sticky top-0 grid h-[100svh] items-center justify-items-center overflow-hidden px-3 pt-16 pb-6 [perspective:1800px] sm:px-6 md:items-start md:pt-28 md:pb-5 lg:px-8 lg:pt-32">
           {projects.map((p, i) => (
             <Card key={p.url} p={p} i={i} count={count} progress={progress} still={reduce} isMobile={isMobile} ground={ground} />
           ))}
