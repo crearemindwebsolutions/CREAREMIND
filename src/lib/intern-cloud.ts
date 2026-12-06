@@ -182,6 +182,15 @@ async function upsertMediaRecord(
   payload: unknown
 ): Promise<boolean> {
   try {
+    // Replace prior row for the same public_id so duplicate records don't bloat the media table
+    try {
+      const delQuery = supabasePublic.from("media").delete?.();
+      if (delQuery?.eq) {
+        await delQuery.eq("public_id", publicId);
+      }
+    } catch {
+      // Ignore if delete is unavailable in a minimal test mock
+    }
     const { error } = await supabasePublic.from("media").insert({
       public_id: publicId,
       resource_type: resourceType,
@@ -192,12 +201,15 @@ async function upsertMediaRecord(
       console.warn(`Failed to save ${resourceType} (${publicId}):`, error.message);
       return false;
     }
+    inFlightSnapshot = null;
     return true;
   } catch (err) {
     console.warn(`Exception saving ${resourceType}:`, err);
     return false;
   }
 }
+
+let inFlightSnapshot: Promise<InternWorkspaceSnapshot> | null = null;
 
 function dedupeById<T extends { id: string; isDeleted?: boolean }>(rows: T[]): T[] {
   const seen = new Set<string>();
@@ -217,25 +229,30 @@ function dedupeById<T extends { id: string; isDeleted?: boolean }>(rows: T[]): T
  * Ordered newest-first so latest updates/tombstones always win.
  */
 export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSnapshot> {
-  const snapshot: InternWorkspaceSnapshot = {
-    tasks: [],
-    projects: [],
-    schedule: [],
-    announcements: [],
-    attendance: [],
-    resources: [...INITIAL_RESOURCES],
-    leaveRequests: [],
-    activities: [],
-    profiles: {},
-    panelConfig: { ...DEFAULT_INTERN_PANEL_CONFIG },
-  };
+  if (inFlightSnapshot) {
+    return inFlightSnapshot;
+  }
 
-  try {
-    const { data, error } = await supabasePublic
-      .from("media")
-      .select("resource_type, url, created_at")
-      .in("resource_type", [...INTERN_RESOURCE_TYPES])
-      .order("created_at", { ascending: false });
+  const run = (async (): Promise<InternWorkspaceSnapshot> => {
+    const snapshot: InternWorkspaceSnapshot = {
+      tasks: [],
+      projects: [],
+      schedule: [],
+      announcements: [],
+      attendance: [],
+      resources: [...INITIAL_RESOURCES],
+      leaveRequests: [],
+      activities: [],
+      profiles: {},
+      panelConfig: { ...DEFAULT_INTERN_PANEL_CONFIG },
+    };
+
+    try {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("resource_type, url, created_at")
+        .in("resource_type", [...INTERN_RESOURCE_TYPES])
+        .order("created_at", { ascending: false });
 
     if (error || !Array.isArray(data)) {
       return snapshot;
@@ -353,11 +370,17 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
       snapshot.resources = mergedRes;
     }
 
-    return snapshot;
-  } catch (err) {
-    console.warn("Failed to fetch intern workspace snapshot:", err);
-    return snapshot;
-  }
+      return snapshot;
+    } catch (err) {
+      console.warn("Failed to fetch intern workspace snapshot:", err);
+      return snapshot;
+    } finally {
+      inFlightSnapshot = null;
+    }
+  })();
+
+  inFlightSnapshot = run;
+  return run;
 }
 
 // --- Save / Delete Helpers ---

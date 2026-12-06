@@ -275,6 +275,7 @@ export function AdminInternsView({
 
   useEffect(() => {
     loadSnapshot(false);
+    let realtimeTimer: number | null = null;
     const channel = supabasePublic
       .channel("admin_intern_sync_channel")
       .on(
@@ -283,14 +284,19 @@ export function AdminInternsView({
         (payload) => {
           const rec = payload.new as { resource_type?: string } | undefined;
           if (rec?.resource_type?.startsWith("intern_")) {
-            loadSnapshot(true);
+            if (realtimeTimer) window.clearTimeout(realtimeTimer);
+            realtimeTimer = window.setTimeout(() => loadSnapshot(true), 1500);
           }
         }
       )
       .subscribe();
 
-    const interval = setInterval(() => loadSnapshot(true), 20000);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      loadSnapshot(true);
+    }, 180000);
     return () => {
+      if (realtimeTimer) window.clearTimeout(realtimeTimer);
       clearInterval(interval);
       supabasePublic.removeChannel(channel);
     };

@@ -435,14 +435,21 @@ function AdminPage() {
       };
     } catch {}
 
-    // 4. Background re-sync timer every 15 seconds + on window focus
-    const syncInterval = setInterval(() => {
+    // 4. Light background re-sync every 3 minutes + throttled window focus (skips hidden tabs)
+    let lastUsersSyncAt = Date.now();
+    const syncUsersThrottled = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastUsersSyncAt < 15000) return;
+      lastUsersSyncAt = now;
       fetchUsersFromCloud().then((u) => setUsersList(u)).catch(() => {});
-    }, 15000);
+    };
+
+    const syncInterval = setInterval(syncUsersThrottled, 180000);
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
-        fetchUsersFromCloud().then((u) => setUsersList(u)).catch(() => {});
+        syncUsersThrottled();
       }
     };
     window.addEventListener("focus", handleVisibilityOrFocus);

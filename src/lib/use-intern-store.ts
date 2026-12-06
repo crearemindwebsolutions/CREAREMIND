@@ -374,7 +374,8 @@ export function useInternStore(options?: UseInternStoreOptions) {
     if (!currentEmail) return;
     refreshFromCloud();
 
-    // Real-time WebSocket subscription for instant updates from Admin Panel
+    // Real-time WebSocket subscription for instant updates from Admin Panel (debounced)
+    let realtimeTimer: number | null = null;
     const channel = supabasePublic
       .channel(`intern_workspace_sync_${currentEmail.replace(/[^a-z0-9]/g, "_")}`)
       .on(
@@ -383,7 +384,8 @@ export function useInternStore(options?: UseInternStoreOptions) {
         (payload) => {
           const rec = payload.new as { resource_type?: string } | undefined;
           if (rec?.resource_type?.startsWith("intern_")) {
-            refreshFromCloud();
+            if (realtimeTimer) window.clearTimeout(realtimeTimer);
+            realtimeTimer = window.setTimeout(() => refreshFromCloud(), 1500);
           }
         }
       )
@@ -409,8 +411,13 @@ export function useInternStore(options?: UseInternStoreOptions) {
     window.addEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
     window.addEventListener("storage", onStorageUpdate);
 
-    const interval = setInterval(refreshFromCloud, 20000);
+    // Light 3-minute fallback poll only while tab is visible (realtime handles live updates)
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      refreshFromCloud();
+    }, 180000);
     return () => {
+      if (realtimeTimer) window.clearTimeout(realtimeTimer);
       window.removeEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
       window.removeEventListener("storage", onStorageUpdate);
       clearInterval(interval);
