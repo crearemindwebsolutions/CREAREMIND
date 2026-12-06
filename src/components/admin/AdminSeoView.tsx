@@ -28,7 +28,7 @@ export function AdminSeoView({ adminEmail }: AdminSeoViewProps) {
     "Official website of Creare Mind (crearemind.in). We engineer high-velocity custom websites, mobile applications (iOS & Android), shop billing POS systems, video editing, and social media growth."
   );
   const [keywords, setKeywords] = useState(
-    "Creare Mind, crearemind, crearemind.in, Creare Mind Technologies, software agency, web design company, mobile app developers, shop billing software, POS retail counter, video editing studio, digital marketing India"
+    "Creare Mind, crearemind, crearemind.in, Creare Mind Technologies, software agency, web design company, mobile app developers, shop billing software, POS retail counter, video editing agency, digital marketing India"
   );
   const [canonical, setCanonical] = useState("https://crearemind.in");
   const [googleVerification, setGoogleVerification] = useState("");
@@ -138,7 +138,7 @@ export function AdminSeoView({ adminEmail }: AdminSeoViewProps) {
             <span className="hover:underline cursor-pointer">Our Services</span> •
             <span className="hover:underline cursor-pointer">Client Work &amp; Templates</span> •
             <span className="hover:underline cursor-pointer">About Leadership</span> •
-            <span className="hover:underline cursor-pointer">Contact Studio</span>
+            <span className="hover:underline cursor-pointer">Contact Team</span>
           </div>
         </div>
       </div>

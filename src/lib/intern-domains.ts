@@ -156,7 +156,7 @@ const DEFAULT_ROLE_META: Record<string, { category: DomainCategory; summary: str
   "generative ai": {
     category: "AI & Automation",
     summary:
-      "Build LLM-powered features, RAG pipelines, prompt workflows, and intelligent assistants for real-world studio products.",
+      "Build LLM-powered features, RAG pipelines, prompt workflows, and intelligent assistants for real-world client products.",
     skills: ["LLMs", "Prompt Engineering", "RAG", "APIs", "Python / TypeScript"],
   },
   "ui/ux development": {

@@ -33,7 +33,7 @@ export const DEFAULT_WORKS_ITEMS: WorksWheelItem[] = [
     category: "Custom Website & Motion",
     highlight: "WebGL 3D Architecture • 99/100 Performance",
     description:
-      "A fluid digital portfolio crafted with real-time motion shaders, dynamic typography, and responsive micro-interactions for an international production studio.",
+      "A fluid digital portfolio crafted with real-time motion shaders, dynamic typography, and responsive micro-interactions for an international production house.",
   },
   {
     title: "Hyperdrive Sneaker Lab",
@@ -90,10 +90,10 @@ export const DEFAULT_WORKS_ITEMS: WorksWheelItem[] = [
     image:
       "https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?auto=format&fit=crop&w=1200&q=80",
     href: "/templates",
-    category: "Ceramic Studio",
+    category: "Ceramic Craft",
     highlight: "Limited Drop Mechanics • Workshop Reservations",
     description:
-      "Earth-toned digital gallery for a handcrafted ceramics studio, facilitating one-off studio drop releases and seasonal class bookings.",
+      "Earth-toned digital gallery for a handcrafted ceramics brand, facilitating one-off drop releases and seasonal class bookings.",
   },
   {
     title: "Verve Italian Optics",

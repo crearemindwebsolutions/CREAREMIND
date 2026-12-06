@@ -2,7 +2,7 @@ import { ArcGallery, type ArcItem } from "@/components/ui/arc-gallery";
 
 const WORK = [
   { name: "Afterglow", line: "Night dance identity & site.", photo: "violet-blur" },
-  { name: "Heat", line: "Movement studio booking site.", photo: "orange-dancers" },
+  { name: "Heat", line: "Movement classes booking site.", photo: "orange-dancers" },
   { name: "Turn", line: "Folk dance season & tickets.", photo: "spinning-dress" },
   { name: "Green Room", line: "Reel-first casting agency.", photo: "green-dancer" },
   { name: "Tide", line: "Coastal swimwear storefront.", photo: "beach-blur" },

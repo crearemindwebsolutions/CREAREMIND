@@ -16,19 +16,19 @@ import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 export const Route = createFileRoute("/about")({
   head: () => ({
     meta: [
-      { title: "About Us — Creare Mind | Software Development & Engineering Studio" },
+      { title: "About Us — Creare Mind | Software Development & Engineering" },
       {
         name: "description",
         content:
-          "Learn about Creare Mind (crearemind.in) — a software engineering studio building custom websites, mobile apps, shop billing POS systems, and creative digital products.",
+          "Learn about Creare Mind (crearemind.in) — a software engineering company building custom websites, mobile apps, shop billing POS systems, and creative digital products.",
       },
       {
         name: "keywords",
         content:
-          "About Creare Mind, software engineering studio India, custom software development, mobile apps, shop billing POS, crearemind",
+          "About Creare Mind, software engineering company India, custom software development, mobile apps, shop billing POS, crearemind",
       },
       { property: "og:site_name", content: "Creare Mind" },
-      { property: "og:title", content: "About Us — Creare Mind Engineering Studio" },
+      { property: "og:title", content: "About Us — Creare Mind Engineering" },
       {
         property: "og:description",
         content:
@@ -92,7 +92,7 @@ export function AboutPage() {
               Engineering digital systems built for real-world scale.
             </h1>
             <p className="mt-4 text-sm sm:text-base text-neutral-600 leading-relaxed max-w-2xl">
-              Creare Mind is a software development and digital engineering studio building custom web platforms, mobile applications, shop billing POS systems, and creative digital experiences for ambitious businesses.
+              Creare Mind is a software development and digital engineering company building custom web platforms, mobile applications, shop billing POS systems, and creative digital experiences for ambitious businesses.
             </p>
           </div>
         </div>

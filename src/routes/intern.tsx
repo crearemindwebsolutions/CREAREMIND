@@ -62,7 +62,7 @@ import {
 export const Route = createFileRoute("/intern")({
   head: () => ({
     meta: [
-      { title: "Intern Workspace — Creare Mind Studio" },
+      { title: "Intern Workspace — Creare Mind" },
       {
         name: "description",
         content:

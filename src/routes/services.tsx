@@ -437,7 +437,7 @@ export function ServicesPage() {
               Why ambitious teams choose Creare Mind
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-ink-muted">
-              Compare our dedicated in-house engineering and creative studio against traditional
+              Compare our dedicated in-house engineering and creative team against traditional
               slow agencies or unpredictable freelance marketplaces.
             </p>
           </div>

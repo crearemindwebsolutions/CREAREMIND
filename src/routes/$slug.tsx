@@ -225,7 +225,7 @@ function getProductFeatures(name: string): FeatureItem[] {
       },
       {
         t: "Color Correction & Visual Polish",
-        d: "Vibrant, high-contrast grading that gives your videos a professional studio look.",
+        d: "Vibrant, high-contrast grading that gives your videos a professional cinematic look.",
       },
       {
         t: "Fast Turnaround Delivery",

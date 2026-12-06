@@ -57,7 +57,7 @@ export const Route = createFileRoute("/careers")({
       {
         property: "og:description",
         content:
-          "Explore open studio engineering roles and hands-on 1-month industrial internships at Creare Mind.",
+          "Explore open engineering roles and hands-on 1-month industrial internships at Creare Mind.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: `${SITE_URL}/careers` },
@@ -98,7 +98,7 @@ const STUDIO_PERKS = [
   {
     icon: Users,
     title: "Direct Engineering Mentorship",
-    desc: "Get regular code reviews, architecture walkthroughs, and product feedback from senior studio leads.",
+    desc: "Get regular code reviews, architecture walkthroughs, and product feedback from senior engineering leads.",
   },
   {
     icon: Laptop,
@@ -207,7 +207,7 @@ export function CareersPage() {
         <section className="max-w-3xl mx-auto text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#8B122B]/20 bg-[#8B122B]/6 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#8B122B]">
             <Sparkles className="h-3 w-3" />
-            Creare Mind Studio · Careers
+            Creare Mind · Careers
           </span>
 
           <h1
@@ -219,7 +219,7 @@ export function CareersPage() {
           </h1>
 
           <p className="mt-5 text-sm sm:text-lg text-neutral-600 leading-relaxed max-w-2xl mx-auto">
-            Join an engineering and design studio shipping custom web platforms, Flutter mobile apps, AI automations, and retail POS systems for ambitious businesses.
+            Join an engineering and design team shipping custom web platforms, Flutter mobile apps, AI automations, and retail POS systems for ambitious businesses.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">

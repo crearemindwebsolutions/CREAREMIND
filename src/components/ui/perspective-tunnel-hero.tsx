@@ -53,7 +53,7 @@ export const DEFAULT_TUNNEL_IMAGES: TunnelItem[] = [
   },
   {
     src: "https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?auto=format&fit=crop&w=1200&q=80",
-    title: "Terra & Stone Studio Pottery",
+    title: "Terra & Stone Pottery",
     category: "Social Media & Video",
   },
   {

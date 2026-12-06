@@ -45,7 +45,7 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
       <div className="mb-1">
         <FernlyRiseTitle text="Help Center" />
         <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
-          Support, mentor contacts, and studio engineering guidelines.
+          Support, mentor contacts, and engineering guidelines.
         </p>
       </div>
       {/* Header Banner */}
@@ -55,7 +55,7 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
           <span>Support &amp; Mentorship Desk</span>
         </div>
         <h2 className="mt-2 text-xl font-bold text-neutral-900">
-          Help, Mentorship &amp; Studio Guidelines
+          Help, Mentorship &amp; Engineering Guidelines
         </h2>
         <p className="mt-0.5 text-xs text-neutral-500">
           Get in touch with your assigned engineering mentor, review FAQs, or report environment issues.
@@ -122,7 +122,7 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
             </a>
             <span className="flex items-center gap-2 text-neutral-500">
               <Phone className="h-3.5 w-3.5 text-neutral-400" />
-              <span>Studio Desk Line: Available during shifts</span>
+              <span>Support Desk Line: Available during shifts</span>
             </span>
           </div>
         </div>

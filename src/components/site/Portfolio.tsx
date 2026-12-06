@@ -39,7 +39,7 @@ export function Portfolio() {
                       <span className="font-semibold">NIA DESIGN</span>
                       <span className="flex gap-6"><span>WORK</span><span>ABOUT</span><span>CONTACT</span></span>
                     </div>
-                    <p className="px-[5%] font-serif text-[clamp(28px,6vw,88px)] leading-none">Nia Design Studio</p>
+                    <p className="px-[5%] font-serif text-[clamp(28px,6vw,88px)] leading-none">Nia Design Lab</p>
                     <div className="grid grid-cols-2 gap-[2%] p-[5%]">
                       {[tpl1, tpl2, card1, h2, h3, pf].map((s, i) => <img key={i} src={s} alt="" className="aspect-[4/3] w-full object-cover" />)}
                     </div>

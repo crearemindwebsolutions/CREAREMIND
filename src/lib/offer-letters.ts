@@ -550,7 +550,7 @@ function buildOfferLetterEmailContent(record: OfferLetterRecord): {
   const body = [
     `Dear ${record.candidateName},`,
     ``,
-    `Congratulations! We are pleased to offer you the position of ${record.roleTitle} (${record.domain}) at Creare Mind Studio & Engineering.`,
+    `Congratulations! We are pleased to offer you the position of ${record.roleTitle} (${record.domain}) at Creare Mind Engineering.`,
     ``,
     `Offer Details:`,
     `• Reference ID: ${record.id}`,

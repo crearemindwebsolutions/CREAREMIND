@@ -23,7 +23,7 @@ export const Route = createFileRoute("/")({
       {
         name: "keywords",
         content:
-          "Creare Mind, crearemind, crearemind.in, Creare Mind Technologies, software agency, web design company, mobile app developers, shop billing software, POS retail counter, video editing studio, digital marketing India",
+          "Creare Mind, crearemind, crearemind.in, Creare Mind Technologies, software agency, web design company, mobile app developers, shop billing software, POS retail counter, video editing agency, digital marketing India",
       },
       { property: "og:site_name", content: "Creare Mind" },
       { property: "og:title", content: "Creare Mind — Software Development & Digital Agency" },

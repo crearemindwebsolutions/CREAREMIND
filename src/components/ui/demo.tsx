@@ -26,7 +26,7 @@ export const DEMO_STREAM_IMAGES: StreamImage[] = [
   },
   {
     src: "https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=1200&q=80",
-    alt: "Creative web design studio digital platform and developer workspace",
+    alt: "Creative web design agency digital platform and developer workspace",
   },
   {
     src: "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1200&q=80",
@@ -42,7 +42,7 @@ export const DEMO_STREAM_IMAGES: StreamImage[] = [
   },
   {
     src: "https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?auto=format&fit=crop&w=1200&q=80",
-    alt: "Studio ceramics artisanal pottery showcase and exhibition",
+    alt: "Artisanal ceramics pottery showcase and exhibition",
   },
   {
     src: "https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=1200&q=80",

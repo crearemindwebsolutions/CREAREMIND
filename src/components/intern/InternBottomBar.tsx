@@ -84,7 +84,7 @@ export function InternBottomBar({
                   <h3 className="text-base font-bold text-neutral-900">
                     Internship Offer Letter
                   </h3>
-                  <p className="text-xs text-neutral-400">CREARE MIND Engineering Studio</p>
+                  <p className="text-xs text-neutral-400">CREARE MIND Engineering</p>
                 </div>
               </div>
               <button
@@ -161,7 +161,7 @@ export function InternBottomBar({
                   Send Workspace Feedback
                 </h3>
                 <p className="text-xs text-neutral-500">
-                  Share suggestions to improve the Creare Mind engineering studio and internship portal.
+                  Share suggestions to improve the Creare Mind engineering and internship portal.
                 </p>
               </div>
               <button

@@ -62,7 +62,7 @@ export function AdminInternAnnouncementsView({
 
       const item: CloudAnnouncementItem = {
         id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title: titleText.trim() || "Studio Announcement",
+        title: titleText.trim() || "Announcement",
         content: trimmedContent,
         category,
         priority,
@@ -146,7 +146,7 @@ export function AdminInternAnnouncementsView({
                 </div>
 
                 <div className="group relative rounded-2xl rounded-tr-sm bg-neutral-900 text-white px-4 py-3 shadow-xs max-w-full">
-                  {item.title && item.title.trim() !== item.content.trim() && item.title !== "Studio Announcement" && (
+                  {item.title && item.title.trim() !== item.content.trim() && item.title !== "Announcement" && (
                     <p className="text-xs sm:text-sm font-bold text-white mb-1">{item.title}</p>
                   )}
                   <p className="text-xs sm:text-sm text-neutral-100 leading-relaxed whitespace-pre-wrap break-words">

@@ -45,13 +45,13 @@ export const Route = createFileRoute("/internship-apply")({
   }),
   head: () => ({
     meta: [
-      { title: "Apply for Internship — Creare Mind Studio" },
+      { title: "Apply for Internship — Creare Mind" },
       {
         name: "description",
         content:
           "Apply for the 1-Month Industrial Training & Internship Program at Creare Mind. Work on 3+ real-world projects with direct engineering mentorship.",
       },
-      { property: "og:title", content: "Apply for Internship — Creare Mind Studio" },
+      { property: "og:title", content: "Apply for Internship — Creare Mind" },
       { property: "og:url", content: `${SITE_URL}/internship-apply` },
       { property: "og:image", content: DEFAULT_OG_IMAGE },
     ],
@@ -281,7 +281,7 @@ function InternshipApplyPage() {
         {/* Centered Editorial Header */}
         <div className="text-center max-w-2xl mx-auto mb-10">
           <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#0F2744]/70 mb-3">
-            CREARE MIND STUDIO · INDUSTRIAL INTERNSHIP
+            CREARE MIND · INDUSTRIAL INTERNSHIP
           </p>
           <h1
             className="text-3xl sm:text-5xl font-medium tracking-tight text-slate-900 leading-[1.12]"

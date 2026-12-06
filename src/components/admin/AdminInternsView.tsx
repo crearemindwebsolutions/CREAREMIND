@@ -192,7 +192,7 @@ export function AdminInternsView({
   // Task Form State
   const [taskTargets, setTaskTargets] = useState<string[]>([]);
   const [taskTitle, setTaskTitle] = useState("");
-  const [taskProject, setTaskProject] = useState("Creare Mind Studio");
+  const [taskProject, setTaskProject] = useState("Creare Mind");
   const [taskPriority, setTaskPriority] = useState<"High" | "Medium" | "Low">("Medium");
   const [taskDueDate, setTaskDueDate] = useState(() => {
     const d = new Date(Date.now() + 3 * 86400000);
@@ -340,7 +340,7 @@ export function AdminInternsView({
   const openAssignTaskFor = (emails: string[]) => {
     setTaskTargets(emails);
     setTaskTitle("");
-    setTaskProject("Creare Mind Studio");
+    setTaskProject("Creare Mind");
     setTaskPriority("Medium");
     setTaskDesc("");
     setTaskDeliverables("");
@@ -376,7 +376,7 @@ export function AdminInternsView({
       const newTask: CloudInternTask = {
         id,
         title: taskTitle.trim(),
-        project: taskProject.trim() || "Creare Mind Studio",
+        project: taskProject.trim() || "Creare Mind",
         assignedDate,
         dueDate: taskDueDate || "This Week",
         priority: taskPriority,
@@ -486,7 +486,7 @@ export function AdminInternsView({
     const newProj: CloudInternProject = {
       id,
       name: projName.trim(),
-      description: projDesc.trim() || "Active engineering studio project.",
+      description: projDesc.trim() || "Active engineering project.",
       mentor: adminName,
       progress: projProgress,
       deadline: projDeadline.trim() || "End of Sprint",
@@ -562,7 +562,7 @@ export function AdminInternsView({
       category: resCat,
       format: resFormat,
       sizeOrDuration: resSize.trim() || "Guide",
-      description: resDesc.trim() || "Studio reference material.",
+      description: resDesc.trim() || "Reference material.",
       url: resUrl.trim() || "#",
     };
     await saveCloudResource(item);

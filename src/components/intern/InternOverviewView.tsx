@@ -622,7 +622,7 @@ export function InternOverviewView({
             <p className="mt-1 text-xs text-[#cbe9fd]">
               {schedule[0]
                 ? `${schedule[0].date} · ${schedule[0].time}`
-                : "Stay synced with studio milestones"}
+                : "Stay synced with project milestones"}
             </p>
             <button
               type="button"

@@ -19,7 +19,7 @@ const CREARE_WORKS: WorksWheelItem[] = [
     href: "/templates",
     category: "Custom Website & Motion",
     highlight: "WebGL 3D Architecture • 99/100 Performance",
-    description: "A fluid digital portfolio crafted with real-time motion shaders, dynamic typography, and responsive micro-interactions for an international production studio.",
+    description: "A fluid digital portfolio crafted with real-time motion shaders, dynamic typography, and responsive micro-interactions for an international production house.",
   },
   {
     title: "Hyperdrive Sneaker Lab",
@@ -65,9 +65,9 @@ const CREARE_WORKS: WorksWheelItem[] = [
     title: "Terra & Stone Pottery",
     image: tplCeramics,
     href: "/templates",
-    category: "Ceramic Studio",
+    category: "Ceramic Craft",
     highlight: "Limited Drop Mechanics • Workshop Reservations",
-    description: "Earth-toned digital gallery for a handcrafted ceramics studio, facilitating one-off studio drop releases and seasonal class bookings.",
+    description: "Earth-toned digital gallery for a handcrafted ceramics brand, facilitating one-off drop releases and seasonal class bookings.",
   },
   {
     title: "Verve Italian Optics",

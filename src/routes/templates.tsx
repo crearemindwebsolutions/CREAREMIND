@@ -140,7 +140,7 @@ const TEMPLATES: TemplateItem[] = [
     tagline: "Radiant botanical beauty storefront with sunlit travertine stone & soft rose gold accents.",
   },
   {
-    name: "Terra & Stone Studio Pottery",
+    name: "Terra & Stone Pottery",
     img: tplCeramics,
     cat: "Social Media & Video",
     colorTheme: "Terracotta & Warm Clay",
@@ -169,7 +169,7 @@ const TEMPLATES: TemplateItem[] = [
     cat: "Custom Websites",
     colorTheme: "Modern Silver & Walnut",
     swatches: ["#64748B", "#334155", "#F8FAFC"],
-    tagline: "Audiophile studio headphones, integrated amplifiers & brushed silver sound gear store.",
+    tagline: "Audiophile reference headphones, integrated amplifiers & brushed silver sound gear store.",
   },
   {
     name: "Aura Apparel & Linen",
@@ -230,7 +230,7 @@ const TUNNEL_CARDS: TunnelItem[] = [
   },
   {
     src: tplCeramics,
-    title: "Terra & Stone Studio Pottery",
+    title: "Terra & Stone Pottery",
     category: "Social Media & Video",
   },
   {

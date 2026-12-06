@@ -114,7 +114,7 @@ function PublicOfferLetterPage() {
         <div className="mx-auto max-w-md rounded-2xl border border-neutral-200 bg-white p-8 text-center space-y-3">
           <h2 className="text-base font-bold text-neutral-900">Offer Letter Not Found</h2>
           <p className="text-xs text-neutral-500">
-            Please verify the Offer Letter Reference ID in the URL or contact Creare Mind Studio.
+            Please verify the Offer Letter Reference ID in the URL or contact Creare Mind.
           </p>
         </div>
       )}

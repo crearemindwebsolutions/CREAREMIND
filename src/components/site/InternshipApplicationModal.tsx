@@ -279,7 +279,7 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
             <div className="rounded-2xl border-t-4 border-t-red-600 border border-neutral-200 bg-white p-6 shadow-md space-y-4">
               <div>
                 <p className="text-[11px] font-mono uppercase tracking-widest text-red-600 font-semibold">
-                  Creare Mind Studio &amp; Engineering
+                  Creare Mind Engineering
                 </p>
                 <h2 className="text-2xl font-bold text-neutral-900 tracking-tight mt-1">
                   INTERNSHIP REGISTRATION FORM — 1 MONTH
@@ -321,7 +321,7 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
                     <ul className="space-y-1 text-neutral-600">
                       <li>✓ Mock Interview Preparation Tips</li>
                       <li>✓ Resume Building Sessions</li>
-                      <li>✓ Live Studio Workspace &amp; Mentorship</li>
+                      <li>✓ Live Project Workspace &amp; Mentorship</li>
                     </ul>
                   </div>
                 </div>

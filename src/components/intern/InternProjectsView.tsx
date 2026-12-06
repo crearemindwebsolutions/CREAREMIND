@@ -100,7 +100,7 @@ export function InternProjectsView({
           </div>
           <h3 className="text-base font-bold text-neutral-900">No Projects Assigned Yet</h3>
           <p className="max-w-md mx-auto text-xs text-neutral-500 leading-relaxed">
-            You have not been assigned to a client initiative or studio project yet. When your engineering mentor attaches you to a codebase, its workspace, sprint milestones, and team members will appear here.
+            You have not been assigned to a client initiative or internal project yet. When your engineering mentor attaches you to a codebase, its workspace, sprint milestones, and team members will appear here.
           </p>
         </div>
       ) : (

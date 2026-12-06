@@ -80,7 +80,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     id: "slide-6",
     cardImage: "/hero/card-6.jpg",
     backgroundImage: "/hero/bg-6.jpg",
-    title: "Luminuxe Botanical Skincare Studio",
+    title: "Luminuxe Botanical Skincare",
     alt: "Luminuxe organic skincare and wellness storefront",
     category: "Wellness & Beauty",
     badge: "Skincare",

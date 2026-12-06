@@ -2448,7 +2448,7 @@ function AdminPage() {
                       type="text"
                       value={newUserCompany}
                       onChange={(e) => setNewUserCompany(e.target.value)}
-                      placeholder="e.g. Acme Studio"
+                      placeholder="e.g. Acme Corp"
                       className="w-full h-9 rounded-lg border border-neutral-200 bg-[#FAF9F6] px-3 text-neutral-900 outline-none focus:border-neutral-900 focus:bg-white"
                     />
                   </div>

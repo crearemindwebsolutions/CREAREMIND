@@ -77,19 +77,19 @@ export const TEMPLATES: TemplateProject[] = [
     tagline: "Multi-branch enterprise revenue reports, tax ledger & sales charts.",
   },
   {
-    name: "Studio Kinetic Works",
+    name: "Kinetic Works",
     img: tplWebDesign,
     cat: "Custom Websites",
-    tagline: "Interactive digital studio showcase with micro-animations & case studies.",
+    tagline: "Interactive digital agency showcase with micro-animations & case studies.",
   },
   {
-    name: "Kumo Social Media Studio",
+    name: "Kumo Social Media Agency",
     img: tplBranding,
     cat: "Social Media & Video",
     tagline: "Instagram growth templates, viral Reels storyboards & creative brand kits.",
   },
   {
-    name: "Solene Architectural Studio",
+    name: "Solene Architecture",
     img: tplArchitecture,
     cat: "Custom Websites",
     tagline: "Clean architectural portfolio featuring residential design projects & blueprints.",

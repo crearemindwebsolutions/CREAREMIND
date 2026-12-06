@@ -33,7 +33,7 @@ export type Project = {
 
 /** Eight sample projects with high-resolution screenshots so the deck works with no props. */
 export const DEFAULT_PROJECTS: Project[] = [
-  { name: "Creare Studio", summary: "Custom web platforms, mobile apps, and digital product engineering.", url: "https://crearemind.in", image: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1600&q=80", accent: "#1F57C3" },
+  { name: "Creare Mind", summary: "Custom web platforms, mobile apps, and digital product engineering.", url: "https://crearemind.in", image: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1600&q=80", accent: "#1F57C3" },
   { name: "Troose Tours", summary: "A goose walks a 3D globe from Delhi to Tokyo as you scroll, for an India to Japan tour company.", url: "https://troosetours.com", image: "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1600&q=80", accent: "#0E1343" },
   { name: "Taj", summary: "Menus and bookings for three Indian restaurants in Nikko, Kawaguchiko and Okinawa.", url: "https://tajdining.jp", image: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1600&q=80", accent: "#7A1C1C" },
   { name: "Urban Tadka", summary: "Direct ordering, loyalty points and coupons for an Indian restaurant near Tama Plaza.", url: "https://urbantadka.jp", image: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1600&q=80", accent: "#1D6B45" },
