@@ -440,7 +440,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="flex flex-wrap justify-center gap-4">
               {internAccounts.map((acc) => (
                 <button
                   key={acc.accountId}
@@ -449,7 +449,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
                     setSelectedAccount(acc);
                     setCurrentTab("home");
                   }}
-                  className="group text-left rounded-[22px] border border-neutral-200/90 bg-white p-5 sm:p-6 shadow-xs transition-all hover:border-[#1951fc] hover:shadow-md active:scale-[0.99] cursor-pointer flex flex-col justify-between gap-4"
+                  className="group w-full sm:w-[calc(50%-0.5rem)] max-w-md text-left rounded-[22px] border border-neutral-200/90 bg-white p-5 sm:p-6 shadow-xs transition-all hover:border-[#1951fc] hover:shadow-md active:scale-[0.99] cursor-pointer flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-end gap-2">
