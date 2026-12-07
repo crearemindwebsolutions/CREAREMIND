@@ -25,7 +25,15 @@ export interface ServerDbStatusResponse {
   dbBytes: number;
   dbMaxBytes: number;
   authUsers: number;
+  mauThisMonth: number;
   authMaxUsers: number;
+  storageBytes: number;
+  storageMaxBytes: number;
+  storageObjects: number;
+  storageBuckets: number;
+  egressMaxBytes: number;
+  logIngestionMaxBytes: number;
+  logQueryMaxBytes: number;
   mediaRows: number;
   duplicateRows: number;
   breakdown: ServerDbBreakdownRow[];
@@ -34,6 +42,7 @@ export interface ServerDbStatusResponse {
     auth: number;
     realtime: number;
     storage: number;
+    total: number;
   };
 }
 
@@ -65,7 +74,7 @@ export async function handleDbStatusRequest(
   };
 
   try {
-    const [projRes, summaryRes, breakdownRes, countsRes] = await Promise.all([
+    const [projRes, summaryRes, breakdownRes, countsRes, totalReqRes] = await Promise.all([
       fetch(`https://api.supabase.com/v1/projects/${projectId}`, { headers }),
       fetch(`https://api.supabase.com/v1/projects/${projectId}/database/query`, {
         method: "POST",
@@ -75,6 +84,10 @@ export async function handleDbStatusRequest(
             SELECT
               pg_database_size(current_database())::bigint AS db_bytes,
               (SELECT count(*)::int FROM auth.users) AS auth_users,
+              (SELECT count(*)::int FROM auth.users WHERE last_sign_in_at >= date_trunc('month', now())) AS mau_this_month,
+              (SELECT COALESCE(sum((metadata->>'size')::bigint), 0)::bigint FROM storage.objects) AS storage_bytes,
+              (SELECT count(*)::int FROM storage.objects) AS storage_objects,
+              (SELECT count(*)::int FROM storage.buckets) AS storage_buckets,
               (SELECT count(*)::int FROM public.media) AS media_rows,
               (SELECT count(*)::int - count(DISTINCT public_id)::int FROM public.media WHERE public_id IS NOT NULL) AS duplicate_rows;
           `,
@@ -99,6 +112,10 @@ export async function handleDbStatusRequest(
         `https://api.supabase.com/v1/projects/${projectId}/analytics/endpoints/usage.api-counts`,
         { headers }
       ),
+      fetch(
+        `https://api.supabase.com/v1/projects/${projectId}/analytics/endpoints/usage.api-requests-count`,
+        { headers }
+      ),
     ]);
 
     const latencyMs = Date.now() - start;
@@ -107,9 +124,16 @@ export async function handleDbStatusRequest(
     const summaryJson = summaryRes.ok ? ((await summaryRes.json()) as any[]) : [];
     const breakdownJson = breakdownRes.ok ? ((await breakdownRes.json()) as any[]) : [];
     const countsJson = countsRes.ok ? ((await countsRes.json()) as { result?: any[] }) : null;
+    const totalReqJson = totalReqRes.ok ? ((await totalReqRes.json()) as { result?: any[] }) : null;
 
     const summary = summaryJson?.[0] || {};
-    const recent = { rest: 0, auth: 0, realtime: 0, storage: 0 };
+    const recent = {
+      rest: 0,
+      auth: 0,
+      realtime: 0,
+      storage: 0,
+      total: Number(totalReqJson?.result?.[0]?.count || 0),
+    };
     if (Array.isArray(countsJson?.result)) {
       for (const item of countsJson.result) {
         recent.rest += Number(item.total_rest_requests || 0);
@@ -129,7 +153,15 @@ export async function handleDbStatusRequest(
       dbBytes: Number(summary.db_bytes || 0),
       dbMaxBytes: 500 * 1024 * 1024,
       authUsers: Number(summary.auth_users || 0),
+      mauThisMonth: Number(summary.mau_this_month || 0),
       authMaxUsers: 50_000,
+      storageBytes: Number(summary.storage_bytes || 0),
+      storageMaxBytes: 1024 * 1024 * 1024,
+      storageObjects: Number(summary.storage_objects || 0),
+      storageBuckets: Number(summary.storage_buckets || 0),
+      egressMaxBytes: 5 * 1024 * 1024 * 1024,
+      logIngestionMaxBytes: 1024 * 1024 * 1024,
+      logQueryMaxBytes: 100 * 1024 * 1024 * 1024,
       mediaRows: Number(summary.media_rows || 0),
       duplicateRows: Math.max(0, Number(summary.duplicate_rows || 0)),
       breakdown: Array.isArray(breakdownJson)

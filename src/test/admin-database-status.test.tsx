@@ -74,6 +74,9 @@ describe("AdminDatabaseStatusView", () => {
 
     expect(screen.getByText(/Max 500 MB/i)).toBeTruthy();
     expect(screen.getByText(/Max 50,000 MAU/i)).toBeTruthy();
+    expect(screen.getByText(/Detailed Plan Usage & Quotas/i)).toBeTruthy();
+    expect(screen.getByText("Log Ingestion")).toBeTruthy();
+    expect(screen.getByText("Log Query")).toBeTruthy();
     expect(screen.getByText(/3 total rows in media/i)).toBeTruthy();
     expect(screen.getByText(/intern_resume/i)).toBeTruthy();
 

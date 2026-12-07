@@ -34,11 +34,16 @@ interface DbStats {
   duplicateIds: string[];
   estimatedBytes: number;
   usersCount: number;
+  mauThisMonth?: number;
+  storageBytes?: number;
+  storageObjects?: number;
+  storageBuckets?: number;
   recentRequests?: {
     rest: number;
     auth: number;
     realtime: number;
     storage: number;
+    total?: number;
   };
   breakdown: ResourceBreakdown[];
   checkedAt: string;
@@ -46,6 +51,7 @@ interface DbStats {
 
 const FREE_PLAN_DB_MAX_BYTES = 500 * 1024 * 1024; // 500 MB
 const FREE_PLAN_MAU_MAX = 50_000;
+const FREE_PLAN_STORAGE_MAX_BYTES = 1024 * 1024 * 1024; // 1 GB
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -85,6 +91,10 @@ export function AdminDatabaseStatusView() {
             duplicateIds: [],
             estimatedBytes: srv.dbBytes,
             usersCount: srv.authUsers,
+            mauThisMonth: srv.mauThisMonth,
+            storageBytes: srv.storageBytes,
+            storageObjects: srv.storageObjects,
+            storageBuckets: srv.storageBuckets,
             recentRequests: srv.recentRequests,
             breakdown: srv.breakdown,
             checkedAt: new Date().toLocaleTimeString(),
@@ -396,9 +406,15 @@ export function AdminDatabaseStatusView() {
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-neutral-500">Auth Users</span>
+              <span className="text-neutral-500">Monthly Active Users</span>
               <span className="font-semibold text-neutral-900">
-                {stats ? `${stats.usersCount} / 50,000` : "— / 50,000"}
+                {stats ? `${(stats.mauThisMonth ?? stats.usersCount).toLocaleString()} / 50,000` : "— / 50,000"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-neutral-500">File Storage</span>
+              <span className="font-semibold text-neutral-900">
+                {stats ? `${formatBytes(stats.storageBytes ?? 0)} / 1 GB` : "— / 1 GB"}
               </span>
             </div>
             <div className="flex justify-between">
@@ -406,14 +422,111 @@ export function AdminDatabaseStatusView() {
               <span className="font-semibold text-neutral-900">
                 {stats?.recentRequests
                   ? `${stats.recentRequests.rest} REST · ${stats.recentRequests.auth} Auth`
-                  : "Max 5 GB Egress"}
+                  : "Live via /api/db-status"}
               </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-neutral-500">Egress / Log Caps</span>
-              <span className="font-semibold text-neutral-900">5 GB / 1 GB mo</span>
-            </div>
           </div>
+        </div>
+      </div>
+
+      {/* Detailed Free Plan Quotas & Resource Usage */}
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-neutral-900">
+              Detailed Plan Usage &amp; Quotas (Free Plan)
+            </h3>
+            <p className="text-xs text-neutral-500">
+              Live database, auth, storage, and API request metrics alongside Supabase Free Plan monthly caps.
+            </p>
+          </div>
+          <a
+            href={`https://supabase.com/dashboard/project/${projectId}/settings/billing/usage`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-[11px] font-semibold text-neutral-700 hover:bg-neutral-100"
+          >
+            <ExternalLink className="h-3 w-3" />
+            Supabase Usage Meters
+          </a>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {[
+            {
+              label: "Egress",
+              value: stats?.recentRequests?.total
+                ? `${stats.recentRequests.total.toLocaleString()} API reqs · Cap 5 GB`
+                : "Cap 5 GB / mo",
+              sub: stats?.recentRequests
+                ? `REST ${stats.recentRequests.rest} · Auth ${stats.recentRequests.auth} · RT ${stats.recentRequests.realtime} · Storage ${stats.recentRequests.storage}`
+                : "Monthly bandwidth cap: 5 GB",
+              pct: 0,
+            },
+            {
+              label: "Database Size",
+              value: stats
+                ? `${formatBytes(stats.estimatedBytes)} / 500 MB`
+                : "— / 500 MB",
+              sub: stats
+                ? `${stats.totalRows.toLocaleString()} rows · ${dbUsedPct.toFixed(1)}% used`
+                : "Postgres database storage",
+              pct: dbUsedPct,
+            },
+            {
+              label: "Monthly Active Users",
+              value: stats
+                ? `${(stats.mauThisMonth ?? stats.usersCount).toLocaleString()} / 50,000`
+                : "— / 50,000",
+              sub: stats
+                ? `${stats.usersCount.toLocaleString()} total registered auth users`
+                : "Active sign-ins this billing month",
+              pct: stats
+                ? Math.min(100, (((stats.mauThisMonth ?? stats.usersCount) / FREE_PLAN_MAU_MAX) * 100))
+                : 0,
+            },
+            {
+              label: "File Storage",
+              value: stats
+                ? `${formatBytes(stats.storageBytes ?? 0)} / 1 GB`
+                : "— / 1 GB",
+              sub: stats
+                ? `${stats.storageObjects ?? 0} objects across ${stats.storageBuckets ?? 0} bucket(s)`
+                : "Supabase Storage buckets",
+              pct: stats
+                ? Math.min(100, (((stats.storageBytes ?? 0) / FREE_PLAN_STORAGE_MAX_BYTES) * 100))
+                : 0,
+            },
+            {
+              label: "Log Ingestion",
+              value: "Cap 1 GB / mo",
+              sub: "Edge, Postgres & Auth log ingestion limit",
+              pct: 0,
+            },
+            {
+              label: "Log Query",
+              value: "Cap 100 GB / mo",
+              sub: "Analytics & Log Explorer scan quota",
+              pct: 0,
+            },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-neutral-700">{item.label}</span>
+                <span className="text-xs font-mono font-bold text-neutral-900">{item.value}</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${Math.max(item.pct, item.pct > 0 ? 3 : 0)}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-neutral-500">{item.sub}</p>
+            </div>
+          ))}
         </div>
       </div>
 
