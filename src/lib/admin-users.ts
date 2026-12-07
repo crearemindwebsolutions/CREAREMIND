@@ -294,7 +294,15 @@ export async function saveUserToCloud(user: ManagedUser): Promise<boolean> {
       email: cleanEmail,
     };
 
-    // Upsert into Supabase media table under resource_type 'user_account'
+    // Replace prior row for the same public_id so duplicate user_account rows don't bloat the media table
+    try {
+      const delQuery = supabasePublic.from("media").delete?.();
+      if (delQuery?.eq) {
+        await delQuery.eq("public_id", publicId);
+      }
+    } catch {
+      // Ignore if delete is unavailable in a minimal test mock
+    }
     const { error } = await supabasePublic.from("media").insert({
       public_id: publicId,
       resource_type: "user_account",

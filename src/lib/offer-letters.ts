@@ -434,10 +434,15 @@ export async function issueAndSendOfferLetter(
   const current = getStoredOfferLetters();
   saveStoredOfferLetters([record, ...current.filter((o) => o.id !== record.id)]);
 
-  // Persist to Supabase cloud
+  // Persist to Supabase cloud (replace prior row for same Offer ID)
   try {
+    const pubId = `CREARE_OFFER_${record.id}`;
+    try {
+      const delQuery = supabasePublic.from("media").delete?.();
+      if (delQuery?.eq) await delQuery.eq("public_id", pubId);
+    } catch {}
     await supabasePublic.from("media").insert({
-      public_id: `CREARE_OFFER_${record.id}`,
+      public_id: pubId,
       resource_type: "intern_offer_letter",
       url: JSON.stringify(record),
       original_filename: record.candidateEmail,
@@ -468,8 +473,13 @@ export async function updateOfferLetterStatus(
   saveStoredOfferLetters(nextList);
 
   try {
+    const pubId = `CREARE_OFFER_${updated.id}`;
+    try {
+      const delQuery = supabasePublic.from("media").delete?.();
+      if (delQuery?.eq) await delQuery.eq("public_id", pubId);
+    } catch {}
     await supabasePublic.from("media").insert({
-      public_id: `CREARE_OFFER_${updated.id}`,
+      public_id: pubId,
       resource_type: "intern_offer_letter",
       url: JSON.stringify(updated),
       original_filename: updated.candidateEmail,

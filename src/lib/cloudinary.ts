@@ -28,8 +28,8 @@ export interface MediaRecord {
 
 const CLOUD_NAME = import.meta.env["VITE_CLOUDINARY_CLOUD_NAME"] || "nf3aubag";
 const UPLOAD_PRESET = import.meta.env["VITE_CLOUDINARY_UPLOAD_PRESET"] || "crearemind";
-const SUPABASE_URL = import.meta.env["VITE_SUPABASE_URL"] || "https://lnfdtleuoyjkqmuonhnt.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "sb_publishable_hkrqISIhR1AlZbklD2QWPw_k7a-0YSm";
+const SUPABASE_URL = import.meta.env["VITE_SUPABASE_URL"] || "https://efgpjbprgwojatmrklzm.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "sb_publishable_ZmMlJ_8pgLPd6Z98kaqSzA_3BgAglY5";
 
 // Dedicated public/anon client for media operations so RLS policy "Public can view media"
 // and "Allow anon insert" always apply, guaranteeing shared media is visible even when

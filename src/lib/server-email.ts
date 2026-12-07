@@ -109,11 +109,11 @@ async function verifyAdminRequest(
   const supabaseUrl =
     readEnvValue(env, "SUPABASE_URL") ||
     readEnvValue(env, "VITE_SUPABASE_URL") ||
-    "https://lnfdtleuoyjkqmuonhnt.supabase.co";
+    "https://efgpjbprgwojatmrklzm.supabase.co";
   const supabaseKey =
     readEnvValue(env, "SUPABASE_PUBLISHABLE_KEY") ||
     readEnvValue(env, "VITE_SUPABASE_PUBLISHABLE_KEY") ||
-    "sb_publishable_hkrqISIhR1AlZbklD2QWPw_k7a-0YSm";
+    "sb_publishable_ZmMlJ_8pgLPd6Z98kaqSzA_3BgAglY5";
 
   try {
     const userRes = await fetch(`${supabaseUrl.replace(/\/+$/, "")}/auth/v1/user`, {
