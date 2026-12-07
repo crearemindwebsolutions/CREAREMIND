@@ -16,28 +16,45 @@ function getFirstName(fullName?: string): string {
   return cleaned.split(/\s+/)[0] || "Intern";
 }
 
-let hasSpokenGreeting = false;
+let lastSpokenAt = 0;
 
-function speakCuteGreeting(firstName: string) {
+function speakBabyGreeting(firstName: string, onBlocked?: () => void) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   try {
     const synth = window.speechSynthesis;
     synth.cancel();
     const utter = new SpeechSynthesisUtterance(`Hello ${firstName}!`);
-    utter.pitch = 1.32;
-    utter.rate = 1.02;
-    utter.volume = 0.85;
+    utter.pitch = 1.88;
+    utter.rate = 1.08;
+    utter.volume = 0.9;
 
     const voices = synth.getVoices?.() || [];
     const preferred =
       voices.find((v) =>
-        /samantha|victoria|zira|karen|google uk english female|google us english/i.test(v.name)
+        /samantha|victoria|zira|karen|tessa|google uk english female|google us english/i.test(v.name)
       ) || voices.find((v) => /^en/i.test(v.lang));
     if (preferred) utter.voice = preferred;
 
+    let started = false;
+    utter.onstart = () => {
+      started = true;
+    };
+    utter.onerror = () => {
+      if (!started) onBlocked?.();
+    };
+
     synth.speak(utter);
+
+    // If browser autoplay policy blocked speech before a user gesture, retry on first tap/key
+    if (onBlocked) {
+      window.setTimeout(() => {
+        if (!started && !synth.speaking && !synth.pending) {
+          onBlocked();
+        }
+      }, 250);
+    }
   } catch {
-    // Ignore speech synthesis errors on restricted browsers
+    onBlocked?.();
   }
 }
 
@@ -50,14 +67,40 @@ export function InternMascotBot({
   const [showHello, setShowHello] = useState(true);
 
   useEffect(() => {
-    if (!hasSpokenGreeting && firstName && firstName !== "Intern") {
-      hasSpokenGreeting = true;
-      speakCuteGreeting(firstName);
+    let cleanupGesture: (() => void) | undefined;
+
+    if (firstName && firstName !== "Intern") {
+      const now = Date.now();
+      // 1.5s debounce prevents mobile + desktop instances from double-speaking on the same mount,
+      // while still speaking fresh every time the user opens the Intern Panel.
+      if (now - lastSpokenAt > 1500) {
+        lastSpokenAt = now;
+        const attachUnlock = () => {
+          if (cleanupGesture) return;
+          const unlock = () => {
+            cleanupGesture?.();
+            cleanupGesture = undefined;
+            speakBabyGreeting(firstName);
+          };
+          window.addEventListener("pointerdown", unlock, { once: true });
+          window.addEventListener("keydown", unlock, { once: true });
+          cleanupGesture = () => {
+            window.removeEventListener("pointerdown", unlock);
+            window.removeEventListener("keydown", unlock);
+          };
+        };
+        speakBabyGreeting(firstName, attachUnlock);
+      }
     }
+
     const timer = window.setTimeout(() => {
       setShowHello(false);
     }, welcomeDurationMs);
-    return () => window.clearTimeout(timer);
+
+    return () => {
+      window.clearTimeout(timer);
+      cleanupGesture?.();
+    };
   }, [welcomeDurationMs, firstName]);
 
   return (
@@ -97,7 +140,7 @@ export function InternMascotBot({
       <div
         onClick={() => {
           setShowHello(true);
-          speakCuteGreeting(firstName);
+          speakBabyGreeting(firstName);
         }}
         className="cursor-pointer"
         title="Tap to hear greeting"

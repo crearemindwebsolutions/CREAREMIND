@@ -91,22 +91,29 @@ function ProfilePage() {
   const userIsAdmin = isAdmin(user);
 
   const [currentUserRole, setCurrentUserRole] = useState<"Super Admin" | "Admin" | "Intern" | "Customer">("Customer");
-  const [, setRoleLoading] = useState(true);
+  const [roleLoading, setRoleLoading] = useState(true);
 
   // Authoritatively load user's appointed role directly from database
   useEffect(() => {
-    if (!user?.email) return;
-    getUserRoleAsync(user.email).then((role) => {
-      setCurrentUserRole(role);
+    if (!user?.email) {
       setRoleLoading(false);
-    });
+      return;
+    }
+    setRoleLoading(true);
+    getUserRoleAsync(user.email)
+      .then((role) => {
+        setCurrentUserRole(role);
+      })
+      .finally(() => {
+        setRoleLoading(false);
+      });
   }, [user?.email]);
 
   const isIntern = currentUserRole === "Intern";
   const isElevatedAdmin = userIsAdmin || currentUserRole === "Super Admin" || currentUserRole === "Admin";
 
   const [activeTab, setActiveTab] = useState<TabType>("overview");
-  const [, setProfileLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(true);
 
   // Profile fields
   const [fullName, setFullName] = useState("");
@@ -303,7 +310,7 @@ function ProfilePage() {
     navigate({ to: "/", replace: true });
   };
 
-  if (!ready || !user) {
+  if (!ready || !user || profileLoading || roleLoading) {
     return <ProfileSkeleton />;
   }
 
