@@ -344,30 +344,6 @@ function ProfilePage() {
             <span>/</span>
             <span className="font-medium text-ink">Account Profile</span>
           </div>
-          <div className="flex items-center gap-3">
-            {isElevatedAdmin && (
-              <Link
-                to="/admin"
-                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-500/20 transition-colors"
-              >
-                <ShieldAlert className="h-3.5 w-3.5 text-indigo-600" />
-                <span>Admin Console</span>
-              </Link>
-            )}
-            {(isIntern || isElevatedAdmin) && (
-              <Link
-                to="/intern"
-                className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-500/20 transition-colors"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-red-600" />
-                <span>Intern Dashboard</span>
-              </Link>
-            )}
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-600">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-              Active Account
-            </span>
-          </div>
         </div>
 
         {/* Hero Profile Identity Card */}
@@ -514,31 +490,6 @@ function ProfilePage() {
         {/* Tab 1: Account Overview */}
         {activeTab === "overview" && (
           <div className="space-y-8 animate-in fade-in duration-300">
-            {/* Active Internship Banner (Admin oversight only) */}
-            {isElevatedAdmin && (
-              <div className="rounded-2xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/80 via-white to-emerald-50/30 p-6 shadow-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 border border-emerald-200">
-                      <Sparkles className="h-3 w-3 text-emerald-600" />
-                      <span>{isIntern ? "Active Internship Access Granted" : "Internship Administrator Oversight"}</span>
-                    </div>
-                    <h3 className="text-base sm:text-lg font-bold text-neutral-900 tracking-tight">
-                      Creare Mind Intern Workspace
-                    </h3>
-                    <p className="text-xs text-neutral-600 max-w-xl leading-relaxed">
-                      You have full access to your assigned engineering tasks, active client and internal projects, real-time attendance clock-in, and development resources.
-                    </p>
-                  </div>
-                  <Link
-                    to="/intern"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-neutral-900 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-sm hover:bg-neutral-800 transition-colors shrink-0"
-                  >
-                    <span>Open Workspace →</span>
-                  </Link>
-                </div>
-              </div>
-            )}
             {/* Account Details Card */}
             <div className="rounded-2xl border border-ink/15 bg-paper p-6 md:p-8">
               <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between border-b border-ink/10 pb-6">
