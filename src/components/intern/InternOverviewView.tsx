@@ -447,14 +447,19 @@ export function InternOverviewView({
     <div className="space-y-5">
       {/* Fernly Header + Magnetic CTAs */}
       <div className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div>
-          <FernlyRiseTitle text={`${greeting}, ${firstName}`} />
-          <motion.p
-            variants={fyFileV}
-            className="mt-1.5 text-sm text-[var(--muted-foreground)]"
-          >
-            {profile.role || "Intern Engineer"} · Everything you’re shipping in one calm workspace.
-          </motion.p>
+        <div className="flex w-full items-center justify-between gap-3 sm:w-auto">
+          <div>
+            <FernlyRiseTitle text={`${greeting}, ${firstName}`} />
+            <motion.p
+              variants={fyFileV}
+              className="mt-1.5 text-sm text-[var(--muted-foreground)]"
+            >
+              {profile.role || "Intern Engineer"} · Everything you’re shipping in one calm workspace.
+            </motion.p>
+          </div>
+          <div className="xl:hidden flex-none">
+            <InternMascotBot compact />
+          </div>
         </div>
         <motion.div
           variants={fyFileV}
@@ -503,12 +508,6 @@ export function InternOverviewView({
           value={pendingTasks}
           note="Queued to start"
           onOpen={() => onSelectTab("work")}
-          mobileSlot={
-            <InternMascotBot
-              internName={profile.name}
-              compact
-            />
-          }
         />
       </div>
 
@@ -569,9 +568,7 @@ export function InternOverviewView({
             {tasks.length === 0 && (
               <li className="py-8 xl:py-3 text-center">
                 <div className="hidden xl:block">
-                  <InternMascotBot
-                    internName={profile.name}
-                  />
+                  <InternMascotBot />
                 </div>
                 <p className="mt-1 text-xs text-[var(--fy-faint)]">
                   No tasks assigned yet.
