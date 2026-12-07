@@ -567,10 +567,12 @@ export function InternOverviewView({
               </motion.li>
             ))}
             {tasks.length === 0 && (
-              <li className="py-3 text-center">
-                <InternMascotBot
-                  internName={profile.name}
-                />
+              <li className="py-8 xl:py-3 text-center">
+                <div className="hidden xl:block">
+                  <InternMascotBot
+                    internName={profile.name}
+                  />
+                </div>
                 <p className="mt-1 text-xs text-[var(--fy-faint)]">
                   No tasks assigned yet.
                 </p>
