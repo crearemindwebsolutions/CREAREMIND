@@ -30,6 +30,7 @@ import {
   fyRowV,
   useFernlyCountUp,
 } from "./fernly-theme";
+import { InternMascotBot } from "./InternMascotBot";
 
 interface InternOverviewViewProps {
   profile: InternProfile;
@@ -119,12 +120,14 @@ function FernlyStatCard({
   note,
   hero,
   onOpen,
+  mobileSlot,
 }: {
   title: string;
   value: number;
   note: string;
   hero?: boolean;
   onOpen: () => void;
+  mobileSlot?: React.ReactNode;
 }) {
   return (
     <motion.article
@@ -151,16 +154,21 @@ function FernlyStatCard({
           <ArrowUpRight className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
         </button>
       </div>
-      <p className="mb-2 mt-auto pt-3 text-[38px] font-semibold leading-none tracking-[-0.04em] sm:text-[46px]">
-        <FernlyCountUp value={value} />
-      </p>
-      <p
-        className={`text-[12px] sm:text-[13px] ${
-          hero ? "text-[#cbe9fd]" : "text-[var(--muted-foreground)]"
-        }`}
-      >
-        {note}
-      </p>
+      <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+        <div>
+          <p className="mb-2 text-[38px] font-semibold leading-none tracking-[-0.04em] sm:text-[46px]">
+            <FernlyCountUp value={value} />
+          </p>
+          <p
+            className={`text-[12px] sm:text-[13px] ${
+              hero ? "text-[#cbe9fd]" : "text-[var(--muted-foreground)]"
+            }`}
+          >
+            {note}
+          </p>
+        </div>
+        {mobileSlot && <div className="xl:hidden flex-none -mr-1 -mb-1">{mobileSlot}</div>}
+      </div>
     </motion.article>
   );
 }
@@ -495,6 +503,13 @@ export function InternOverviewView({
           value={pendingTasks}
           note="Queued to start"
           onOpen={() => onSelectTab("work")}
+          mobileSlot={
+            <InternMascotBot
+              internName={profile.name}
+              hasTasks={totalTasks > 0}
+              compact
+            />
+          }
         />
       </div>
 
@@ -553,8 +568,14 @@ export function InternOverviewView({
               </motion.li>
             ))}
             {tasks.length === 0 && (
-              <li className="py-8 text-center text-xs text-[var(--fy-faint)]">
-                No tasks assigned yet.
+              <li className="py-3 text-center">
+                <InternMascotBot
+                  internName={profile.name}
+                  hasTasks={false}
+                />
+                <p className="mt-1 text-xs text-[var(--fy-faint)]">
+                  No tasks assigned yet.
+                </p>
               </li>
             )}
           </ul>

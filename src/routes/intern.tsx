@@ -678,7 +678,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               onMarkRead={store.markAnnouncementRead}
               viewerEmail={store.profile.email}
               viewerName={store.profile.name}
-              skipViewTracking={Boolean(user?.email && isAdminEmail(user.email) && !isAdminPreview)}
+              skipViewTracking={Boolean(user?.email && isAdminEmail(user.email))}
             />
           )}
 

@@ -145,7 +145,7 @@ export function InternAnnouncementsView({
                       : "bg-white border-neutral-200/80"
                   }`}
                 >
-                  {item.title && item.title.trim() !== item.content.trim() && (
+                  {item.title && item.title.trim() !== (item.content || "").trim() && (
                     <p className="text-xs sm:text-sm font-bold text-neutral-900 mb-1">
                       {item.title}
                     </p>
