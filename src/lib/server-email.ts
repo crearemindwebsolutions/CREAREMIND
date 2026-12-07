@@ -346,3 +346,176 @@ export async function handleSendOfferLetterRequest(
     );
   }
 }
+
+export interface ResendSyncResult {
+  ok: boolean;
+  reason?: string;
+  totalResend?: number;
+  totalOffers?: number;
+  updated?: number;
+  alreadySent?: number;
+  unmatched?: number;
+}
+
+/** Syncs Offer Letter emailStatus in Supabase `media` against Resend sent/delivered email history. */
+export async function handleSyncOfferEmailStatusRequest(
+  request: Request,
+  env?: unknown
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return Response.json({ ok: false, reason: "Method not allowed" } satisfies ResendSyncResult, { status: 405 });
+  }
+
+  const authCheck = await verifyAdminRequest(request, env);
+  if (!authCheck.authorized) {
+    return Response.json({ ok: false, reason: authCheck.reason } satisfies ResendSyncResult, { status: authCheck.status });
+  }
+
+  const resendApiKey = readEnvValue(env, "RESEND_API_KEY");
+  if (!resendApiKey) {
+    return Response.json(
+      { ok: false, reason: "RESEND_API_KEY is not configured" } satisfies ResendSyncResult,
+      { status: 200 }
+    );
+  }
+
+  const supabaseUrl =
+    readEnvValue(env, "VITE_SUPABASE_URL") ||
+    readEnvValue(env, "SUPABASE_URL") ||
+    "https://efgpjbprgwojatmrklzm.supabase.co";
+  const supabaseKey =
+    readEnvValue(env, "VITE_SUPABASE_PUBLISHABLE_KEY") ||
+    readEnvValue(env, "SUPABASE_PUBLISHABLE_KEY") ||
+    readEnvValue(env, "VITE_SUPABASE_ANON_KEY") ||
+    readEnvValue(env, "SUPABASE_ANON_KEY");
+
+  if (!supabaseKey) {
+    return Response.json(
+      { ok: false, reason: "Supabase public key is not configured" } satisfies ResendSyncResult,
+      { status: 500 }
+    );
+  }
+
+  try {
+    const resendEmails: Array<{
+      id?: string;
+      to?: string[];
+      subject?: string;
+      last_event?: string;
+    }> = [];
+    let after: string | null = null;
+    for (let page = 0; page < 20; page++) {
+      const url = `https://api.resend.com/emails?limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${resendApiKey}` },
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        data?: typeof resendEmails;
+        has_more?: boolean;
+        message?: string;
+      } | null;
+
+      if (!res.ok) {
+        return Response.json(
+          {
+            ok: false,
+            reason: payload?.message || `Resend API error (${res.status})`,
+          } satisfies ResendSyncResult,
+          { status: 200 }
+        );
+      }
+
+      const batch = payload?.data || [];
+      resendEmails.push(...batch);
+      if (!payload?.has_more || batch.length === 0) break;
+      after = batch[batch.length - 1]?.id || null;
+      if (!after) break;
+      await new Promise((r) => setTimeout(r, 550));
+    }
+
+    const failedEvents = new Set(["bounced", "failed", "canceled", "suppressed"]);
+    const sentOfferIds = new Set<string>();
+    const sentRecipients = new Set<string>();
+    for (const email of resendEmails) {
+      const ev = String(email.last_event || "").toLowerCase();
+      if (failedEvents.has(ev)) continue;
+      const match = String(email.subject || "").match(/\((CM-OFR-[A-Z0-9]+)\)/i);
+      if (match) sentOfferIds.add(match[1].toUpperCase());
+      for (const to of email.to || []) {
+        const clean = String(to).trim().toLowerCase();
+        if (clean) sentRecipients.add(clean);
+      }
+    }
+
+    const supaRes = await fetch(
+      `${supabaseUrl.replace(/\/$/, "")}/rest/v1/media?resource_type=eq.intern_offer_letter&select=id,url&limit=1000`,
+      { headers: { apikey: supabaseKey } }
+    );
+    const rows = (await supaRes.json().catch(() => null)) as Array<{ id: string; url: string }> | null;
+    if (!supaRes.ok || !Array.isArray(rows)) {
+      return Response.json(
+        { ok: false, reason: "Failed to load offer letters from Supabase" } satisfies ResendSyncResult,
+        { status: 500 }
+      );
+    }
+
+    let alreadySent = 0;
+    let updated = 0;
+    let unmatched = 0;
+
+    for (const row of rows) {
+      let rec: Record<string, unknown>;
+      try {
+        rec = JSON.parse(row.url || "{}") as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      const offerId = String(rec.id || "").toUpperCase();
+      const candidateEmail = String(rec.candidateEmail || "").trim().toLowerCase();
+      const matched = sentOfferIds.has(offerId) || sentRecipients.has(candidateEmail);
+
+      if (rec.emailStatus === "Sent") {
+        alreadySent++;
+        continue;
+      }
+      if (!matched) {
+        unmatched++;
+        continue;
+      }
+
+      const patchRes = await fetch(
+        `${supabaseUrl.replace(/\/$/, "")}/rest/v1/media?id=eq.${encodeURIComponent(row.id)}`,
+        {
+          method: "PATCH",
+          headers: {
+            apikey: supabaseKey,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify({ url: JSON.stringify({ ...rec, emailStatus: "Sent" }) }),
+        }
+      );
+      if (patchRes.ok) updated++;
+    }
+
+    return Response.json(
+      {
+        ok: true,
+        totalResend: resendEmails.length,
+        totalOffers: rows.length,
+        updated,
+        alreadySent,
+        unmatched,
+      } satisfies ResendSyncResult,
+      { status: 200 }
+    );
+  } catch (err) {
+    return Response.json(
+      {
+        ok: false,
+        reason: err instanceof Error ? err.message : "Failed to sync from Resend",
+      } satisfies ResendSyncResult,
+      { status: 500 }
+    );
+  }
+}

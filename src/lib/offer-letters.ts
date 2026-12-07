@@ -241,6 +241,48 @@ export async function dispatchOfferLetterEmail(
   }
 }
 
+export interface ResendEmailSyncSummary {
+  ok: boolean;
+  reason?: string;
+  totalResend?: number;
+  totalOffers?: number;
+  updated?: number;
+  alreadySent?: number;
+  unmatched?: number;
+}
+
+export async function syncOfferLetterEmailStatusesFromResend(): Promise<ResendEmailSyncSummary> {
+  let accessToken = "";
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    accessToken = sessionData.session?.access_token || "";
+    if (!accessToken) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      accessToken = refreshed.session?.access_token || "";
+    }
+  } catch {}
+
+  try {
+    const res = await fetch("/api/sync-offer-email-status", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+    });
+    const data = (await res.json().catch(() => null)) as ResendEmailSyncSummary | null;
+    if (data && typeof data.ok === "boolean") {
+      return data;
+    }
+    return { ok: false, reason: `Unexpected response (${res.status})` };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "Failed to sync from Resend",
+    };
+  }
+}
+
 export interface IssueOfferLetterInput {
   internId?: string;
   candidateName: string;

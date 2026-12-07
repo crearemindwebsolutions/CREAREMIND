@@ -28,6 +28,7 @@ import {
   updateOfferLetterStatus,
   updateOfferLetterEmailStatus,
   dispatchOfferLetterEmail,
+  syncOfferLetterEmailStatusesFromResend,
   deleteOfferLetterFromCloud,
   getOfferLetterPublicUrl,
   buildOfferLetterGmailUrl,
@@ -71,6 +72,7 @@ export function AdminOfferLettersView({
   const [mailFilter, setMailFilter] = useState<"ALL" | "sent" | "not_sent">("ALL");
   const [onlyMultiEmail, setOnlyMultiEmail] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [syncingResend, setSyncingResend] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [revisingRecord, setRevisingRecord] = useState<OfferLetterRecord | null>(null);
   const [previewRecord, setPreviewRecord] = useState<OfferLetterRecord | null>(null);
@@ -159,6 +161,26 @@ export function AdminOfferLettersView({
       toast.error("Failed to sync offer letters");
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  const handleSyncResend = async () => {
+    setSyncingResend(true);
+    try {
+      const res = await syncOfferLetterEmailStatusesFromResend();
+      if (!res.ok) {
+        toast.error(res.reason || "Failed to sync email statuses from Resend");
+        return;
+      }
+      const live = await fetchOfferLettersFromCloud();
+      onOfferLettersChange(live);
+      toast.success(
+        `Resend sync complete: ${res.updated ?? 0} updated to Mail Sent (${res.alreadySent ?? 0} already sent, ${res.unmatched ?? 0} not sent/bounced).`
+      );
+    } catch {
+      toast.error("Failed to sync email statuses from Resend");
+    } finally {
+      setSyncingResend(false);
     }
   };
 
@@ -419,7 +441,7 @@ export function AdminOfferLettersView({
       );
     }
     return list;
-  }, [offerLetters, onlyMultiEmail, emailOfferCounts, domainFilter, statusFilter, search]);
+  }, [offerLetters, onlyMultiEmail, emailOfferCounts, domainFilter, statusFilter, mailFilter, search]);
 
   return (
     <div className="space-y-6">
@@ -439,6 +461,19 @@ export function AdminOfferLettersView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSyncResend}
+            disabled={syncingResend}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-60 cursor-pointer"
+          >
+            {syncingResend ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Mail className="h-3.5 w-3.5" />
+            )}
+            Sync Resend Status
+          </button>
           <button
             type="button"
             onClick={handleRefresh}
