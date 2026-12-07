@@ -464,11 +464,7 @@ export function AdminInternApplicationsView({
           {filtered.map((app) => (
             <div
               key={app.id}
-              className={`rounded-xl border p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors ${
-                app.starred
-                  ? "border-amber-300 bg-amber-50/25 shadow-[0_0_0_1px_rgba(251,191,36,0.2)]"
-                  : "border-neutral-200 bg-white hover:border-neutral-300"
-              }`}
+              className="rounded-xl border border-neutral-200 bg-white p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:border-neutral-300 transition-colors"
             >
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -529,13 +525,15 @@ export function AdminInternApplicationsView({
                   onClick={() => handleToggleStar(app)}
                   title={app.starred ? "Unstar candidate" : "Star candidate"}
                   aria-label={app.starred ? `Unstar ${app.fullName}` : `Star ${app.fullName}`}
-                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-all duration-200 cursor-pointer ${
-                    app.starred
-                      ? "border-amber-300 bg-amber-50 text-amber-500 shadow-[0_0_12px_rgba(251,191,36,0.65)] ring-1 ring-amber-300/70 scale-[1.03]"
-                      : "border-neutral-200 bg-white text-neutral-400 hover:border-amber-200 hover:bg-amber-50/50 hover:text-amber-500"
-                  }`}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 transition-transform duration-150 hover:scale-110 hover:text-amber-500 cursor-pointer"
                 >
-                  <Star className={`h-4 w-4 ${app.starred ? "fill-amber-400 text-amber-500" : ""}`} />
+                  <Star
+                    className={`h-3.5 w-3.5 transition-all duration-200 ${
+                      app.starred
+                        ? "fill-amber-400 text-amber-500 drop-shadow-[0_0_8px_rgba(251,191,36,0.95)]"
+                        : ""
+                    }`}
+                  />
                 </button>
                 <button
                   type="button"
