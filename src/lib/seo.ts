@@ -5,7 +5,7 @@
 
 export const SITE_URL = "https://crearemind.in";
 export const BRAND_NAME = "Creare Mind";
-export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.jpg`;
+export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-logo.jpg`;
 
 export const SCHEMA_ORGANIZATION = {
   "@context": "https://schema.org",
