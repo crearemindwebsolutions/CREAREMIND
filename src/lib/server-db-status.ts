@@ -182,3 +182,100 @@ export async function handleDbStatusRequest(
     );
   }
 }
+
+let cachedServiceRoleKey: string | undefined;
+
+async function getServiceRoleKey(env: unknown, projectId: string): Promise<string | undefined> {
+  const direct = readEnvValue(env, "SUPABASE_SERVICE_ROLE_KEY");
+  if (direct) return direct;
+  if (cachedServiceRoleKey) return cachedServiceRoleKey;
+
+  const token = readEnvValue(env, "SUPABASE_ACCESS_TOKEN");
+  if (!token) return undefined;
+
+  const res = await fetch(`https://api.supabase.com/v1/projects/${projectId}/api-keys`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return undefined;
+  const keys = (await res.json().catch(() => null)) as Array<{ name?: string; api_key?: string }> | null;
+  const found = keys?.find((k) => k.name === "service_role")?.api_key;
+  if (found) cachedServiceRoleKey = found;
+  return found;
+}
+
+/** Uploads intern resume (PDF/DOC/DOCX <= 5 MB) to Supabase Storage `resumes` bucket (1 GB free, zero Postgres DB bloat). */
+export async function handleUploadResumeRequest(
+  request: Request,
+  env: unknown
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return Response.json({ ok: false, reason: "Method not allowed" }, { status: 405 });
+  }
+
+  const projectId =
+    readEnvValue(env, "SUPABASE_PROJECT_ID") ||
+    readEnvValue(env, "VITE_SUPABASE_PROJECT_ID") ||
+    "efgpjbprgwojatmrklzm";
+  const supabaseUrl =
+    readEnvValue(env, "SUPABASE_URL") ||
+    readEnvValue(env, "VITE_SUPABASE_URL") ||
+    `https://${projectId}.supabase.co`;
+
+  try {
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) {
+      return Response.json({ ok: false, reason: "Missing resume file" }, { status: 400 });
+    }
+
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    if (!["pdf", "doc", "docx"].includes(ext)) {
+      return Response.json({ ok: false, reason: "Please upload a PDF, DOC, or DOCX resume." }, { status: 400 });
+    }
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      return Response.json({ ok: false, reason: "Resume file must be under 5 MB." }, { status: 400 });
+    }
+
+    const serviceKey = await getServiceRoleKey(env, projectId);
+    if (!serviceKey) {
+      return Response.json({ ok: false, reason: "Storage credentials not configured" }, { status: 501 });
+    }
+
+    const safeBase = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const objectKey = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeBase}`;
+    const bytes = await file.arrayBuffer();
+
+    const upRes = await fetch(
+      `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/resumes/${encodeURIComponent(objectKey)}`,
+      {
+        method: "POST",
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          "Content-Type": file.type || "application/pdf",
+          "x-upsert": "true",
+        },
+        body: bytes,
+      }
+    );
+
+    if (!upRes.ok) {
+      const errText = await upRes.text().catch(() => "");
+      return Response.json(
+        { ok: false, reason: errText || `Storage upload failed (${upRes.status})` },
+        { status: 502 }
+      );
+    }
+
+    const publicUrl = `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/public/resumes/${encodeURIComponent(objectKey)}`;
+    return Response.json(
+      { ok: true, resumeUrl: publicUrl, resumeFilename: file.name },
+      { status: 200 }
+    );
+  } catch (err) {
+    return Response.json(
+      { ok: false, reason: err instanceof Error ? err.message : "Resume upload failed" },
+      { status: 500 }
+    );
+  }
+}

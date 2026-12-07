@@ -3,7 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleSendOfferLetterRequest, handleSyncOfferEmailStatusRequest } from "./lib/server-email";
-import { handleDbStatusRequest } from "./lib/server-db-status";
+import { handleDbStatusRequest, handleUploadResumeRequest } from "./lib/server-db-status";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -93,6 +93,9 @@ export default {
       }
       if (url.pathname === "/api/db-status") {
         return withSecurityHeaders(await handleDbStatusRequest(request, env), url);
+      }
+      if (url.pathname === "/api/upload-resume") {
+        return withSecurityHeaders(await handleUploadResumeRequest(request, env), url);
       }
 
       const handler = await getServerEntry();

@@ -50,6 +50,7 @@ export interface InternshipApplication {
   paymentScreenshotUrl?: string;
   paymentMethod?: string;
   status: ApplicationStatus;
+  starred?: boolean;
   createdAt: string;
   timestamp: number;
   adminNotes?: string;
@@ -276,8 +277,13 @@ export async function fetchApplicationsFromCloud(): Promise<InternshipApplicatio
 
 export async function updateApplicationInCloud(app: InternshipApplication): Promise<boolean> {
   try {
+    const pubId = `CREARE_INTERN_APP_${app.id}`;
+    try {
+      const delQuery = supabasePublic.from("media").delete?.();
+      if (delQuery?.eq) await delQuery.eq("public_id", pubId);
+    } catch {}
     const { error } = await supabasePublic.from("media").insert({
-      public_id: `CREARE_INTERN_APP_${app.id}`,
+      public_id: pubId,
       resource_type: "internship_application",
       url: JSON.stringify(app),
       original_filename: app.email,
@@ -344,7 +350,7 @@ function getResumeLocalCache(publicId: string): string | null {
   }
 }
 
-/** Records lightweight resume metadata without bloating Postgres with multi-MB base64 blobs. */
+/** Uploads applicant resume to Supabase Storage (`resumes` bucket, 1 GB free) so Admin can view it with 0 MB DB bloat. */
 export async function uploadInternResume(
   file: File
 ): Promise<{ resumeUrl: string; resumeFilename: string }> {
@@ -356,9 +362,26 @@ export async function uploadInternResume(
     throw new Error("Resume file must be under 5 MB.");
   }
 
-  const publicId = `CREARE_RESUME_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch("/api/upload-resume", { method: "POST", body: form });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      resumeUrl?: string;
+      resumeFilename?: string;
+    } | null;
+    if (res.ok && data?.ok && data.resumeUrl) {
+      return {
+        resumeUrl: data.resumeUrl,
+        resumeFilename: data.resumeFilename || file.name,
+      };
+    }
+  } catch {
+    // Fall back to lightweight metadata below if server upload endpoint is unavailable
+  }
 
-  // Store only lightweight metadata in Supabase to keep database usage minimal
+  const publicId = `CREARE_RESUME_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const metadataPayload = JSON.stringify({
     stored: "metadata_only",
     filename: file.name,

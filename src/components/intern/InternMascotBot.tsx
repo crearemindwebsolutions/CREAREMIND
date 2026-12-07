@@ -16,6 +16,31 @@ function getFirstName(fullName?: string): string {
   return cleaned.split(/\s+/)[0] || "Intern";
 }
 
+let hasSpokenGreeting = false;
+
+function speakCuteGreeting(firstName: string) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(`Hello ${firstName}!`);
+    utter.pitch = 1.32;
+    utter.rate = 1.02;
+    utter.volume = 0.85;
+
+    const voices = synth.getVoices?.() || [];
+    const preferred =
+      voices.find((v) =>
+        /samantha|victoria|zira|karen|google uk english female|google us english/i.test(v.name)
+      ) || voices.find((v) => /^en/i.test(v.lang));
+    if (preferred) utter.voice = preferred;
+
+    synth.speak(utter);
+  } catch {
+    // Ignore speech synthesis errors on restricted browsers
+  }
+}
+
 export function InternMascotBot({
   internName,
   compact = false,
@@ -25,11 +50,15 @@ export function InternMascotBot({
   const [showHello, setShowHello] = useState(true);
 
   useEffect(() => {
+    if (!hasSpokenGreeting && firstName && firstName !== "Intern") {
+      hasSpokenGreeting = true;
+      speakCuteGreeting(firstName);
+    }
     const timer = window.setTimeout(() => {
       setShowHello(false);
     }, welcomeDurationMs);
     return () => window.clearTimeout(timer);
-  }, [welcomeDurationMs]);
+  }, [welcomeDurationMs, firstName]);
 
   return (
     <div
@@ -65,15 +94,24 @@ export function InternMascotBot({
         </AnimatePresence>
       </div>
 
-      <BoopBotMascot
-        variant="intern"
-        initialHoldSec={welcomeDurationMs / 1000}
-        sizeClassName={
-          compact
-            ? "max-w-[78px] max-h-[78px]"
-            : "max-w-[175px] max-h-[175px]"
-        }
-      />
+      <div
+        onClick={() => {
+          setShowHello(true);
+          speakCuteGreeting(firstName);
+        }}
+        className="cursor-pointer"
+        title="Tap to hear greeting"
+      >
+        <BoopBotMascot
+          variant="intern"
+          initialHoldSec={welcomeDurationMs / 1000}
+          sizeClassName={
+            compact
+              ? "max-w-[78px] max-h-[78px]"
+              : "max-w-[175px] max-h-[175px]"
+          }
+        />
+      </div>
     </div>
   );
 }

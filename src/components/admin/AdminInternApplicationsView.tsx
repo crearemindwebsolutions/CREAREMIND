@@ -13,6 +13,7 @@ import {
   Mail,
   Globe,
   Download,
+  Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
@@ -55,6 +56,7 @@ export function AdminInternApplicationsView({
   const [statusFilter, setStatusFilter] = useState<"ALL" | ApplicationStatus>("ALL");
   const [domainFilter, setDomainFilter] = useState("ALL");
   const [onlyMultiEmail, setOnlyMultiEmail] = useState(false);
+  const [onlyStarred, setOnlyStarred] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [selectedApp, setSelectedApp] = useState<InternshipApplication | null>(null);
@@ -79,6 +81,19 @@ export function AdminInternApplicationsView({
     await updateApplicationInCloud(updated);
     recordAdminLog(adminEmail, "Updated Application", "Intern Applications", `${app.id} marked as ${status}`);
     toast.success(`Application ${app.id} marked as ${status}`);
+  };
+
+  const handleToggleStar = async (app: InternshipApplication) => {
+    const nextStarred = !app.starred;
+    const updated: InternshipApplication = { ...app, starred: nextStarred };
+    onApplicationsChange(applications.map((a) => (a.id === app.id ? updated : a)));
+    if (selectedApp?.id === app.id) setSelectedApp(updated);
+    await updateApplicationInCloud(updated);
+    toast.success(
+      nextStarred
+        ? `Starred ${app.fullName} for quick access`
+        : `Removed star from ${app.fullName}`
+    );
   };
 
   const handleApproveAndAppoint = async (app: InternshipApplication) => {
@@ -245,9 +260,15 @@ export function AdminInternApplicationsView({
     [applications]
   );
 
+  const starredCount = useMemo(
+    () => applications.filter((a) => Boolean(a.starred)).length,
+    [applications]
+  );
+
   const filtered = useMemo(() => {
     const list = applications.filter((a) => {
       const em = (a.email || "").trim().toLowerCase();
+      if (onlyStarred && !a.starred) return false;
       if (onlyMultiEmail && (emailAppCounts.get(em) || 0) <= 1) return false;
       if (domainFilter !== "ALL" && a.domain !== domainFilter) return false;
       if (statusFilter !== "ALL" && a.status !== statusFilter) return false;
@@ -270,7 +291,7 @@ export function AdminInternApplicationsView({
       );
     }
     return list;
-  }, [applications, onlyMultiEmail, emailAppCounts, domainFilter, statusFilter, search]);
+  }, [applications, onlyStarred, onlyMultiEmail, emailAppCounts, domainFilter, statusFilter, search]);
 
   const domainCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -388,6 +409,29 @@ export function AdminInternApplicationsView({
         </select>
         <button
           type="button"
+          onClick={() => setOnlyStarred((v) => !v)}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
+            onlyStarred
+              ? "border-amber-400 bg-amber-500 text-white shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+              : "border-neutral-200 bg-white text-neutral-700 hover:bg-amber-50/60 hover:border-amber-200"
+          }`}
+        >
+          <Star
+            className={`h-3.5 w-3.5 ${
+              onlyStarred ? "fill-white text-white" : "fill-amber-400 text-amber-500"
+            }`}
+          />
+          <span>Starred</span>
+          <span
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
+              onlyStarred ? "bg-white/25 text-white" : "bg-amber-50 text-amber-700"
+            }`}
+          >
+            {starredCount}
+          </span>
+        </button>
+        <button
+          type="button"
           onClick={() => setOnlyMultiEmail((v) => !v)}
           className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
             onlyMultiEmail
@@ -420,7 +464,11 @@ export function AdminInternApplicationsView({
           {filtered.map((app) => (
             <div
               key={app.id}
-              className="rounded-xl border border-neutral-200 bg-white p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:border-neutral-300 transition-colors"
+              className={`rounded-xl border p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors ${
+                app.starred
+                  ? "border-amber-300 bg-amber-50/25 shadow-[0_0_0_1px_rgba(251,191,36,0.2)]"
+                  : "border-neutral-200 bg-white hover:border-neutral-300"
+              }`}
             >
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -476,6 +524,19 @@ export function AdminInternApplicationsView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleToggleStar(app)}
+                  title={app.starred ? "Unstar candidate" : "Star candidate"}
+                  aria-label={app.starred ? `Unstar ${app.fullName}` : `Star ${app.fullName}`}
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-all duration-200 cursor-pointer ${
+                    app.starred
+                      ? "border-amber-300 bg-amber-50 text-amber-500 shadow-[0_0_12px_rgba(251,191,36,0.65)] ring-1 ring-amber-300/70 scale-[1.03]"
+                      : "border-neutral-200 bg-white text-neutral-400 hover:border-amber-200 hover:bg-amber-50/50 hover:text-amber-500"
+                  }`}
+                >
+                  <Star className={`h-4 w-4 ${app.starred ? "fill-amber-400 text-amber-500" : ""}`} />
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedApp(app)}
