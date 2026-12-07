@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Megaphone,
   Lock,
@@ -7,17 +7,32 @@ import {
 } from "lucide-react";
 import type { AnnouncementItem } from "@/lib/intern-data";
 import { renderTextWithLinks } from "@/lib/linkify";
+import { recordCloudAnnouncementViews } from "@/lib/intern-cloud";
 
 interface InternAnnouncementsViewProps {
   announcements: AnnouncementItem[];
   onMarkRead: (id: string) => void;
+  viewerEmail?: string;
+  viewerName?: string;
+  skipViewTracking?: boolean;
 }
 
 export function InternAnnouncementsView({
   announcements,
   onMarkRead,
+  viewerEmail,
+  viewerName,
+  skipViewTracking = false,
 }: InternAnnouncementsViewProps) {
   const [filter, setFilter] = useState<"All" | "Unread">("All");
+
+  // Record a unique view as soon as an intern opens the Announcements page
+  useEffect(() => {
+    if (skipViewTracking || !viewerEmail || announcements.length === 0) return;
+    const ids = announcements.map((a) => a.id).filter(Boolean);
+    if (ids.length === 0) return;
+    recordCloudAnnouncementViews(viewerEmail, viewerName, ids).catch(() => {});
+  }, [announcements, viewerEmail, viewerName, skipViewTracking]);
 
   // Display messages chronologically like a chat stream (oldest -> newest at bottom)
   const chatMessages = useMemo(() => {

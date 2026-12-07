@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Megaphone, Send, Trash2, ShieldCheck } from "lucide-react";
+import { Megaphone, Send, Trash2, ShieldCheck, Eye } from "lucide-react";
 import { toast } from "sonner";
 import {
   fetchInternWorkspaceSnapshot,
@@ -8,6 +8,7 @@ import {
   getStoredGlobalAnnouncements,
   INTERN_ANNOUNCEMENTS_EVENT,
   type CloudAnnouncementItem,
+  type AnnouncementViewerInfo,
 } from "@/lib/intern-cloud";
 import { renderTextWithLinks } from "@/lib/linkify";
 
@@ -21,6 +22,8 @@ export function AdminInternAnnouncementsView({
   const [announcements, setAnnouncements] = useState<CloudAnnouncementItem[]>(() =>
     getStoredGlobalAnnouncements()
   );
+  const [announcementViews, setAnnouncementViews] = useState<Record<string, AnnouncementViewerInfo[]>>({});
+  const [expandedViewsId, setExpandedViewsId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState("");
   const [titleText, setTitleText] = useState("");
   const [category, setCategory] = useState<CloudAnnouncementItem["category"]>("General");
@@ -31,6 +34,7 @@ export function AdminInternAnnouncementsView({
     try {
       const snap = await fetchInternWorkspaceSnapshot();
       setAnnouncements(snap.announcements);
+      setAnnouncementViews(snap.announcementViews || {});
     } catch {
       setAnnouncements(getStoredGlobalAnnouncements());
     }
@@ -155,15 +159,51 @@ export function AdminInternAnnouncementsView({
                       "text-sky-300 underline underline-offset-2 hover:text-sky-200 break-all"
                     )}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(item.id)}
-                    aria-label={`Delete announcement ${item.title}`}
-                    className="mt-2 inline-flex items-center gap-1 text-[10px] text-neutral-400 hover:text-red-300 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    Delete
-                  </button>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedViewsId((prev) => (prev === item.id ? null : item.id))
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-300 hover:text-sky-200 transition-colors cursor-pointer"
+                    >
+                      <Eye className="h-3 w-3" />
+                      {(announcementViews[item.id]?.length ?? 0)}{" "}
+                      {(announcementViews[item.id]?.length ?? 0) === 1 ? "view" : "views"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(item.id)}
+                      aria-label={`Delete announcement ${item.title}`}
+                      className="inline-flex items-center gap-1 text-[10px] text-neutral-400 hover:text-red-300 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Delete
+                    </button>
+                  </div>
+
+                  {expandedViewsId === item.id && (
+                    <div className="mt-2 rounded-lg bg-white/5 border border-white/10 px-3 py-2 text-[11px] text-neutral-300">
+                      {announcementViews[item.id]?.length ? (
+                        <div className="space-y-1">
+                          <p className="font-semibold text-white/90">Viewed by:</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {announcementViews[item.id].map((v) => (
+                              <span
+                                key={v.email}
+                                className="rounded bg-white/10 px-2 py-0.5 text-[10px] text-neutral-200"
+                              >
+                                {v.name ? `${v.name} (${v.email})` : v.email}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-neutral-400">No intern views yet.</p>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 

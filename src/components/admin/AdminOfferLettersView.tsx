@@ -26,6 +26,7 @@ import {
   issueAndSendOfferLetter,
   reviseOfferLetter,
   updateOfferLetterStatus,
+  updateOfferLetterEmailStatus,
   dispatchOfferLetterEmail,
   deleteOfferLetterFromCloud,
   getOfferLetterPublicUrl,
@@ -67,6 +68,7 @@ export function AdminOfferLettersView({
   const [search, setSearch] = useState("");
   const [domainFilter, setDomainFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "issued" | "draft" | "revoked">("ALL");
+  const [mailFilter, setMailFilter] = useState<"ALL" | "sent" | "not_sent">("ALL");
   const [onlyMultiEmail, setOnlyMultiEmail] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -281,11 +283,11 @@ export function AdminOfferLettersView({
     try {
       const result = await dispatchOfferLetterEmail(record);
       const nextStatus: OfferLetterRecord["emailStatus"] = result.sent ? "Sent" : "Pending Activation";
+      const persisted = await updateOfferLetterEmailStatus(record.id, nextStatus);
       const updated = offerLetters.map((o) =>
-        o.id === record.id ? { ...o, emailStatus: nextStatus } : o
+        o.id === record.id ? persisted || { ...o, emailStatus: nextStatus } : o
       );
       onOfferLettersChange(updated);
-      saveStoredOfferLetters(updated);
 
       if (result.sent) {
         toast.success(`Offer Letter email sent to ${record.candidateEmail}`);
@@ -399,6 +401,9 @@ export function AdminOfferLettersView({
       if (statusFilter !== "ALL" && lifecycle !== statusFilter) {
         return false;
       }
+      const isMailSent = o.emailStatus === "Sent";
+      if (mailFilter === "sent" && !isMailSent) return false;
+      if (mailFilter === "not_sent" && isMailSent) return false;
       if (!search.trim()) return true;
       const q = search.toLowerCase();
       return (
@@ -487,6 +492,17 @@ export function AdminOfferLettersView({
           <option value="draft">Draft</option>
           <option value="revoked">Revoked</option>
         </select>
+
+        <select
+          aria-label="Filter by mail status"
+          value={mailFilter}
+          onChange={(e) => setMailFilter(e.target.value as "ALL" | "sent" | "not_sent")}
+          className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700"
+        >
+          <option value="ALL">All Mail Status</option>
+          <option value="sent">Mail Sent</option>
+          <option value="not_sent">Mail Not Sent</option>
+        </select>
         <button
           type="button"
           onClick={() => setOnlyMultiEmail((v) => !v)}
@@ -547,6 +563,16 @@ export function AdminOfferLettersView({
                     >
                       <CheckCircle2 className="h-2.5 w-2.5" />
                       {lifecycle}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        rec.emailStatus === "Sent"
+                          ? "bg-sky-50 text-sky-700 border border-sky-200"
+                          : "bg-amber-50 text-amber-700 border border-amber-200"
+                      }`}
+                    >
+                      <Mail className="h-2.5 w-2.5" />
+                      {rec.emailStatus === "Sent" ? "Mail Sent" : "Mail Not Sent"}
                     </span>
                     <span className="text-[11px] text-neutral-400">Issued {rec.issuedDate}</span>
                   </div>

@@ -177,4 +177,45 @@ describe("Intern Announcements (Admin -> All & New Interns)", () => {
     expect(portalLink.href).toBe("https://www.crearemind.in/intern");
     expect(portalLink.target).toBe("_blank");
   });
+
+  it("records a view when an intern opens Announcements and displays the view count to Admin", async () => {
+    const { unmount: unmountAdmin1 } = render(
+      <AdminInternAnnouncementsView adminName="Gowthaman PR" />
+    );
+
+    const input = screen.getByPlaceholderText(/Type an announcement message for all interns/i);
+    fireEvent.change(input, { target: { value: "Standup at 11 AM sharp." } });
+    fireEvent.click(screen.getByRole("button", { name: /^Send$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Standup at 11 AM sharp.")).toBeTruthy();
+    });
+    unmountAdmin1();
+
+    const snap = await fetchInternWorkspaceSnapshot();
+    const { unmount: unmountIntern } = render(
+      <InternAnnouncementsView
+        announcements={snap.announcements}
+        onMarkRead={() => {}}
+        viewerEmail="intern1@example.com"
+        viewerName="Intern One"
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        mockRows.current.some((r) => r.resource_type === "intern_announcement_view")
+      ).toBe(true);
+    });
+    unmountIntern();
+
+    render(<AdminInternAnnouncementsView adminName="Gowthaman PR" />);
+    const viewBtn = await waitFor(() =>
+      screen.getByRole("button", { name: /1 view$/i })
+    );
+    expect(viewBtn).toBeTruthy();
+
+    fireEvent.click(viewBtn);
+    expect(screen.getByText(/Intern One \(intern1@example\.com\)/i)).toBeTruthy();
+  });
 });

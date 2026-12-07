@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleSendOfferLetterRequest } from "./lib/server-email";
+import { handleDbStatusRequest } from "./lib/server-db-status";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -86,6 +87,9 @@ export default {
     try {
       if (url.pathname === "/api/send-offer-letter") {
         return withSecurityHeaders(await handleSendOfferLetterRequest(request, env), url);
+      }
+      if (url.pathname === "/api/db-status") {
+        return withSecurityHeaders(await handleDbStatusRequest(request, env), url);
       }
 
       const handler = await getServerEntry();

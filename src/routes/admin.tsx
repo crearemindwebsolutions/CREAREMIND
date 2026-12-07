@@ -87,6 +87,7 @@ import {
   Moon,
   Flag,
   Megaphone,
+  Database,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion, useAnimate, useReducedMotion } from "motion/react";
 import {
@@ -138,6 +139,7 @@ import { AdminSeoView } from "@/components/admin/AdminSeoView";
 import { AdminLogsView } from "@/components/admin/AdminLogsView";
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
 import { AdminInternAnnouncementsView } from "@/components/admin/AdminInternAnnouncementsView";
+import { AdminDatabaseStatusView } from "@/components/admin/AdminDatabaseStatusView";
 import { buildInternAccountsForUser } from "@/lib/intern-data";
 import { AdminInternApplicationsView } from "@/components/admin/AdminInternApplicationsView";
 import { AdminManageDomainsView } from "@/components/admin/AdminManageDomainsView";
@@ -220,6 +222,7 @@ type AdminTab =
   | "seo"
   | "users"
   | "logs"
+  | "database"
   | "media"
   | "services"
   | "stream"
@@ -1235,6 +1238,7 @@ function AdminPage() {
         { id: "seo", label: "SEO & Search Console", icon: Search },
         { id: "users", label: "User Management", icon: Users, count: usersList.length },
         { id: "logs", label: "Admin Activity Logs", icon: Activity },
+        { id: "database", label: "Database Status", icon: Database },
       ],
     },
     {
@@ -1661,6 +1665,8 @@ function AdminPage() {
           {/* TAB: ADMIN AUDIT LOGS                                       */}
           {/* ============================================================ */}
           {activeTab === "logs" && <AdminLogsView />}
+
+          {activeTab === "database" && <AdminDatabaseStatusView />}
 
           {/* ============================================================ */}
           {/* TAB: CLIENT INQUIRIES & CALLBACK REQUESTS (NEW SECTION)      */}

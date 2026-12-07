@@ -147,11 +147,26 @@ export const DEFAULT_INTERN_PANEL_CONFIG: InternPanelConfig = {
   updatedAt: 0,
 };
 
+export interface AnnouncementViewerInfo {
+  email: string;
+  name?: string;
+  updatedAt?: number;
+}
+
+export interface CloudAnnouncementViewRecord {
+  id: string;
+  email: string;
+  name?: string;
+  viewedIds: string[];
+  updatedAt: number;
+}
+
 export interface InternWorkspaceSnapshot {
   tasks: CloudInternTask[];
   projects: CloudInternProject[];
   schedule: CloudScheduleItem[];
   announcements: CloudAnnouncementItem[];
+  announcementViews: Record<string, AnnouncementViewerInfo[]>;
   attendance: CloudAttendanceDay[];
   resources: CloudResourceItem[];
   leaveRequests: CloudInternLeaveRequest[];
@@ -165,6 +180,7 @@ const INTERN_RESOURCE_TYPES = [
   "intern_project",
   "intern_schedule",
   "intern_announcement",
+  "intern_announcement_view",
   "intern_attendance",
   "intern_resource",
   "intern_leave",
@@ -239,6 +255,7 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
       projects: [],
       schedule: [],
       announcements: [],
+      announcementViews: {},
       attendance: [],
       resources: [...INITIAL_RESOURCES],
       leaveRequests: [],
@@ -262,6 +279,7 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
     const rawProjects: CloudInternProject[] = [];
     const rawSchedule: CloudScheduleItem[] = [];
     const rawAnnouncements: CloudAnnouncementItem[] = [];
+    const rawAnnouncementViews: CloudAnnouncementViewRecord[] = [];
     const rawAttendance: (CloudAttendanceDay & { id: string })[] = [];
     const rawResources: CloudResourceItem[] = [];
     const rawLeaveRequests: CloudInternLeaveRequest[] = [];
@@ -286,6 +304,15 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
             break;
           case "intern_announcement":
             if (parsed?.id) rawAnnouncements.push(parsed);
+            break;
+          case "intern_announcement_view":
+            if (parsed?.email && Array.isArray(parsed.viewedIds)) {
+              rawAnnouncementViews.push({
+                ...parsed,
+                id: String(parsed.email).trim().toLowerCase(),
+                email: String(parsed.email).trim().toLowerCase(),
+              });
+            }
             break;
           case "intern_attendance":
             if (parsed?.email && parsed?.date) {
@@ -348,6 +375,19 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
     } else {
       snapshot.announcements = getStoredGlobalAnnouncements();
     }
+    const dedupedViews = dedupeById(rawAnnouncementViews);
+    const viewsMap: Record<string, AnnouncementViewerInfo[]> = {};
+    for (const v of dedupedViews) {
+      for (const annId of v.viewedIds || []) {
+        if (!viewsMap[annId]) viewsMap[annId] = [];
+        viewsMap[annId].push({
+          email: v.email,
+          name: v.name,
+          updatedAt: v.updatedAt,
+        });
+      }
+    }
+    snapshot.announcementViews = viewsMap;
     snapshot.attendance = dedupeById(rawAttendance).map(({ id: _id, ...rest }) => rest);
     snapshot.leaveRequests = dedupeById(rawLeaveRequests);
     snapshot.activities = dedupeById(rawActivities);
@@ -455,6 +495,48 @@ export async function deleteCloudAnnouncement(itemId: string): Promise<boolean> 
     isDeleted: true,
     updatedAt: Date.now(),
   });
+}
+
+export async function recordCloudAnnouncementViews(
+  viewerEmail: string,
+  viewerName: string | undefined,
+  announcementIds: string[]
+): Promise<boolean> {
+  const cleanEmail = viewerEmail.trim().toLowerCase();
+  if (!cleanEmail || announcementIds.length === 0) return false;
+
+  const storageKey = `creare_ann_views_sent_${cleanEmail}`;
+  let existingIds: string[] = [];
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) existingIds = parsed;
+      }
+    } catch {}
+  }
+
+  const existingSet = new Set(existingIds);
+  const hasNew = announcementIds.some((id) => id && !existingSet.has(id));
+  if (!hasNew) return false;
+
+  const mergedIds = Array.from(new Set([...existingIds, ...announcementIds.filter(Boolean)]));
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(mergedIds));
+    } catch {}
+  }
+
+  const key = `CREARE_ANN_VIEW_${cleanEmail.replace(/[^a-z0-9]/g, "_")}`;
+  const payload: CloudAnnouncementViewRecord = {
+    id: cleanEmail,
+    email: cleanEmail,
+    name: viewerName,
+    viewedIds: mergedIds,
+    updatedAt: Date.now(),
+  };
+  return upsertMediaRecord("intern_announcement_view", key, cleanEmail, payload);
 }
 
 export async function saveCloudAttendance(day: CloudAttendanceDay): Promise<boolean> {

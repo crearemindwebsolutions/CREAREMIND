@@ -490,6 +490,41 @@ export async function updateOfferLetterStatus(
   return updated;
 }
 
+export async function updateOfferLetterEmailStatus(
+  id: string,
+  emailStatus: OfferLetterRecord["emailStatus"]
+): Promise<OfferLetterRecord | null> {
+  const list = getStoredOfferLetters();
+  const target = list.find((o) => o.id === id) || (await fetchOfferLetterById(id));
+  if (!target) return null;
+
+  const updated: OfferLetterRecord = {
+    ...target,
+    emailStatus,
+    timestamp: Date.now(),
+  };
+
+  const nextList = [updated, ...list.filter((o) => o.id !== id)];
+  saveStoredOfferLetters(nextList);
+
+  try {
+    const pubId = `CREARE_OFFER_${updated.id}`;
+    try {
+      const delQuery = supabasePublic.from("media").delete?.();
+      if (delQuery?.eq) await delQuery.eq("public_id", pubId);
+    } catch {}
+    await supabasePublic.from("media").insert({
+      public_id: pubId,
+      resource_type: "intern_offer_letter",
+      url: JSON.stringify(updated),
+      original_filename: updated.candidateEmail,
+    });
+  } catch (err) {
+    console.warn("Failed to update offer letter email status in cloud:", err);
+  }
+  return updated;
+}
+
 export async function reviseOfferLetter(
   previous: OfferLetterRecord,
   updates: Partial<IssueOfferLetterInput>,
