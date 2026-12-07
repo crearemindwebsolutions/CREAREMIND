@@ -344,7 +344,7 @@ function getResumeLocalCache(publicId: string): string | null {
   }
 }
 
-/** Uploads an applicant's resume (PDF/DOC/DOCX up to 5 MB) directly to Supabase so it never hits Cloudinary PDF ACL blocks. */
+/** Records lightweight resume metadata without bloating Postgres with multi-MB base64 blobs. */
 export async function uploadInternResume(
   file: File
 ): Promise<{ resumeUrl: string; resumeFilename: string }> {
@@ -356,20 +356,26 @@ export async function uploadInternResume(
     throw new Error("Resume file must be under 5 MB.");
   }
 
-  const dataUrl = await readFileAsDataUrl(file);
   const publicId = `CREARE_RESUME_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-  saveResumeLocalCache(publicId, dataUrl);
+  // Store only lightweight metadata in Supabase to keep database usage minimal
+  const metadataPayload = JSON.stringify({
+    stored: "metadata_only",
+    filename: file.name,
+    sizeBytes: file.size,
+    type: file.type || ext,
+  });
 
   const { error } = await supabasePublic.from("media").insert({
     public_id: publicId,
     resource_type: "intern_resume",
-    url: dataUrl,
+    url: metadataPayload,
+    bytes: file.size,
     original_filename: file.name,
   });
 
   if (error) {
-    console.warn("Supabase resume insert warning:", error.message);
+    console.warn("Supabase resume metadata warning:", error.message);
   }
 
   return {
@@ -401,6 +407,18 @@ export async function openOrDownloadResume(
         throw new Error("Resume file could not be loaded from storage.");
       }
       resolvedUrl = data[0].url;
+      if (resolvedUrl.startsWith("{")) {
+        try {
+          const meta = JSON.parse(resolvedUrl) as { stored?: string; filename?: string; sizeBytes?: number };
+          if (meta.stored === "metadata_only") {
+            throw new Error(
+              `Resume "${meta.filename || filename || "file"}" was stored as lightweight metadata (${Math.round((meta.sizeBytes || 0) / 1024)} KB) to optimize database storage.`
+            );
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message.includes("lightweight metadata")) throw err;
+        }
+      }
       saveResumeLocalCache(publicId, resolvedUrl);
     }
   }
