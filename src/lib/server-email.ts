@@ -448,10 +448,10 @@ export async function handleSyncOfferEmailStatusRequest(
     }
 
     const supaRes = await fetch(
-      `${supabaseUrl.replace(/\/$/, "")}/rest/v1/media?resource_type=eq.intern_offer_letter&select=id,url&limit=1000`,
+      `${supabaseUrl.replace(/\/$/, "")}/rest/v1/media?resource_type=eq.intern_offer_letter&select=*&limit=1000`,
       { headers: { apikey: supabaseKey } }
     );
-    const rows = (await supaRes.json().catch(() => null)) as Array<{ id: string; url: string }> | null;
+    const rows = (await supaRes.json().catch(() => null)) as Array<Record<string, unknown>> | null;
     if (!supaRes.ok || !Array.isArray(rows)) {
       return Response.json(
         { ok: false, reason: "Failed to load offer letters from Supabase" } satisfies ResendSyncResult,
@@ -466,7 +466,7 @@ export async function handleSyncOfferEmailStatusRequest(
     for (const row of rows) {
       let rec: Record<string, unknown>;
       try {
-        rec = JSON.parse(row.url || "{}") as Record<string, unknown>;
+        rec = JSON.parse(String(row.url || "{}")) as Record<string, unknown>;
       } catch {
         continue;
       }
@@ -483,19 +483,33 @@ export async function handleSyncOfferEmailStatusRequest(
         continue;
       }
 
-      const patchRes = await fetch(
-        `${supabaseUrl.replace(/\/$/, "")}/rest/v1/media?id=eq.${encodeURIComponent(row.id)}`,
+      const rowId = String(row.id || "");
+      const delRes = await fetch(
+        `${supabaseUrl.replace(/\/$/, "")}/rest/v1/media?id=eq.${encodeURIComponent(rowId)}`,
         {
-          method: "PATCH",
-          headers: {
-            apikey: supabaseKey,
-            "Content-Type": "application/json",
-            Prefer: "return=minimal",
-          },
-          body: JSON.stringify({ url: JSON.stringify({ ...rec, emailStatus: "Sent" }) }),
+          method: "DELETE",
+          headers: { apikey: supabaseKey },
         }
       );
-      if (patchRes.ok) updated++;
+      if (!delRes.ok) continue;
+
+      const insertPayload: Record<string, unknown> = {
+        ...row,
+        url: JSON.stringify({ ...rec, emailStatus: "Sent" }),
+      };
+      delete insertPayload.id;
+      delete insertPayload.created_at;
+
+      const insRes = await fetch(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/media`, {
+        method: "POST",
+        headers: {
+          apikey: supabaseKey,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify(insertPayload),
+      });
+      if (insRes.ok) updated++;
     }
 
     return Response.json(
