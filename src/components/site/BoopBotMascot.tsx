@@ -646,7 +646,7 @@ export function BoopBotMascot({
             }
           }
           lastNearMoveMs = nowMs;
-          if (nearMoveMs >= 3000) {
+          if (nearMoveMs >= 2000) {
             triggerBlushMode(nowMs);
             nearMoveMs = 0;
           }
