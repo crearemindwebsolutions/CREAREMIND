@@ -267,18 +267,10 @@ function RootThemedShell() {
   const isHome = pathname === "/";
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isInternRoute = pathname === "/intern" || pathname.startsWith("/intern/");
-  const isProfileRoute = pathname === "/profile" || pathname.startsWith("/profile/");
-  const isStandaloneApp = isAdminRoute || isInternRoute || isProfileRoute;
+  const isStandaloneApp = isAdminRoute || isInternRoute;
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    if (isProfileRoute) {
-      document.documentElement.classList.remove("dark");
-      document.documentElement.style.setProperty("background-color", "#F5F5F5", "important");
-      document.body.style.setProperty("background-color", "#F5F5F5", "important");
-      document.body.style.setProperty("color", "#171717", "important");
-      return;
-    }
     if (isStandaloneApp) return;
 
     document.documentElement.classList.add("dark");
