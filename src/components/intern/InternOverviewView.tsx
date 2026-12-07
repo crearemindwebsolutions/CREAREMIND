@@ -506,7 +506,6 @@ export function InternOverviewView({
           mobileSlot={
             <InternMascotBot
               internName={profile.name}
-              hasTasks={totalTasks > 0}
               compact
             />
           }
@@ -571,7 +570,6 @@ export function InternOverviewView({
               <li className="py-3 text-center">
                 <InternMascotBot
                   internName={profile.name}
-                  hasTasks={false}
                 />
                 <p className="mt-1 text-xs text-[var(--fy-faint)]">
                   No tasks assigned yet.

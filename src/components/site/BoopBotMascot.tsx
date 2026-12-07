@@ -267,6 +267,68 @@ const EXPRESSIONS: ExprSpec[] = [
       extrasEl.innerHTML = `<circle cx="14" cy="24" r="4" fill="none" stroke="#38bdf8" stroke-width="3"/>`;
     },
   },
+  {
+    id: "programming",
+    color: "#38bdf8",
+    antennaSpeed: 1.8,
+    tilt: 2,
+    render(leftEl, rightEl, extrasEl) {
+      leftEl.innerHTML = `<text x="0" y="7" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-weight="800" font-size="22">&lt;/&gt;</text>`;
+      rightEl.innerHTML = `<text x="0" y="6" text-anchor="middle" fill="#34d399" font-family="monospace" font-weight="800" font-size="18">{js}</text>`;
+      extrasEl.innerHTML = `
+        <rect data-code="1" x="-36" y="16" width="42" height="4.5" rx="2.2" fill="#818cf8"/>
+        <rect x="12" y="16" width="24" height="4.5" rx="2.2" fill="#38bdf8" opacity="0.65"/>
+        <rect x="-26" y="25" width="52" height="3.5" rx="1.7" fill="#475569"/>
+      `;
+    },
+  },
+  {
+    id: "reading",
+    color: "#a5b4fc",
+    antennaSpeed: 0.9,
+    tilt: -3,
+    render(leftEl, rightEl, extrasEl) {
+      const eye = `
+        <g data-read-eye="1">
+          <rect x="-11" y="-14" width="22" height="28" rx="11" fill="#a5b4fc"/>
+          <circle cx="-3" cy="-5" r="4" fill="#eef2ff"/>
+        </g>`;
+      leftEl.innerHTML = eye;
+      rightEl.innerHTML = eye;
+      extrasEl.innerHTML = `
+        <path d="M -26 20 Q -13 13 0 20 Q 13 13 26 20 L 26 32 Q 13 26 0 32 Q -13 26 -26 32 Z" fill="#f8fafc" opacity="0.92"/>
+        <line x1="0" y1="20" x2="0" y2="32" stroke="#64748b" stroke-width="2"/>
+      `;
+    },
+  },
+  {
+    id: "student",
+    color: "#fbbf24",
+    antennaSpeed: 1.5,
+    tilt: 4,
+    render(leftEl, rightEl, extrasEl) {
+      const eye = `
+        <circle cx="0" cy="0" r="14" fill="#93c5fd"/>
+        <circle cx="-4" cy="-5" r="4.5" fill="#ffffff"/>
+      `;
+      leftEl.innerHTML = eye;
+      rightEl.innerHTML = eye;
+      extrasEl.innerHTML = `
+        <polygon points="0,-36 30,-26 0,-18 -30,-26" fill="#fbbf24" stroke="#fef08a" stroke-width="1.5"/>
+        <rect x="-14" y="-21" width="28" height="6" rx="2" fill="#d97706"/>
+        <path d="M -10 21 Q 0 29 10 21" fill="none" stroke="#fbbf24" stroke-width="4" stroke-linecap="round"/>
+      `;
+    },
+  },
+];
+
+const INTERN_EXPRESSIONS: ExprSpec[] = [
+  EXPRESSIONS[0], // happy
+  ...EXPRESSIONS.slice(-3), // programming, reading, student
+  EXPRESSIONS[5], // sleepy
+  EXPRESSIONS[7], // thinking
+  EXPRESSIONS[2], // excited
+  EXPRESSIONS[9], // curious
 ];
 
 const ANGRY_EXPR: ExprSpec = {
@@ -310,7 +372,20 @@ const BLUSH_EXPR: ExprSpec = {
   },
 };
 
-export function BoopBotMascot() {
+export interface BoopBotMascotProps {
+  variant?: "default" | "intern";
+  sizeClassName?: string;
+  /** Initial happy-hold duration in seconds before auto-cycling (default 2.8s, 4.0s for intern). */
+  initialHoldSec?: number;
+}
+
+export function BoopBotMascot({
+  variant = "default",
+  sizeClassName,
+  initialHoldSec,
+}: BoopBotMascotProps = {}) {
+  const activeExpressions = variant === "intern" ? INTERN_EXPRESSIONS : EXPRESSIONS;
+  const firstCycleHold = initialHoldSec ?? (variant === "intern" ? 4.0 : 2.8);
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const stageRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<SVGGElement>(null);
@@ -382,6 +457,7 @@ export function BoopBotMascot() {
 
     let exprIndex = 0;
     let cycleTimer = 0;
+    let isInitialHold = true;
     let pointerNormX = 0;
     let pointerNormY = 0;
     let lastBlinkTime = 0;
@@ -511,8 +587,8 @@ export function BoopBotMascot() {
     };
 
     const applyExpression = (idx: number, bounce = true) => {
-      exprIndex = (idx + EXPRESSIONS.length) % EXPRESSIONS.length;
-      const expr = EXPRESSIONS[exprIndex];
+      exprIndex = (idx + activeExpressions.length) % activeExpressions.length;
+      const expr = activeExpressions[exprIndex];
       expr.render(eyeLeft, eyeRight, visorExtras);
       if (bounce) {
         springs.squash.impulse(1.4);
@@ -662,13 +738,16 @@ export function BoopBotMascot() {
     stage.addEventListener("touchend", onTouchEndStage, { passive: true });
     stage.addEventListener("touchcancel", onTouchEndStage, { passive: true });
 
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        visible = !!entry?.isIntersecting;
-      },
-      { rootMargin: "120px" }
-    );
-    io.observe(stage);
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            ([entry]) => {
+              visible = !!entry?.isIntersecting;
+            },
+            { rootMargin: "120px" }
+          )
+        : null;
+    io?.observe(stage);
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -695,12 +774,14 @@ export function BoopBotMascot() {
           applyExpression(0, true);
         }
 
-        const expr = isAngry ? ANGRY_EXPR : isBlushing ? BLUSH_EXPR : EXPRESSIONS[exprIndex];
+        const expr = isAngry ? ANGRY_EXPR : isBlushing ? BLUSH_EXPR : activeExpressions[exprIndex];
 
         if (!isAngry && !isBlushing) {
           cycleTimer += dt;
-          if (cycleTimer >= 2.8) {
+          const threshold = isInitialHold ? firstCycleHold : variant === "intern" ? 3.8 : 2.8;
+          if (cycleTimer >= threshold) {
             cycleTimer = 0;
+            isInitialHold = false;
             applyExpression(exprIndex + 1, true);
           }
         }
@@ -800,6 +881,17 @@ export function BoopBotMascot() {
             z2.setAttribute("y", (-22 - f2).toFixed(1));
             z2.setAttribute("opacity", (1 - f2 / 14).toFixed(2));
           }
+        } else if (expr.id === "reading") {
+          const offset = Math.sin(elapsed * 2.8) * 5;
+          eyesWrapper.querySelectorAll("[data-read-eye]").forEach((el) => {
+            el.setAttribute("transform", `translate(${offset.toFixed(1)}, 0)`);
+          });
+        } else if (expr.id === "programming") {
+          const bar = visorExtras.querySelector<SVGRectElement>('[data-code="1"]');
+          if (bar) {
+            const w = 28 + 18 * (0.5 + 0.5 * Math.sin(elapsed * 5));
+            bar.setAttribute("width", w.toFixed(1));
+          }
         } else if (expr.id === "thinking") {
           for (let i = 1; i <= 3; i++) {
             const dot = visorExtras.querySelector<SVGCircleElement>(`[data-load="${i}"]`);
@@ -835,7 +927,7 @@ export function BoopBotMascot() {
 
     return () => {
       cancelAnimationFrame(rafId);
-      io.disconnect();
+      io?.disconnect();
       window.removeEventListener("pointermove", onPointerMove);
       stage.removeEventListener("pointerenter", onPointerEnter);
       stage.removeEventListener("pointerdown", onPointerDown);
@@ -849,7 +941,7 @@ export function BoopBotMascot() {
         audioCtx.close().catch(() => {});
       }
     };
-  }, []);
+  }, [variant, firstCycleHold]);
 
   const bodyShellId = `boop-shell-${uid}`;
   const bodyRimId = `boop-rim-${uid}`;
@@ -869,7 +961,9 @@ export function BoopBotMascot() {
     >
       <svg
         viewBox="0 0 400 400"
-        className="relative z-10 h-auto w-full max-w-[260px] max-h-[260px] sm:max-w-[450px] sm:max-h-[440px] overflow-visible drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]"
+        className={`relative z-10 h-auto w-full overflow-visible drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)] ${
+          sizeClassName || "max-w-[260px] max-h-[260px] sm:max-w-[450px] sm:max-h-[440px]"
+        }`}
         role="img"
         aria-label="BOOP-01 animated robot mascot"
       >
