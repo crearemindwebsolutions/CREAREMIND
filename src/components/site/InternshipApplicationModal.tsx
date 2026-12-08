@@ -61,20 +61,24 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
   );
 
   useEffect(() => {
+    if (!isOpen) return;
     let active = true;
     Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()])
       .then(([doms, apps]) => {
         if (!active) return;
         setManagedDomains(doms);
         setAllApplications(apps);
-        const activeEmail = (email || user?.email || "").trim().toLowerCase();
-        setAppliedDomains(activeEmail ? getUserAppliedDomains(activeEmail, apps) : []);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [email, user?.email, isOpen]);
+  }, [user?.email, isOpen]);
+
+  useEffect(() => {
+    const activeEmail = (email || user?.email || "").trim().toLowerCase();
+    setAppliedDomains(activeEmail ? getUserAppliedDomains(activeEmail, allApplications) : []);
+  }, [email, user?.email, allApplications]);
 
   useEffect(() => {
     if (user?.email && !email) {
@@ -140,6 +144,7 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
         joinedWhatsApp,
       });
       setSubmittedId(res.application.id);
+      setAllApplications((prev) => [res.application, ...prev]);
       setAppliedDomains((prev) =>
         prev.some((d) => normalizeDomain(d) === normalizeDomain(domain))
           ? prev

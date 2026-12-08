@@ -101,9 +101,6 @@ function InternshipApplyPage() {
           if (!active) return;
           setManagedDomains(doms);
           setAllApplications(apps);
-          const activeEmail = (email || user?.email || "").trim().toLowerCase();
-          const userApplied = activeEmail ? getUserAppliedDomains(activeEmail, apps) : [];
-          setAppliedDomains(userApplied);
 
           // Pre-select domain from ?domain=... if valid & open, or clear stale unavailable selection
           setDomain((prev) => {
@@ -112,8 +109,7 @@ function InternshipApplyPage() {
             const match = doms.find((d) => normalizeDomain(d.name) === normalizeDomain(candidate));
             if (!match) return "";
             const avail = getDomainAvailability(match.name, doms, apps);
-            const already = userApplied.some((a) => normalizeDomain(a) === normalizeDomain(match.name));
-            if (!avail.isOpen || avail.isFull || already) return "";
+            if (!avail.isOpen || avail.isFull) return "";
             return match.name;
           });
         })
@@ -122,10 +118,16 @@ function InternshipApplyPage() {
 
     syncDomainsAndApps();
 
-    const handleDomainEvent = () => syncDomainsAndApps();
+    const handleDomainEvent = (e: Event) => {
+      const detail = (e as CustomEvent<ManagedInternDomain[] | undefined>).detail;
+      setManagedDomains(Array.isArray(detail) && detail.length ? detail : getStoredManagedDomains());
+    };
     const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key.includes("managed_intern_domains") || e.key.includes("intern")) {
-        syncDomainsAndApps();
+      if (!e.key || e.key.includes("managed_intern_domains")) {
+        setManagedDomains(getStoredManagedDomains());
+      }
+      if (!e.key || e.key.includes("creare_internship_applications")) {
+        setAllApplications(getStoredApplications());
       }
     };
 
@@ -138,7 +140,18 @@ function InternshipApplyPage() {
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
     };
-  }, [email, user?.email]);
+  }, [user?.email]);
+
+  useEffect(() => {
+    const activeEmail = (email || user?.email || "").trim().toLowerCase();
+    const userApplied = activeEmail ? getUserAppliedDomains(activeEmail, allApplications) : [];
+    setAppliedDomains(userApplied);
+    setDomain((prev) => {
+      if (!prev) return "";
+      const already = userApplied.some((a) => normalizeDomain(a) === normalizeDomain(prev));
+      return already ? "" : prev;
+    });
+  }, [email, user?.email, allApplications]);
 
   useEffect(() => {
     if (user?.email && !email) {
@@ -223,6 +236,7 @@ function InternshipApplyPage() {
         resumeFilename: resumeFilename || undefined,
       });
       setSubmittedAppId(res.application.id);
+      setAllApplications((prev) => [res.application, ...prev]);
       setAppliedDomains((prev) =>
         prev.some((d) => normalizeDomain(d) === normalizeDomain(domain))
           ? prev
@@ -800,13 +814,18 @@ function InternshipApplyPage() {
 
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || uploadingResume}
                     className="inline-flex items-center gap-2 rounded-xl bg-[#0F2744] hover:bg-[#16365e] px-7 py-3.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-60 cursor-pointer"
                   >
                     {submitting ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Submitting Application...
+                      </>
+                    ) : uploadingResume ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Uploading Resume...
                       </>
                     ) : (
                       <>

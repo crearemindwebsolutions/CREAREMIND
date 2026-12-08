@@ -7,7 +7,24 @@ import {
 import {
   fetchManagedDomainsFromCloud,
   getDomainAvailability,
+  getStoredManagedDomains,
 } from "@/lib/intern-domains";
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label = "Request"): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 const DELETED_APPS_KEY = "creare_deleted_intern_apps";
 
@@ -142,38 +159,17 @@ export async function submitInternshipApplication(
   }
 
   try {
-    const { data: cloudRows } = await supabasePublic
-      .from("media")
-      .select("url")
-      .eq("resource_type", "internship_application")
-      .eq("original_filename", emailLower)
-      .order("created_at", { ascending: false });
-
-    if (Array.isArray(cloudRows)) {
-      const seenCloudIds = new Set<string>();
-      const latestCloudApps: InternshipApplication[] = [];
-      for (const row of cloudRows) {
-        if (!row.url) continue;
-        try {
-          const parsed = JSON.parse(row.url) as InternshipApplication;
-          if (parsed?.id && !seenCloudIds.has(parsed.id)) {
-            seenCloudIds.add(parsed.id);
-            if (!parsed.isDeleted) latestCloudApps.push(parsed);
-          }
-        } catch {}
-      }
-      if (hasUserAppliedForDomain(emailLower, domainTrimmed, latestCloudApps)) {
-        throw new Error(
-          `You have already applied for ${domainTrimmed}. Please select a different domain.`
-        );
-      }
+    // Single parallel pre-check with a bounded timeout so slow networks never hang submission
+    const [managedDomains, allCloudApps] = await withTimeout(
+      Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()]),
+      4500,
+      "Availability check"
+    );
+    if (hasUserAppliedForDomain(emailLower, domainTrimmed, allCloudApps)) {
+      throw new Error(
+        `You have already applied for ${domainTrimmed}. Please select a different domain.`
+      );
     }
-
-    // Check managed domain availability (open/paused & maxApplications slot cap)
-    const [managedDomains, allCloudApps] = await Promise.all([
-      fetchManagedDomainsFromCloud(),
-      fetchApplicationsFromCloud(),
-    ]);
     const availability = getDomainAvailability(domainTrimmed, managedDomains, allCloudApps);
     if (!availability.isOpen) {
       throw new Error(
@@ -193,6 +189,18 @@ export async function submitInternshipApplication(
         err.message.includes("currently paused"))
     ) {
       throw err;
+    }
+    // Fallback to local cached domain availability if cloud pre-check timed out
+    const localAvail = getDomainAvailability(domainTrimmed, getStoredManagedDomains(), current);
+    if (!localAvail.isOpen) {
+      throw new Error(
+        `Applications for ${domainTrimmed} are currently paused. Please choose another domain.`
+      );
+    }
+    if (localAvail.isFull) {
+      throw new Error(
+        `Slots filled for ${domainTrimmed} (${localAvail.currentCount}/${localAvail.maxApplications}). Please choose another domain.`
+      );
     }
   }
 
@@ -220,14 +228,20 @@ export async function submitInternshipApplication(
   // Local cache
   saveStoredApplications([application, ...current]);
 
-  // Supabase cloud sync
+  // Supabase cloud sync (bounded timeout so submit never hangs)
   try {
-    await supabasePublic.from("media").insert({
-      public_id: `CREARE_INTERN_APP_${id}`,
-      resource_type: "internship_application",
-      url: JSON.stringify(application),
-      original_filename: application.email,
-    });
+    await withTimeout(
+      Promise.resolve(
+        supabasePublic.from("media").insert({
+          public_id: `CREARE_INTERN_APP_${id}`,
+          resource_type: "internship_application",
+          url: JSON.stringify(application),
+          original_filename: application.email,
+        })
+      ),
+      8000,
+      "Application save"
+    );
   } catch (err) {
     console.warn("Failed to persist internship application to cloud:", err);
   }

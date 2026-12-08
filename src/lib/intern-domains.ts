@@ -45,11 +45,13 @@ export function getStoredManagedDomains(): ManagedInternDomain[] {
   return buildDefaultManagedDomains();
 }
 
-export function saveStoredManagedDomains(domains: ManagedInternDomain[]): void {
+export function saveStoredManagedDomains(domains: ManagedInternDomain[], emitEvent = true): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(domains));
-    window.dispatchEvent(new CustomEvent(MANAGED_DOMAINS_EVENT, { detail: domains }));
+    if (emitEvent) {
+      window.dispatchEvent(new CustomEvent(MANAGED_DOMAINS_EVENT, { detail: domains }));
+    }
   } catch {}
 }
 
@@ -65,7 +67,7 @@ export async function fetchManagedDomainsFromCloud(): Promise<ManagedInternDomai
     if (!error && Array.isArray(data) && data[0]?.url) {
       const parsed = JSON.parse(data[0].url) as ManagedInternDomain[];
       if (Array.isArray(parsed)) {
-        saveStoredManagedDomains(parsed);
+        saveStoredManagedDomains(parsed, false);
         return parsed;
       }
     }
