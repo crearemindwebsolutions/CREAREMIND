@@ -96,7 +96,7 @@ function checkEmailRateLimit(actorEmail: string): boolean {
 }
 
 /** Verifies the caller's Supabase Bearer JWT and ensures they have Admin / Super Admin privileges. */
-async function verifyAdminRequest(
+export async function verifyAdminRequest(
   request: Request,
   env?: unknown
 ): Promise<{ authorized: true; email: string } | { authorized: false; status: number; reason: string }> {
@@ -121,6 +121,7 @@ async function verifyAdminRequest(
         apikey: supabaseKey,
         Authorization: `Bearer ${token}`,
       },
+      signal: AbortSignal.timeout(10000),
     });
     if (!userRes.ok) {
       return { authorized: false, status: 401, reason: "Invalid or expired session token" };
@@ -387,7 +388,8 @@ export async function handleSyncOfferEmailStatusRequest(
     readEnvValue(env, "VITE_SUPABASE_PUBLISHABLE_KEY") ||
     readEnvValue(env, "SUPABASE_PUBLISHABLE_KEY") ||
     readEnvValue(env, "VITE_SUPABASE_ANON_KEY") ||
-    readEnvValue(env, "SUPABASE_ANON_KEY");
+    readEnvValue(env, "SUPABASE_ANON_KEY") ||
+    "sb_publishable_ZmMlJ_8pgLPd6Z98kaqSzA_3BgAglY5";
 
   if (!supabaseKey) {
     return Response.json(
@@ -484,32 +486,19 @@ export async function handleSyncOfferEmailStatusRequest(
       }
 
       const rowId = String(row.id || "");
-      const delRes = await fetch(
+      const patchRes = await fetch(
         `${supabaseUrl.replace(/\/$/, "")}/rest/v1/media?id=eq.${encodeURIComponent(rowId)}`,
         {
-          method: "DELETE",
-          headers: { apikey: supabaseKey },
+          method: "PATCH",
+          headers: {
+            apikey: supabaseKey,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify({ url: JSON.stringify({ ...rec, emailStatus: "Sent" }) }),
         }
       );
-      if (!delRes.ok) continue;
-
-      const insertPayload: Record<string, unknown> = {
-        ...row,
-        url: JSON.stringify({ ...rec, emailStatus: "Sent" }),
-      };
-      delete insertPayload.id;
-      delete insertPayload.created_at;
-
-      const insRes = await fetch(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/media`, {
-        method: "POST",
-        headers: {
-          apikey: supabaseKey,
-          "Content-Type": "application/json",
-          Prefer: "return=minimal",
-        },
-        body: JSON.stringify(insertPayload),
-      });
-      if (insRes.ok) updated++;
+      if (patchRes.ok) updated++;
     }
 
     return Response.json(

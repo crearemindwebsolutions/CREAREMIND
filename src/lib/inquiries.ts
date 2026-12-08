@@ -175,7 +175,6 @@ export async function submitContactInquiry(data: {
   // 1b. Persist to Supabase cloud storage so all admin devices receive it in real-time
   try {
     const inqKey = `CREARE_INQUIRY_${record.id}`;
-    await supabasePublic.from("media").delete().eq("public_id", inqKey);
     await supabasePublic.from("media").insert({
       public_id: inqKey,
       resource_type: "client_inquiry",
@@ -228,6 +227,7 @@ export async function submitContactInquiry(data: {
         Accept: "application/json",
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(8000),
     });
 
     if (response.ok) {

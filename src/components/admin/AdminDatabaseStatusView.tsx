@@ -14,6 +14,7 @@ import {
   Layers,
 } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
 import type { ServerDbStatusResponse } from "@/lib/server-db-status";
 
@@ -76,7 +77,15 @@ export function AdminDatabaseStatusView() {
 
     // 1. Try server-side Management API endpoint first (exact DB size, auth users, & API counts)
     try {
-      const apiRes = await fetch("/api/db-status");
+      let accessToken = "";
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        accessToken = sessionData.session?.access_token || "";
+      } catch {}
+      const apiRes = await fetch(
+        "/api/db-status",
+        accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined
+      );
       if (apiRes.ok) {
         const srv = (await apiRes.json()) as ServerDbStatusResponse;
         if (srv && srv.source === "management_api") {

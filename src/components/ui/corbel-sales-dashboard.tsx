@@ -3180,9 +3180,3 @@ export default function Demo(props: Partial<typeof settings> = {}) {
     </div>
   );
 }
-
-```
-
-Install NPM dependencies:
-```bash
-motion, lucide-react

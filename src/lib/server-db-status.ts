@@ -1,3 +1,5 @@
+import { verifyAdminRequest } from "@/lib/server-email";
+
 function readEnvValue(env: unknown, key: string): string | undefined {
   if (env && typeof env === "object" && key in env) {
     const val = (env as Record<string, unknown>)[key];
@@ -51,9 +53,14 @@ export interface ServerDbStatusResponse {
  * auth user count, per-category storage breakdown, and recent API request counts.
  */
 export async function handleDbStatusRequest(
-  _request: Request,
+  request: Request,
   env: unknown
 ): Promise<Response> {
+  const authCheck = await verifyAdminRequest(request, env);
+  if (!authCheck.authorized) {
+    return Response.json({ error: authCheck.reason }, { status: authCheck.status });
+  }
+
   const token = readEnvValue(env, "SUPABASE_ACCESS_TOKEN");
   const projectId =
     readEnvValue(env, "SUPABASE_PROJECT_ID") ||
@@ -75,10 +82,11 @@ export async function handleDbStatusRequest(
 
   try {
     const [projRes, summaryRes, breakdownRes, countsRes, totalReqRes] = await Promise.all([
-      fetch(`https://api.supabase.com/v1/projects/${projectId}`, { headers }),
+      fetch(`https://api.supabase.com/v1/projects/${projectId}`, { headers, signal: AbortSignal.timeout(10000) }),
       fetch(`https://api.supabase.com/v1/projects/${projectId}/database/query`, {
         method: "POST",
         headers,
+        signal: AbortSignal.timeout(10000),
         body: JSON.stringify({
           query: `
             SELECT
@@ -96,6 +104,7 @@ export async function handleDbStatusRequest(
       fetch(`https://api.supabase.com/v1/projects/${projectId}/database/query`, {
         method: "POST",
         headers,
+        signal: AbortSignal.timeout(10000),
         body: JSON.stringify({
           query: `
             SELECT
@@ -110,11 +119,11 @@ export async function handleDbStatusRequest(
       }),
       fetch(
         `https://api.supabase.com/v1/projects/${projectId}/analytics/endpoints/usage.api-counts`,
-        { headers }
+        { headers, signal: AbortSignal.timeout(10000) }
       ),
       fetch(
         `https://api.supabase.com/v1/projects/${projectId}/analytics/endpoints/usage.api-requests-count`,
-        { headers }
+        { headers, signal: AbortSignal.timeout(10000) }
       ),
     ]);
 
@@ -256,6 +265,7 @@ export async function handleUploadResumeRequest(
           "x-upsert": "true",
         },
         body: bytes,
+        signal: AbortSignal.timeout(15000),
       }
     );
 
