@@ -644,7 +644,13 @@ export function InternProfileView({
                 <span>Checking issued Offer Letter details...</span>
               </div>
             ) : (
-              <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/35 p-4 space-y-3">
+              <div
+                className={`rounded-xl p-4 space-y-3 transition-colors ${
+                  displayOffer.acceptedByIntern
+                    ? "border border-emerald-200 bg-emerald-50/35"
+                    : "border-2 border-amber-400 bg-amber-50/40"
+                }`}
+              >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">

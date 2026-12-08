@@ -150,57 +150,40 @@ export async function submitInternshipApplication(
   const emailLower = data.email.trim().toLowerCase();
   const domainTrimmed = data.domain.trim();
 
-  // Cloud is the source of truth; only fall back to localStorage if cloud is unreachable
-  let baselineApps = getStoredApplications();
+  // Fail-closed cloud availability check: never bypass caps using empty localStorage on slow/failed networks
+  let managedDomains;
+  let allCloudApps: InternshipApplication[];
   try {
-    const [managedDomains, allCloudApps] = await withTimeout(
-      Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()]),
-      4500,
+    [managedDomains, allCloudApps] = await withTimeout(
+      Promise.all([
+        fetchManagedDomainsFromCloud(),
+        fetchApplicationsFromCloud({ strict: true }),
+      ]),
+      10000,
       "Availability check"
     );
-    baselineApps = allCloudApps;
-    if (hasUserAppliedForDomain(emailLower, domainTrimmed, allCloudApps)) {
-      throw new Error(
-        `You have already applied for ${domainTrimmed}. Please select a different domain.`
-      );
-    }
-    const availability = getDomainAvailability(domainTrimmed, managedDomains, allCloudApps);
-    if (!availability.isOpen) {
-      throw new Error(
-        `Applications for ${domainTrimmed} are currently paused. Please choose another domain.`
-      );
-    }
-    if (availability.isFull) {
-      throw new Error(
-        `Slots filled for ${domainTrimmed} (${availability.currentCount}/${availability.maxApplications}). Please choose another domain.`
-      );
-    }
-  } catch (err) {
-    if (
-      err instanceof Error &&
-      (err.message.includes("already applied") ||
-        err.message.includes("Slots filled") ||
-        err.message.includes("currently paused"))
-    ) {
-      throw err;
-    }
-    // Fallback to local cached state only if cloud pre-check failed/timed out
-    if (hasUserAppliedForDomain(emailLower, domainTrimmed, baselineApps)) {
-      throw new Error(
-        `You have already applied for ${domainTrimmed}. Please select a different domain.`
-      );
-    }
-    const localAvail = getDomainAvailability(domainTrimmed, getStoredManagedDomains(), baselineApps);
-    if (!localAvail.isOpen) {
-      throw new Error(
-        `Applications for ${domainTrimmed} are currently paused. Please choose another domain.`
-      );
-    }
-    if (localAvail.isFull) {
-      throw new Error(
-        `Slots filled for ${domainTrimmed} (${localAvail.currentCount}/${localAvail.maxApplications}). Please choose another domain.`
-      );
-    }
+  } catch {
+    throw new Error(
+      `Unable to verify live slot availability for ${domainTrimmed}. Please check your connection and try again.`
+    );
+  }
+
+  if (hasUserAppliedForDomain(emailLower, domainTrimmed, allCloudApps)) {
+    throw new Error(
+      `You have already applied for ${domainTrimmed}. Please select a different domain.`
+    );
+  }
+
+  const availability = getDomainAvailability(domainTrimmed, managedDomains, allCloudApps);
+  if (!availability.isOpen) {
+    throw new Error(
+      `Applications for ${domainTrimmed} are currently paused. Please choose another domain.`
+    );
+  }
+  if (availability.isFull) {
+    throw new Error(
+      `Slots filled for ${domainTrimmed} (${availability.currentCount}/${availability.maxApplications}). Please choose another domain.`
+    );
   }
 
   const id = `CM-INT-${Math.floor(10000 + Math.random() * 90000)}`;
@@ -225,10 +208,11 @@ export async function submitInternshipApplication(
   };
 
   // Persist to Supabase cloud FIRST so failed/crashed DB writes never poison localStorage
+  const publicId = `CREARE_INTERN_APP_${id}`;
   const insertRes = await withTimeout(
     Promise.resolve(
       supabasePublic.from("media").insert({
-        public_id: `CREARE_INTERN_APP_${id}`,
+        public_id: publicId,
         resource_type: "internship_application",
         url: JSON.stringify(application),
         original_filename: application.email,
@@ -243,19 +227,56 @@ export async function submitInternshipApplication(
     );
   }
 
-  // Update local cache only after cloud persistence succeeds
-  saveStoredApplications([application, ...baselineApps]);
+  // Post-insert race-condition guard: if concurrent submissions pushed domain past maxApplications, roll back ours
+  if (availability.maxApplications !== null) {
+    try {
+      const postCloudApps = await withTimeout(
+        fetchApplicationsFromCloud({ strict: true }),
+        5000,
+        "Post-submit slot verification"
+      );
+      const domainNorm = domainTrimmed.toLowerCase();
+      const domainApps = postCloudApps
+        .filter((a) => !a.isDeleted && (a.domain || "").trim().toLowerCase() === domainNorm)
+        .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0) || a.id.localeCompare(b.id));
+      const ourIndex = domainApps.findIndex((a) => a.id === id);
+      if (ourIndex >= availability.maxApplications) {
+        try {
+          const delQuery = supabasePublic.from("media").delete?.();
+          if (delQuery?.eq) await delQuery.eq("public_id", publicId);
+        } catch {
+          // Best-effort rollback
+        }
+        throw new Error(
+          `Slots filled for ${domainTrimmed} (${availability.maxApplications}/${availability.maxApplications}). Please choose another domain.`
+        );
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("Slots filled")) {
+        throw err;
+      }
+    }
+  }
+
+  // Update local cache only after cloud persistence & slot check succeed
+  saveStoredApplications([application, ...allCloudApps]);
 
   return { success: true, application };
 }
 
-export async function fetchApplicationsFromCloud(): Promise<InternshipApplication[]> {
+export async function fetchApplicationsFromCloud(options?: {
+  strict?: boolean;
+}): Promise<InternshipApplication[]> {
   try {
     const { data, error } = await supabasePublic
       .from("media")
       .select("url, created_at")
       .eq("resource_type", "internship_application")
       .order("created_at", { ascending: false });
+
+    if (error && options?.strict) {
+      throw new Error(error.message || "Cloud fetch failed");
+    }
 
     const seen = new Set<string>();
     const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_APPS_KEY));
@@ -284,6 +305,7 @@ export async function fetchApplicationsFromCloud(): Promise<InternshipApplicatio
     saveStoredApplications(sorted);
     return sorted;
   } catch (err) {
+    if (options?.strict) throw err;
     console.warn("Failed to fetch internship applications:", err);
     return getStoredApplications();
   }
