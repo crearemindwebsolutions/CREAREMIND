@@ -121,6 +121,47 @@ describe("Multi-domain internship applications & intern account selector", () =>
     ).rejects.toThrow(/already applied for Web Development/i);
   });
 
+  it("ignores stale ghost localStorage entries from crashed DB submissions when cloud has no record", async () => {
+    const store = new Map<string, string>();
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, String(v)),
+        removeItem: (k: string) => store.delete(k),
+        clear: () => store.clear(),
+      },
+      configurable: true,
+    });
+    try {
+      // Simulate a ghost application left in localStorage from a failed DB outage
+      localStorage.setItem(
+        "creare_internship_applications",
+        JSON.stringify([
+          {
+            ...basePayload,
+            id: "CM-INT-99999",
+            email: "ghost@example.com",
+            domain: "Web Development",
+            status: "Pending Review",
+            createdAt: "01 Dec 2026 at 10:00",
+            timestamp: Date.now() - 100000,
+          },
+        ])
+      );
+
+      const res = await submitInternshipApplication({
+        ...basePayload,
+        email: "ghost@example.com",
+        domain: "Web Development",
+      });
+      expect(res.success).toBe(true);
+      expect(res.application.domain).toBe("Web Development");
+    } finally {
+      if (prevStorage) Object.defineProperty(globalThis, "localStorage", prevStorage);
+    }
+  });
+
   it("builds distinct intern account options per approved domain and lets the user choose after intro", async () => {
     vi.useFakeTimers();
 

@@ -150,21 +150,15 @@ export async function submitInternshipApplication(
   const emailLower = data.email.trim().toLowerCase();
   const domainTrimmed = data.domain.trim();
 
-  // Enforce unique domain per user across local cache and cloud records
-  const current = getStoredApplications();
-  if (hasUserAppliedForDomain(emailLower, domainTrimmed, current)) {
-    throw new Error(
-      `You have already applied for ${domainTrimmed}. Please select a different domain.`
-    );
-  }
-
+  // Cloud is the source of truth; only fall back to localStorage if cloud is unreachable
+  let baselineApps = getStoredApplications();
   try {
-    // Single parallel pre-check with a bounded timeout so slow networks never hang submission
     const [managedDomains, allCloudApps] = await withTimeout(
       Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()]),
       4500,
       "Availability check"
     );
+    baselineApps = allCloudApps;
     if (hasUserAppliedForDomain(emailLower, domainTrimmed, allCloudApps)) {
       throw new Error(
         `You have already applied for ${domainTrimmed}. Please select a different domain.`
@@ -190,8 +184,13 @@ export async function submitInternshipApplication(
     ) {
       throw err;
     }
-    // Fallback to local cached domain availability if cloud pre-check timed out
-    const localAvail = getDomainAvailability(domainTrimmed, getStoredManagedDomains(), current);
+    // Fallback to local cached state only if cloud pre-check failed/timed out
+    if (hasUserAppliedForDomain(emailLower, domainTrimmed, baselineApps)) {
+      throw new Error(
+        `You have already applied for ${domainTrimmed}. Please select a different domain.`
+      );
+    }
+    const localAvail = getDomainAvailability(domainTrimmed, getStoredManagedDomains(), baselineApps);
     if (!localAvail.isOpen) {
       throw new Error(
         `Applications for ${domainTrimmed} are currently paused. Please choose another domain.`
@@ -225,26 +224,27 @@ export async function submitInternshipApplication(
     timestamp: Date.now(),
   };
 
-  // Local cache
-  saveStoredApplications([application, ...current]);
-
-  // Supabase cloud sync (bounded timeout so submit never hangs)
-  try {
-    await withTimeout(
-      Promise.resolve(
-        supabasePublic.from("media").insert({
-          public_id: `CREARE_INTERN_APP_${id}`,
-          resource_type: "internship_application",
-          url: JSON.stringify(application),
-          original_filename: application.email,
-        })
-      ),
-      8000,
-      "Application save"
+  // Persist to Supabase cloud FIRST so failed/crashed DB writes never poison localStorage
+  const insertRes = await withTimeout(
+    Promise.resolve(
+      supabasePublic.from("media").insert({
+        public_id: `CREARE_INTERN_APP_${id}`,
+        resource_type: "internship_application",
+        url: JSON.stringify(application),
+        original_filename: application.email,
+      })
+    ),
+    8000,
+    "Application save"
+  );
+  if (insertRes && typeof insertRes === "object" && "error" in insertRes && insertRes.error) {
+    throw new Error(
+      `Could not save your application (${insertRes.error.message || "server error"}). Please try again.`
     );
-  } catch (err) {
-    console.warn("Failed to persist internship application to cloud:", err);
   }
+
+  // Update local cache only after cloud persistence succeeds
+  saveStoredApplications([application, ...baselineApps]);
 
   return { success: true, application };
 }
