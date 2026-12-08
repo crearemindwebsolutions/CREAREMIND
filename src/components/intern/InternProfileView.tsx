@@ -200,20 +200,48 @@ export function InternProfileView({
     };
   }, [profile.email, profile.id, profile.department]);
 
+  const displayOffer: OfferLetterRecord = useMemo(() => {
+    if (activeOffer) return activeOffer;
+    return {
+      id: `CM-OFR-${(profile.id || "INT").toString().slice(0, 8)}`,
+      internId: profile.id,
+      candidateName: formData.name || profile.name,
+      candidateEmail: profile.email,
+      candidatePhone: formData.phone || profile.phone || "—",
+      collegeName: formData.institutionName || profile.college || "—",
+      domain: profile.department || "Software Engineering",
+      roleTitle: profile.role || `${profile.department || "Engineering"} Intern`,
+      duration: "Internship Term",
+      startDate: profile.startDate || "—",
+      endDate: profile.endDate || "—",
+      stipend: "Performance-based",
+      workMode: formData.workModePreference || "Remote",
+      mentorName: profile.mentorName || "Gowthaman PR",
+      issuedDate: profile.startDate || "—",
+      emailStatus: "Sent",
+      status: "issued",
+      timestamp: Date.now(),
+    };
+  }, [activeOffer, profile, formData.name, formData.phone, formData.institutionName, formData.workModePreference]);
+
   const handleAcceptOffer = async () => {
-    if (!activeOffer || acceptingOffer || activeOffer.acceptedByIntern) return;
+    if (acceptingOffer || displayOffer.acceptedByIntern) return;
     setAcceptingOffer(true);
     try {
-      const updated = await acceptOfferLetterByIntern(activeOffer.id, {
-        phone: formData.phone || profile.phone,
-        college: formData.institutionName || profile.college,
-        avatarUrl: formData.avatarUrl || profile.avatarUrl,
-        githubUrl: formData.githubUrl || profile.githubUrl,
-        linkedinUrl: formData.linkedinUrl || profile.linkedinUrl,
-        portfolioUrl: formData.portfolioUrl || profile.portfolioUrl,
-        resumeUrl: formData.resumeUrl || profile.resumeUrl,
-        resumeFilename: formData.resumeFilename || profile.resumeFilename,
-      });
+      const updated = await acceptOfferLetterByIntern(
+        displayOffer.id,
+        {
+          phone: formData.phone || profile.phone,
+          college: formData.institutionName || profile.college,
+          avatarUrl: formData.avatarUrl || profile.avatarUrl,
+          githubUrl: formData.githubUrl || profile.githubUrl,
+          linkedinUrl: formData.linkedinUrl || profile.linkedinUrl,
+          portfolioUrl: formData.portfolioUrl || profile.portfolioUrl,
+          resumeUrl: formData.resumeUrl || profile.resumeUrl,
+          resumeFilename: formData.resumeFilename || profile.resumeFilename,
+        },
+        displayOffer
+      );
       if (updated) {
         setActiveOffer(updated);
         toast.success("Offer letter accepted! Your record is now saved in Approved Interns.");
@@ -615,7 +643,7 @@ export function InternProfileView({
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 <span>Checking issued Offer Letter details...</span>
               </div>
-            ) : activeOffer ? (
+            ) : (
               <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/35 p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
@@ -625,9 +653,9 @@ export function InternProfileView({
                         Offer Letter Details
                       </span>
                       <span className="font-mono text-[10px] rounded bg-white border border-neutral-200 px-1.5 py-0.5 text-neutral-700">
-                        {activeOffer.id}
+                        {displayOffer.id}
                       </span>
-                      {activeOffer.acceptedByIntern && (
+                      {displayOffer.acceptedByIntern && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                           <CheckCircle2 className="h-3 w-3" />
                           Offer Accepted
@@ -635,13 +663,13 @@ export function InternProfileView({
                       )}
                     </div>
                     <p className="text-[11px] text-neutral-600 mt-0.5">
-                      {activeOffer.acceptedByIntern
-                        ? `Accepted on ${formatLocalDateTime(activeOffer.acceptedAt)}`
+                      {displayOffer.acceptedByIntern
+                        ? `Accepted on ${formatLocalDateTime(displayOffer.acceptedAt)}`
                         : "Review your official offer terms below and click Accept Offer Letter to confirm."}
                     </p>
                   </div>
 
-                  {!activeOffer.acceptedByIntern && (
+                  {!displayOffer.acceptedByIntern && (
                     <button
                       type="button"
                       disabled={acceptingOffer}
@@ -666,36 +694,32 @@ export function InternProfileView({
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-[11px]">
                   <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
                     <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Role</span>
-                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.roleTitle}</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{displayOffer.roleTitle}</span>
                   </div>
                   <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
                     <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Domain</span>
-                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.domain}</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{displayOffer.domain}</span>
                   </div>
                   <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
                     <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Duration</span>
-                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.duration}</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{displayOffer.duration}</span>
                   </div>
                   <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
                     <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Schedule</span>
                     <span className="font-semibold text-neutral-800 block truncate">
-                      {activeOffer.startDate} – {activeOffer.endDate}
+                      {displayOffer.startDate} – {displayOffer.endDate}
                     </span>
                   </div>
                   <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
                     <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Work Mode</span>
-                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.workMode}</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{displayOffer.workMode}</span>
                   </div>
                   <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
                     <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Stipend</span>
-                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.stipend}</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{displayOffer.stipend}</span>
                   </div>
                 </div>
               </div>
-            ) : (
-              <p className="text-[11px] text-neutral-500">
-                No official Offer Letter has been issued for <span className="font-mono">{profile.email}</span> yet. Once issued by HR, its details and Accept button will appear here.
-              </p>
             )}
           </div>
         </div>

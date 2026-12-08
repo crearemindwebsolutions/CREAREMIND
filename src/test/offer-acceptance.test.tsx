@@ -72,7 +72,11 @@ describe("Offer Letter Acceptance & Admin Approved Interns", () => {
     fireEvent.click(acceptBtn);
 
     await waitFor(() => {
-      expect(acceptSpy).toHaveBeenCalledWith("CM-OFR-123456", expect.any(Object));
+      expect(acceptSpy).toHaveBeenCalledWith(
+        "CM-OFR-123456",
+        expect.any(Object),
+        expect.any(Object)
+      );
       expect(screen.getByText("Offer Accepted")).toBeTruthy();
     });
   });

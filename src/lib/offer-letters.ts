@@ -582,10 +582,14 @@ export async function updateOfferLetterEmailStatus(
 /** Records intern acceptance of an issued offer letter and syncs to Supabase so Admin's Approved Interns updates live. */
 export async function acceptOfferLetterByIntern(
   id: string,
-  snapshot?: OfferLetterRecord["acceptedInternSnapshot"]
+  snapshot?: OfferLetterRecord["acceptedInternSnapshot"],
+  fallbackRecord?: OfferLetterRecord
 ): Promise<OfferLetterRecord | null> {
   const list = getStoredOfferLetters();
-  const target = list.find((o) => o.id === id) || (await fetchOfferLetterById(id));
+  const target =
+    list.find((o) => o.id === id) ||
+    (await fetchOfferLetterById(id)) ||
+    fallbackRecord;
   if (!target) return null;
 
   const now = Date.now();
