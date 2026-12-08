@@ -19,9 +19,13 @@ import {
   FileText,
   Upload,
   ExternalLink,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
+import { toast } from "sonner";
 import type { InternProfile } from "@/lib/intern-data";
 import { uploadInternResume, openOrDownloadResume } from "@/lib/intern-applications";
+import { verifyHumanFace } from "@/lib/face-verification";
 import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternProfileViewProps {
@@ -159,6 +163,8 @@ export function InternProfileView({
   const [isDirty, setIsDirty] = useState(false);
   const [uploadingResume, setUploadingResume] = useState(false);
   const [resumeError, setResumeError] = useState("");
+  const [verifyingAvatar, setVerifyingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const resumeInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -174,7 +180,7 @@ export function InternProfileView({
     setFormData((prev) => ({ ...prev, [key]: value }));
   };
 
-  const compressAvatarFile = (file: File): Promise<string> => {
+  const loadAndVerifyAvatarFile = (file: File): Promise<{ compressedUrl: string }> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error("Failed to read image"));
@@ -185,25 +191,34 @@ export function InternProfileView({
           return;
         }
         const img = new Image();
-        img.onerror = () => resolve(rawUrl);
-        img.onload = () => {
+        img.onerror = () => reject(new Error("Could not decode that image file."));
+        img.onload = async () => {
           try {
+            const check = await verifyHumanFace(img);
+            if (!check.verified) {
+              reject(new Error(check.reason || "No human face detected in image."));
+              return;
+            }
             const size = 256;
             const canvas = document.createElement("canvas");
             canvas.width = size;
             canvas.height = size;
             const ctx = canvas.getContext("2d");
             if (!ctx) {
-              resolve(rawUrl);
+              resolve({ compressedUrl: rawUrl });
               return;
             }
             const minSide = Math.min(img.width, img.height);
             const sx = (img.width - minSide) / 2;
             const sy = (img.height - minSide) / 2;
             ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-            resolve(canvas.toDataURL("image/jpeg", 0.85));
-          } catch {
-            resolve(rawUrl);
+            resolve({ compressedUrl: canvas.toDataURL("image/jpeg", 0.85) });
+          } catch (err) {
+            reject(
+              err instanceof Error
+                ? err
+                : new Error("Could not verify face in that image.")
+            );
           }
         };
         img.src = rawUrl;
@@ -216,18 +231,30 @@ export function InternProfileView({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    setAvatarError("");
     if (file.size > 5_000_000) {
-      alert("Please choose an image smaller than 5 MB.");
+      const msg = "Please choose an image smaller than 5 MB.";
+      setAvatarError(msg);
+      toast.error(msg);
       return;
     }
+    setVerifyingAvatar(true);
     try {
-      const compressedUrl = await compressAvatarFile(file);
+      const { compressedUrl } = await loadAndVerifyAvatarFile(file);
       setFormData((prev) => ({ ...prev, avatarUrl: compressedUrl }));
       onUpdateProfile({ avatarUrl: compressedUrl });
+      toast.success("Human face verified! Profile image updated.");
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 2500);
-    } catch {
-      alert("Could not process that image. Please try another PNG, JPEG, or WebP file.");
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "No human face detected. Please upload a clear portrait photo.";
+      setAvatarError(msg);
+      toast.error(msg);
+    } finally {
+      setVerifyingAvatar(false);
     }
   };
 
@@ -375,12 +402,17 @@ export function InternProfileView({
               />
               <button
                 type="button"
+                disabled={verifyingAvatar}
                 onClick={() => fileInputRef.current?.click()}
-                title="Upload profile avatar"
+                title="Upload profile avatar (human face verified)"
                 aria-label="Change profile image"
-                className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-white text-neutral-700 shadow-md border border-neutral-200 hover:text-neutral-900 cursor-pointer"
+                className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-white text-neutral-700 shadow-md border border-neutral-200 hover:text-neutral-900 disabled:opacity-60 cursor-pointer"
               >
-                <Camera className="h-3.5 w-3.5" />
+                {verifyingAvatar ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1951fc]" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" />
+                )}
               </button>
             </div>
 
@@ -430,6 +462,19 @@ export function InternProfileView({
                   {profile.startDate} &mdash; {profile.endDate}
                 </span>
               </div>
+
+              {verifyingAvatar && (
+                <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#1951fc]">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Verifying human face in photo...
+                </p>
+              )}
+              {avatarError && (
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{avatarError}</span>
+                </p>
+              )}
             </div>
           </div>
 

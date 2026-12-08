@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
+import { getLocalIsoDate } from "@/lib/date-time";
 import type { ServerDbStatusResponse } from "@/lib/server-db-status";
 
 interface ResourceBreakdown {
@@ -274,7 +275,7 @@ export function AdminDatabaseStatusView() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `crearemind-db-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `crearemind-db-backup-${getLocalIsoDate()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       toast.success(`Exported ${data.length} records`);

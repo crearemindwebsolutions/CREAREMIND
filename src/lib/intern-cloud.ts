@@ -107,18 +107,16 @@ export interface CloudInternProfile extends Partial<Omit<InternProfile, "email">
   updatedAt?: number;
 }
 
-/** Returns YYYY-MM-DD in Asia/Kolkata so Intern and Admin always agree on today's attendance key. */
+import { getLocalIsoDate } from "./date-time";
+
+/** Returns YYYY-MM-DD in the user's current local timezone. */
+export function getTodayLocalIsoDate(): string {
+  return getLocalIsoDate();
+}
+
+/** @deprecated Use getTodayLocalIsoDate; kept as alias for compatibility. */
 export function getTodayIstIsoDate(): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-  } catch {
-    return new Date().toISOString().split("T")[0] || "";
-  }
+  return getLocalIsoDate();
 }
 
 export interface InternPanelConfig {

@@ -21,6 +21,7 @@ import {
   DEFAULT_SITE_CONTENT,
 } from "@/lib/site-content";
 import { AdaptiveMedia } from "@/components/ui/adaptive-media";
+import { formatLocalDateTime } from "@/lib/date-time";
 import AnimatedGradient from "@/components/ui/animated-gradient";
 import {
   uploadAndSaveMedia,
@@ -1850,7 +1851,7 @@ function AdminPage() {
                             <span className="text-neutral-300">•</span>
                             <span className="text-xs text-neutral-500 flex items-center gap-1">
                               <Clock className="h-3 w-3 text-neutral-400" />
-                              {inquiry.createdAt}
+                              {formatLocalDateTime(inquiry.timestamp, inquiry.createdAt)}
                             </span>
                           </div>
 

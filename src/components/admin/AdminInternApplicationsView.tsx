@@ -27,6 +27,7 @@ import {
 } from "@/lib/intern-applications";
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
 import { format8DigitUserId } from "@/lib/user-id";
+import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
 import { isAdminEmail } from "@/lib/admin";
 import { recordAdminLog } from "@/lib/admin-logs";
 import {
@@ -243,13 +244,13 @@ export function AdminInternApplicationsView({
       a.followedLinkedIn,
       a.joinedWhatsApp,
       a.status,
-      a.createdAt,
+      a.timestamp ? formatLocalDateTime(a.timestamp, a.createdAt) : a.createdAt,
     ].map((v) => `"${String(v || "").replace(/"/g, '""')}"`).join(","));
 
     const csv = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
     const link = document.createElement("a");
     link.href = encodeURI(csv);
-    link.download = `creare-mind-internship-applications-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `creare-mind-internship-applications-${getLocalIsoDate()}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -626,7 +627,9 @@ export function AdminInternApplicationsView({
                   >
                     {app.status}
                   </span>
-                  <span className="text-[11px] text-neutral-400">{app.createdAt}</span>
+                  <span className="text-[11px] text-neutral-400">
+                    {formatLocalDateTime(app.timestamp, app.createdAt)}
+                  </span>
                 </div>
 
                 <h4 className="text-sm font-bold text-neutral-900">

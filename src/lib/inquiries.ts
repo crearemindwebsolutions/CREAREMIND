@@ -1,6 +1,7 @@
 import { supabasePublic } from "@/lib/supabase-public";
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
 import { format8DigitUserId } from "@/lib/user-id";
+import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
 
 export interface ClientInquiry {
   id: string; // e.g. "CM-REQ-84920"
@@ -258,7 +259,7 @@ export function exportInquiriesToCsv(inquiries: ClientInquiry[]): void {
     `"${q.email.replace(/"/g, '""')}"`,
     `"${q.service.replace(/"/g, '""')}"`,
     `"${q.status}"`,
-    `"${q.createdAt}"`,
+    `"${q.timestamp ? formatLocalDateTime(q.timestamp, q.createdAt) : q.createdAt}"`,
     `"${(q.brief || "").replace(/"/g, '""')}"`,
     `"${(q.notes || "").replace(/"/g, '""')}"`,
   ]);
@@ -267,7 +268,7 @@ export function exportInquiriesToCsv(inquiries: ClientInquiry[]): void {
   const encodedUri = encodeURI(csvContent);
   const link = document.createElement("a");
   link.setAttribute("href", encodedUri);
-  link.setAttribute("download", `creare-mind-inquiries-${new Date().toISOString().slice(0, 10)}.csv`);
+  link.setAttribute("download", `creare-mind-inquiries-${getLocalIsoDate()}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

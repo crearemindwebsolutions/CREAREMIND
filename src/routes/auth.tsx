@@ -18,8 +18,7 @@ import {
 } from "@/components/ui/input-otp";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 
-const AUTH_HERO_IMAGE =
-  "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1600&q=85";
+const AUTH_HERO_IMAGE = "/auth-hero.avif";
 
 const GoogleColorIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 48 48" aria-hidden="true">
@@ -173,7 +172,19 @@ export const Route = createFileRoute("/auth")({
 function AuthPage() {
   const { redirect } = Route.useSearch();
   const navigate = useNavigate();
-  const { user } = useSession();
+  const { user, ready } = useSession();
+  const [oAuthPending, setOAuthPending] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const hasError = params.has("error") || hashParams.has("error");
+    if (hasError) return false;
+    return (
+      params.has("code") ||
+      hashParams.has("access_token") ||
+      hashParams.has("refresh_token")
+    );
+  });
   const [mode, setMode] = useState<"in" | "up" | "otp" | "forgot" | "reset">("in");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -196,6 +207,27 @@ function AuthPage() {
   const newPasswordRules = checkPasswordRules(newPassword);
   const newPasswordScore = getStrengthScore(newPasswordRules);
   const isNewPasswordValid = isPasswordStrong(newPasswordRules);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const errDesc =
+      params.get("error_description") ||
+      hashParams.get("error_description") ||
+      params.get("error") ||
+      hashParams.get("error");
+    if (errDesc) {
+      setOAuthPending(false);
+      setMsg({ ok: false, t: errDesc });
+      return;
+    }
+    if (!oAuthPending) return;
+    const timer = window.setTimeout(() => {
+      setOAuthPending(false);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [oAuthPending]);
 
   useEffect(() => {
     if (user && user.email) {
@@ -509,6 +541,9 @@ function AuthPage() {
   };
 
   const google = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMsg(null);
     sessionStorage.setItem("postAuth", redirect);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -516,10 +551,13 @@ function AuthPage() {
         redirectTo: `${window.location.origin}/auth`,
       },
     });
-    if (error) setMsg({ ok: false, t: error.message ?? "Google sign-in failed" });
+    if (error) {
+      setBusy(false);
+      setMsg({ ok: false, t: error.message ?? "Google sign-in failed" });
+    }
   };
 
-  if (user && user.email) {
+  if (!ready || oAuthPending || (user && user.email)) {
     return <PageSkeleton />;
   }
 

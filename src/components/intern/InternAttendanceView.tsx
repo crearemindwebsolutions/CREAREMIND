@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { AttendanceDay } from "@/lib/intern-data";
+import { getLocalIsoDate } from "@/lib/date-time";
 import type { CloudInternLeaveRequest } from "@/lib/intern-cloud";
 import { FernlyRiseTitle } from "./fernly-theme";
 
@@ -38,7 +39,7 @@ export function InternAttendanceView({
 }: InternAttendanceViewProps) {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [leaveReason, setLeaveReason] = useState("");
-  const [leaveDate, setLeaveDate] = useState("2026-11-20");
+  const [leaveDate, setLeaveDate] = useState(() => getLocalIsoDate());
   const [leaveSubmitted, setLeaveSubmitted] = useState(false);
 
   const presentDays = attendance.filter((a) => a.status === "present").length;
