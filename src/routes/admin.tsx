@@ -145,6 +145,7 @@ import { buildInternAccountsForUser } from "@/lib/intern-data";
 import { AdminInternApplicationsView } from "@/components/admin/AdminInternApplicationsView";
 import { AdminManageDomainsView } from "@/components/admin/AdminManageDomainsView";
 import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView";
+import { AdminApprovedInternsView } from "@/components/admin/AdminApprovedInternsView";
 import {
   fetchManagedDomainsFromCloud,
   getStoredManagedDomains,
@@ -217,6 +218,7 @@ type AdminTab =
   | "interns"
   | "internAnnouncements"
   | "internApplications"
+  | "approvedInterns"
   | "manageDomains"
   | "offerLetters"
   | "invoices"
@@ -1228,6 +1230,7 @@ function AdminPage() {
         { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern" && !isAdminEmail(u.email)).reduce((total, intern) => total + buildInternAccountsForUser({ email: intern.email, managedUser: intern, applications: applicationsList, offerLetters: offerLettersList }).length, 0) },
         { id: "internAnnouncements", label: "Intern Announcements", icon: Megaphone },
         { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
+        { id: "approvedInterns", label: "Approved Interns", icon: UserCheck, count: offerLettersList.filter((o) => !o.isDeleted && o.status !== "revoked" && Boolean(o.acceptedByIntern)).length },
         { id: "manageDomains", label: "Manage Domain", icon: Layers, count: managedDomainsList.length },
         { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
         { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
@@ -1639,6 +1642,13 @@ function AdminPage() {
               onOfferLettersChange={(next) => setOfferLettersList(next)}
               applications={applicationsList}
               adminEmail={user?.email || "admin@crearemind.in"}
+            />
+          )}
+
+          {activeTab === "approvedInterns" && (
+            <AdminApprovedInternsView
+              offerLetters={offerLettersList}
+              onOfferLettersChange={(next) => setOfferLettersList(next)}
             />
           )}
 

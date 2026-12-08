@@ -21,10 +21,17 @@ import {
   ExternalLink,
   Loader2,
   AlertCircle,
+  CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { InternProfile } from "@/lib/intern-data";
 import { uploadInternResume, openOrDownloadResume } from "@/lib/intern-applications";
+import {
+  fetchOfferLettersForIntern,
+  acceptOfferLetterByIntern,
+  type OfferLetterRecord,
+} from "@/lib/offer-letters";
+import { formatLocalDateTime } from "@/lib/date-time";
 import { verifyHumanFace } from "@/lib/face-verification";
 import { FernlyRiseTitle } from "./fernly-theme";
 
@@ -165,8 +172,58 @@ export function InternProfileView({
   const [resumeError, setResumeError] = useState("");
   const [verifyingAvatar, setVerifyingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState("");
+  const [activeOffer, setActiveOffer] = useState<OfferLetterRecord | null>(null);
+  const [loadingOffer, setLoadingOffer] = useState(false);
+  const [acceptingOffer, setAcceptingOffer] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const resumeInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!profile.email) return;
+    let active = true;
+    setLoadingOffer(true);
+    fetchOfferLettersForIntern(profile.email, profile.id)
+      .then((list) => {
+        if (!active) return;
+        const matched =
+          list.find((o) => o.domain?.toLowerCase() === profile.department?.toLowerCase()) ||
+          list[0] ||
+          null;
+        setActiveOffer(matched);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingOffer(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [profile.email, profile.id, profile.department]);
+
+  const handleAcceptOffer = async () => {
+    if (!activeOffer || acceptingOffer || activeOffer.acceptedByIntern) return;
+    setAcceptingOffer(true);
+    try {
+      const updated = await acceptOfferLetterByIntern(activeOffer.id, {
+        phone: formData.phone || profile.phone,
+        college: formData.institutionName || profile.college,
+        avatarUrl: formData.avatarUrl || profile.avatarUrl,
+        githubUrl: formData.githubUrl || profile.githubUrl,
+        linkedinUrl: formData.linkedinUrl || profile.linkedinUrl,
+        portfolioUrl: formData.portfolioUrl || profile.portfolioUrl,
+        resumeUrl: formData.resumeUrl || profile.resumeUrl,
+        resumeFilename: formData.resumeFilename || profile.resumeFilename,
+      });
+      if (updated) {
+        setActiveOffer(updated);
+        toast.success("Offer letter accepted! Your record is now saved in Approved Interns.");
+      }
+    } catch {
+      toast.error("Could not accept offer letter right now. Please try again.");
+    } finally {
+      setAcceptingOffer(false);
+    }
+  };
 
   useEffect(() => {
     if (!isDirty) {
@@ -549,6 +606,97 @@ export function InternProfileView({
                 {profile.department}
               </span>
             </div>
+          </div>
+
+          {/* Offer Letter Details & Acceptance */}
+          <div className="pt-2 border-t border-neutral-100">
+            {loadingOffer ? (
+              <div className="flex items-center gap-2 text-xs text-neutral-500 py-2">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Checking issued Offer Letter details...</span>
+              </div>
+            ) : activeOffer ? (
+              <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/35 p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-neutral-900">
+                        <Award className="h-4 w-4 text-[#8B122B]" />
+                        Offer Letter Details
+                      </span>
+                      <span className="font-mono text-[10px] rounded bg-white border border-neutral-200 px-1.5 py-0.5 text-neutral-700">
+                        {activeOffer.id}
+                      </span>
+                      {activeOffer.acceptedByIntern && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Offer Accepted
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-neutral-600 mt-0.5">
+                      {activeOffer.acceptedByIntern
+                        ? `Accepted on ${formatLocalDateTime(activeOffer.acceptedAt)}`
+                        : "Review your official offer terms below and click Accept Offer Letter to confirm."}
+                    </p>
+                  </div>
+
+                  {!activeOffer.acceptedByIntern && (
+                    <button
+                      type="button"
+                      disabled={acceptingOffer}
+                      onClick={handleAcceptOffer}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer shrink-0"
+                    >
+                      {acceptingOffer ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>Accepting...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>Accept Offer Letter</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-[11px]">
+                  <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
+                    <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Role</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.roleTitle}</span>
+                  </div>
+                  <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
+                    <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Domain</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.domain}</span>
+                  </div>
+                  <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
+                    <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Duration</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.duration}</span>
+                  </div>
+                  <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
+                    <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Schedule</span>
+                    <span className="font-semibold text-neutral-800 block truncate">
+                      {activeOffer.startDate} – {activeOffer.endDate}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
+                    <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Work Mode</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.workMode}</span>
+                  </div>
+                  <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">
+                    <span className="text-[9.5px] font-mono uppercase text-neutral-400 block">Stipend</span>
+                    <span className="font-semibold text-neutral-800 block truncate">{activeOffer.stipend}</span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-neutral-500">
+                No official Offer Letter has been issued for <span className="font-mono">{profile.email}</span> yet. Once issued by HR, its details and Accept button will appear here.
+              </p>
+            )}
           </div>
         </div>
 

@@ -2,7 +2,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { Award, CheckCircle2, Download, FileCheck2, Image as ImageIcon, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import type { InternProfile } from "@/lib/intern-data";
-import { fetchOfferLettersForIntern, type OfferLetterRecord } from "@/lib/offer-letters";
+import {
+  fetchOfferLettersForIntern,
+  acceptOfferLetterByIntern,
+  type OfferLetterRecord,
+} from "@/lib/offer-letters";
 import { supabasePublic } from "@/lib/supabase-public";
 import { OfferLetterPreview } from "@/components/admin/OfferLetterPreview";
 import { exportOfferLetterPdf, exportOfferLetterPng } from "@/lib/offer-letter.export";
@@ -19,6 +23,7 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
   const [selectedId, setSelectedId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState<"pdf" | "png" | null>(null);
+  const [accepting, setAccepting] = useState(false);
   const docRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -90,6 +95,31 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
     }
   };
 
+  const handleAcceptOffer = async () => {
+    if (!activeOffer || accepting || activeOffer.acceptedByIntern) return;
+    setAccepting(true);
+    try {
+      const updated = await acceptOfferLetterByIntern(activeOffer.id, {
+        phone: profile.phone,
+        college: profile.college,
+        avatarUrl: profile.avatarUrl,
+        githubUrl: profile.githubUrl,
+        linkedinUrl: profile.linkedinUrl,
+        portfolioUrl: profile.portfolioUrl,
+        resumeUrl: profile.resumeUrl,
+        resumeFilename: profile.resumeFilename,
+      });
+      if (updated) {
+        setOffers((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+        toast.success("Offer letter accepted! Saved to Approved Interns in Admin Panel.");
+      }
+    } catch {
+      toast.error("Failed to accept offer letter.");
+    } finally {
+      setAccepting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="rounded-2xl border border-neutral-200 bg-white p-12 text-center space-y-3">
@@ -135,6 +165,12 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
             <span className="text-[11px] text-neutral-400">
               Issue Date: {activeOffer.issuedDate}
             </span>
+            {activeOffer.acceptedByIntern && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                <CheckCircle2 className="h-3 w-3" />
+                Offer Accepted
+              </span>
+            )}
           </div>
           <h2 className="text-lg sm:text-xl font-bold text-neutral-900 flex items-center gap-2">
             <Award className="h-5 w-5 text-[#8B122B]" />
@@ -160,6 +196,21 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
               ))}
             </select>
           )}
+          {!activeOffer.acceptedByIntern && (
+            <button
+              type="button"
+              disabled={accepting}
+              onClick={handleAcceptOffer}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+            >
+              {accepting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+              {accepting ? "Accepting..." : "Accept Offer Letter"}
+            </button>
+          )}
           <button
             type="button"
             disabled={exporting !== null}
@@ -169,6 +220,21 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
             <ImageIcon className="h-3.5 w-3.5" />
             {exporting === "png" ? "Exporting..." : "Download PNG"}
           </button>
+          {!activeOffer.acceptedByIntern && (
+            <button
+              type="button"
+              disabled={accepting}
+              onClick={handleAcceptOffer}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+            >
+              {accepting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+              {accepting ? "Accepting..." : "Accept Offer Letter"}
+            </button>
+          )}
           <button
             type="button"
             disabled={exporting !== null}

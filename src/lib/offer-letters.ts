@@ -45,6 +45,18 @@ export interface OfferLetterRecord {
   parentOfferId?: string;
   createdBy?: string;
   customNote?: string;
+  acceptedByIntern?: boolean;
+  acceptedAt?: number;
+  acceptedInternSnapshot?: {
+    phone?: string;
+    college?: string;
+    avatarUrl?: string;
+    githubUrl?: string;
+    linkedinUrl?: string;
+    portfolioUrl?: string;
+    resumeUrl?: string;
+    resumeFilename?: string;
+  };
   timestamp: number;
   isDeleted?: boolean;
 }
@@ -564,6 +576,50 @@ export async function updateOfferLetterEmailStatus(
   } catch (err) {
     console.warn("Failed to update offer letter email status in cloud:", err);
   }
+  return updated;
+}
+
+/** Records intern acceptance of an issued offer letter and syncs to Supabase so Admin's Approved Interns updates live. */
+export async function acceptOfferLetterByIntern(
+  id: string,
+  snapshot?: OfferLetterRecord["acceptedInternSnapshot"]
+): Promise<OfferLetterRecord | null> {
+  const list = getStoredOfferLetters();
+  const target = list.find((o) => o.id === id) || (await fetchOfferLetterById(id));
+  if (!target) return null;
+
+  const now = Date.now();
+  const updated: OfferLetterRecord = {
+    ...target,
+    acceptedByIntern: true,
+    acceptedAt: target.acceptedAt || now,
+    acceptedInternSnapshot: snapshot
+      ? { ...(target.acceptedInternSnapshot || {}), ...snapshot }
+      : target.acceptedInternSnapshot,
+    timestamp: now,
+  };
+
+  const nextList = [updated, ...list.filter((o) => o.id !== id)];
+  saveStoredOfferLetters(nextList);
+
+  try {
+    const pubId = `CREARE_OFFER_${updated.id}`;
+    try {
+      const delQuery = supabasePublic.from("media").delete?.();
+      if (delQuery?.eq) await delQuery.eq("public_id", pubId);
+    } catch {
+      // Ignore delete failure before insert
+    }
+    await supabasePublic.from("media").insert({
+      public_id: pubId,
+      resource_type: "intern_offer_letter",
+      url: JSON.stringify(updated),
+      original_filename: updated.candidateEmail,
+    });
+  } catch (err) {
+    console.warn("Failed to save offer letter acceptance in cloud:", err);
+  }
+
   return updated;
 }
 
