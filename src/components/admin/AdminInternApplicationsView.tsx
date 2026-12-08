@@ -45,6 +45,21 @@ interface AdminInternApplicationsViewProps {
   adminEmail: string;
 }
 
+function buildFilterOptions(
+  applications: InternshipApplication[],
+  getValue: (app: InternshipApplication) => string | undefined
+): Array<{ value: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const app of applications) {
+    const raw = (getValue(app) || "").trim();
+    if (!raw) continue;
+    counts.set(raw, (counts.get(raw) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([value, count]) => ({ value, count }));
+}
+
 export function AdminInternApplicationsView({
   applications,
   onApplicationsChange,
@@ -55,6 +70,10 @@ export function AdminInternApplicationsView({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | ApplicationStatus>("ALL");
   const [domainFilter, setDomainFilter] = useState("ALL");
+  const [collegeFilter, setCollegeFilter] = useState("ALL");
+  const [referralFilter, setReferralFilter] = useState("ALL");
+  const [genderFilter, setGenderFilter] = useState("ALL");
+  const [countryFilter, setCountryFilter] = useState("ALL");
   const [onlyMultiEmail, setOnlyMultiEmail] = useState(false);
   const [onlyStarred, setOnlyStarred] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -255,8 +274,24 @@ export function AdminInternApplicationsView({
     return count;
   }, [emailAppCounts]);
 
-  const uniqueDomains = useMemo(
-    () => Array.from(new Set(applications.map((a) => a.domain).filter(Boolean))).sort(),
+  const domainOptions = useMemo(
+    () => buildFilterOptions(applications, (a) => a.domain),
+    [applications]
+  );
+  const collegeOptions = useMemo(
+    () => buildFilterOptions(applications, (a) => a.collegeName),
+    [applications]
+  );
+  const referralOptions = useMemo(
+    () => buildFilterOptions(applications, (a) => a.referralSource),
+    [applications]
+  );
+  const genderOptions = useMemo(
+    () => buildFilterOptions(applications, (a) => a.gender),
+    [applications]
+  );
+  const countryOptions = useMemo(
+    () => buildFilterOptions(applications, (a) => a.country),
     [applications]
   );
 
@@ -265,12 +300,45 @@ export function AdminInternApplicationsView({
     [applications]
   );
 
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    statusFilter !== "ALL" ||
+    domainFilter !== "ALL" ||
+    collegeFilter !== "ALL" ||
+    referralFilter !== "ALL" ||
+    genderFilter !== "ALL" ||
+    countryFilter !== "ALL" ||
+    onlyMultiEmail ||
+    onlyStarred;
+
+  const clearAllFilters = () => {
+    setSearch("");
+    setStatusFilter("ALL");
+    setDomainFilter("ALL");
+    setCollegeFilter("ALL");
+    setReferralFilter("ALL");
+    setGenderFilter("ALL");
+    setCountryFilter("ALL");
+    setOnlyMultiEmail(false);
+    setOnlyStarred(false);
+  };
+
+  const scopedApplications = useMemo(() => {
+    return applications.filter((a) => {
+      if (domainFilter !== "ALL" && (a.domain || "").trim() !== domainFilter) return false;
+      if (collegeFilter !== "ALL" && (a.collegeName || "").trim() !== collegeFilter) return false;
+      if (referralFilter !== "ALL" && (a.referralSource || "").trim() !== referralFilter) return false;
+      if (genderFilter !== "ALL" && (a.gender || "").trim() !== genderFilter) return false;
+      if (countryFilter !== "ALL" && (a.country || "").trim() !== countryFilter) return false;
+      return true;
+    });
+  }, [applications, domainFilter, collegeFilter, referralFilter, genderFilter, countryFilter]);
+
   const filtered = useMemo(() => {
-    const list = applications.filter((a) => {
+    const list = scopedApplications.filter((a) => {
       const em = (a.email || "").trim().toLowerCase();
       if (onlyStarred && !a.starred) return false;
       if (onlyMultiEmail && (emailAppCounts.get(em) || 0) <= 1) return false;
-      if (domainFilter !== "ALL" && a.domain !== domainFilter) return false;
       if (statusFilter !== "ALL" && a.status !== statusFilter) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -279,6 +347,8 @@ export function AdminInternApplicationsView({
           a.email.toLowerCase().includes(q) ||
           a.collegeName.toLowerCase().includes(q) ||
           a.domain.toLowerCase().includes(q) ||
+          a.country.toLowerCase().includes(q) ||
+          a.referralSource.toLowerCase().includes(q) ||
           a.id.toLowerCase().includes(q) ||
           a.contactNumber.includes(q)
         );
@@ -291,21 +361,14 @@ export function AdminInternApplicationsView({
       );
     }
     return list;
-  }, [applications, onlyStarred, onlyMultiEmail, emailAppCounts, domainFilter, statusFilter, search]);
+  }, [scopedApplications, onlyStarred, onlyMultiEmail, emailAppCounts, statusFilter, search]);
 
-  const domainCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const a of applications) {
-      if (!a.domain) continue;
-      map.set(a.domain, (map.get(a.domain) || 0) + 1);
-    }
-    return map;
-  }, [applications]);
-
-  const scopedApplications = useMemo(
-    () => (domainFilter === "ALL" ? applications : applications.filter((a) => a.domain === domainFilter)),
-    [applications, domainFilter]
-  );
+  const hasAttributeFilters =
+    domainFilter !== "ALL" ||
+    collegeFilter !== "ALL" ||
+    referralFilter !== "ALL" ||
+    genderFilter !== "ALL" ||
+    countryFilter !== "ALL";
 
   const pendingCount = scopedApplications.filter((a) => a.status === "Pending Review").length;
   const shortlistedCount = scopedApplications.filter((a) => a.status === "Shortlisted" || a.status === "Offer Sent").length;
@@ -353,7 +416,7 @@ export function AdminInternApplicationsView({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-neutral-200 bg-white p-4">
           <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
-            {domainFilter === "ALL" ? "Total Applications" : `${domainFilter} Total`}
+            {hasAttributeFilters ? "Filtered Applications" : "Total Applications"}
           </p>
           <p className="text-2xl font-bold text-neutral-900 mt-1">{scopedApplications.length}</p>
         </div>
@@ -372,82 +435,155 @@ export function AdminInternApplicationsView({
       </div>
 
       {/* Search & Filter */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by applicant name, email, college, domain, or ID..."
-            className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
-          />
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by applicant name, email, college, domain, country, or ID..."
+              className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+            />
+          </div>
+          <select
+            aria-label="Filter by Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as any)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="Pending Review">Pending Review</option>
+            <option value="Shortlisted">Shortlisted</option>
+            <option value="Offer Sent">Offer Sent</option>
+            <option value="Approved as Intern">Approved as Intern</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => setOnlyStarred((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
+              onlyStarred
+                ? "border-amber-400 bg-amber-500 text-white shadow-[0_0_12px_rgba(245,158,11,0.45)]"
+                : "border-neutral-200 bg-white text-neutral-700 hover:bg-amber-50/60 hover:border-amber-200"
+            }`}
+          >
+            <Star
+              className={`h-3.5 w-3.5 ${
+                onlyStarred ? "fill-white text-white" : "fill-amber-400 text-amber-500"
+              }`}
+            />
+            <span>Starred</span>
+            <span
+              className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
+                onlyStarred ? "bg-white/25 text-white" : "bg-amber-50 text-amber-700"
+              }`}
+            >
+              {starredCount}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setOnlyMultiEmail((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              onlyMultiEmail
+                ? "border-blue-600 bg-blue-600 text-white"
+                : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
+            }`}
+          >
+            <span>Multiple Internships (Same Email)</span>
+            <span
+              className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
+                onlyMultiEmail ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"
+              }`}
+            >
+              {multiEmailCount}
+            </span>
+          </button>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+              Clear Filters
+            </button>
+          )}
         </div>
-        <select
-          value={domainFilter}
-          onChange={(e) => setDomainFilter(e.target.value)}
-          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
-        >
-          <option value="ALL">All Domains ({applications.length})</option>
-          {uniqueDomains.map((d) => (
-            <option key={d} value={d}>
-              {d} ({domainCounts.get(d) || 0})
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as any)}
-          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
-        >
-          <option value="ALL">All Statuses</option>
-          <option value="Pending Review">Pending Review</option>
-          <option value="Shortlisted">Shortlisted</option>
-          <option value="Offer Sent">Offer Sent</option>
-          <option value="Approved as Intern">Approved as Intern</option>
-          <option value="Rejected">Rejected</option>
-        </select>
-        <button
-          type="button"
-          onClick={() => setOnlyStarred((v) => !v)}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
-            onlyStarred
-              ? "border-amber-400 bg-amber-500 text-white shadow-[0_0_12px_rgba(245,158,11,0.45)]"
-              : "border-neutral-200 bg-white text-neutral-700 hover:bg-amber-50/60 hover:border-amber-200"
-          }`}
-        >
-          <Star
-            className={`h-3.5 w-3.5 ${
-              onlyStarred ? "fill-white text-white" : "fill-amber-400 text-amber-500"
-            }`}
-          />
-          <span>Starred</span>
-          <span
-            className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
-              onlyStarred ? "bg-white/25 text-white" : "bg-amber-50 text-amber-700"
-            }`}
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            aria-label="Filter by Domain"
+            value={domainFilter}
+            onChange={(e) => setDomainFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700 max-w-[220px]"
           >
-            {starredCount}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setOnlyMultiEmail((v) => !v)}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-            onlyMultiEmail
-              ? "border-blue-600 bg-blue-600 text-white"
-              : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
-          }`}
-        >
-          <span>Multiple Internships (Same Email)</span>
-          <span
-            className={`rounded-full px-1.5 py-0.2 text-[10px] font-mono ${
-              onlyMultiEmail ? "bg-white/20 text-white" : "bg-neutral-100 text-neutral-600"
-            }`}
+            <option value="ALL">All Domains ({applications.length})</option>
+            {domainOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.value} ({opt.count})
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by College / University"
+            value={collegeFilter}
+            onChange={(e) => setCollegeFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700 max-w-[240px]"
           >
-            {multiEmailCount}
-          </span>
-        </button>
+            <option value="ALL">All Colleges / Universities ({collegeOptions.length})</option>
+            {collegeOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.value} ({opt.count})
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Referral Source"
+            value={referralFilter}
+            onChange={(e) => setReferralFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700 max-w-[210px]"
+          >
+            <option value="ALL">All Referral Sources ({referralOptions.length})</option>
+            {referralOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.value} ({opt.count})
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Gender"
+            value={genderFilter}
+            onChange={(e) => setGenderFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700 max-w-[180px]"
+          >
+            <option value="ALL">All Genders ({genderOptions.length})</option>
+            {genderOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.value} ({opt.count})
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Country"
+            value={countryFilter}
+            onChange={(e) => setCountryFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700 max-w-[200px]"
+          >
+            <option value="ALL">All Countries ({countryOptions.length})</option>
+            {countryOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.value} ({opt.count})
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Applications List */}
