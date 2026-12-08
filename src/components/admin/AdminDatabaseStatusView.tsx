@@ -12,6 +12,8 @@ import {
   AlertTriangle,
   WifiOff,
   Layers,
+  Mail,
+  Cloud,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -46,6 +48,8 @@ interface DbStats {
     storage: number;
     total?: number;
   };
+  resend?: ServerDbStatusResponse["resend"];
+  cloudinary?: ServerDbStatusResponse["cloudinary"];
   breakdown: ResourceBreakdown[];
   checkedAt: string;
 }
@@ -105,6 +109,8 @@ export function AdminDatabaseStatusView() {
             storageObjects: srv.storageObjects,
             storageBuckets: srv.storageBuckets,
             recentRequests: srv.recentRequests,
+            resend: srv.resend,
+            cloudinary: srv.cloudinary,
             breakdown: srv.breakdown,
             checkedAt: new Date().toLocaleTimeString(),
           });
@@ -536,6 +542,177 @@ export function AdminDatabaseStatusView() {
               <p className="text-[11px] text-neutral-500">{item.sub}</p>
             </div>
           ))}
+        </div>
+      </div>
+
+      {/* Resend & Cloudinary Service Status & Usage */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Resend Status & Daily Usage */}
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Mail className="h-4 w-4 text-neutral-800" />
+              <h3 className="text-sm font-bold text-neutral-900">Resend Email Service</h3>
+            </div>
+            {stats?.resend?.status === "healthy" && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <CheckCircle2 className="h-3 w-3" />
+                Healthy · {stats.resend.domainStatus || "verified"}
+              </span>
+            )}
+            {stats?.resend?.status === "limit_reached" && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
+                <AlertTriangle className="h-3 w-3" />
+                Daily Limit Reached
+              </span>
+            )}
+            {(!stats?.resend || stats.resend.status === "unconfigured" || stats.resend.status === "restricted" || stats.resend.status === "error") && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                {stats?.resend?.status === "restricted" ? "Sending-Only Key" : stats?.resend ? "Check Config" : "Via /api/db-status"}
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between">
+              <span className="text-xs font-medium text-neutral-500">Daily Usage (Today · IST)</span>
+              <span className="text-sm font-mono font-bold text-neutral-900">
+                {stats?.resend
+                  ? `${stats.resend.sentToday} / ${stats.resend.dailyLimit} emails`
+                  : "— / 100 emails"}
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-100">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  (stats?.resend?.sentToday ?? 0) >= 90
+                    ? "bg-red-500"
+                    : (stats?.resend?.sentToday ?? 0) >= 70
+                    ? "bg-amber-500"
+                    : "bg-emerald-500"
+                }`}
+                style={{
+                  width: `${
+                    stats?.resend
+                      ? Math.min(100, Math.max((stats.resend.sentToday / stats.resend.dailyLimit) * 100, stats.resend.sentToday > 0 ? 3 : 0))
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+            <div className="rounded-lg bg-neutral-50 border border-neutral-100 p-2">
+              <p className="text-[10px] text-neutral-500">Delivered Today</p>
+              <p className="text-xs font-mono font-bold text-emerald-700 mt-0.5">
+                {stats?.resend ? stats.resend.deliveredToday : "—"}
+              </p>
+            </div>
+            <div className="rounded-lg bg-neutral-50 border border-neutral-100 p-2">
+              <p className="text-[10px] text-neutral-500">Bounced Today</p>
+              <p className="text-xs font-mono font-bold text-red-600 mt-0.5">
+                {stats?.resend ? stats.resend.bouncedToday : "—"}
+              </p>
+            </div>
+            <div className="rounded-lg bg-neutral-50 border border-neutral-100 p-2">
+              <p className="text-[10px] text-neutral-500">Monthly Cap</p>
+              <p className="text-xs font-mono font-bold text-neutral-800 mt-0.5">
+                {stats?.resend ? `${stats.resend.monthlyLimit.toLocaleString()}/mo` : "3,000/mo"}
+              </p>
+            </div>
+          </div>
+          {stats?.resend?.reason && (
+            <p className="text-[11px] text-amber-700">{stats.resend.reason}</p>
+          )}
+        </div>
+
+        {/* Cloudinary Status & Usage */}
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Cloud className="h-4 w-4 text-neutral-800" />
+              <h3 className="text-sm font-bold text-neutral-900">Cloudinary Media CDN</h3>
+            </div>
+            {stats?.cloudinary?.cdnStatus === "online" ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <CheckCircle2 className="h-3 w-3" />
+                CDN Online{stats.cloudinary.cdnLatencyMs ? ` · ${stats.cloudinary.cdnLatencyMs}ms` : ""}
+              </span>
+            ) : stats?.cloudinary?.cdnStatus === "blocked" ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
+                <AlertTriangle className="h-3 w-3" />
+                Delivery Blocked
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 border border-neutral-200 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-600">
+                Cloud: {stats?.cloudinary?.cloudName || import.meta.env["VITE_CLOUDINARY_CLOUD_NAME"] || "nf3aubag"}
+              </span>
+            )}
+          </div>
+
+          {stats?.cloudinary?.hasAdminApiKey && stats.cloudinary.creditsLimit ? (
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs font-medium text-neutral-500">
+                  Monthly Credits ({stats.cloudinary.plan || "Free"})
+                </span>
+                <span
+                  className={`text-sm font-mono font-bold ${
+                    (stats.cloudinary.creditsUsed ?? 0) >= stats.cloudinary.creditsLimit
+                      ? "text-red-600"
+                      : "text-neutral-900"
+                  }`}
+                >
+                  {(stats.cloudinary.creditsUsed ?? 0).toFixed(2)} / {stats.cloudinary.creditsLimit}
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-neutral-100">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    (stats.cloudinary.creditsUsed ?? 0) >= stats.cloudinary.creditsLimit
+                      ? "bg-red-500"
+                      : "bg-emerald-500"
+                  }`}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      ((stats.cloudinary.creditsUsed ?? 0) / stats.cloudinary.creditsLimit) * 100
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-600 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-neutral-800">Plan Credits</span>
+                <span className="font-mono text-[11px] text-neutral-500">Free Cap: 25 credits / mo</span>
+              </div>
+              <p className="text-[11px] text-neutral-500">
+                Add <code className="font-mono">CLOUDINARY_API_KEY</code> &amp;{" "}
+                <code className="font-mono">CLOUDINARY_API_SECRET</code> in Vercel env for live credit &amp; bandwidth meters.
+              </p>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between text-[11px] text-neutral-500 pt-1">
+            <span>
+              Tracked media rows:{" "}
+              <strong className="text-neutral-800">
+                {stats?.cloudinary?.trackedAssetsCount ?? "—"}
+              </strong>
+            </span>
+            <a
+              href="https://console.cloudinary.com/app/settings/billing/plans"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold text-neutral-800 hover:underline"
+            >
+              <span>Cloudinary Billing</span>
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
         </div>
       </div>
 

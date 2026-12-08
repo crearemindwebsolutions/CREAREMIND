@@ -77,6 +77,8 @@ describe("AdminDatabaseStatusView", () => {
     expect(screen.getByText(/Detailed Plan Usage & Quotas/i)).toBeTruthy();
     expect(screen.getByText("Log Ingestion")).toBeTruthy();
     expect(screen.getByText("Log Query")).toBeTruthy();
+    expect(screen.getByText(/Resend Email Service/i)).toBeTruthy();
+    expect(screen.getByText(/Cloudinary Media CDN/i)).toBeTruthy();
     expect(screen.getByText(/3 total rows in media/i)).toBeTruthy();
     expect(screen.getByText(/intern_resume/i)).toBeTruthy();
 

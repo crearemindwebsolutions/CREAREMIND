@@ -46,6 +46,216 @@ export interface ServerDbStatusResponse {
     storage: number;
     total: number;
   };
+  resend?: {
+    configured: boolean;
+    status: "healthy" | "restricted" | "limit_reached" | "error" | "unconfigured";
+    domainName?: string;
+    domainStatus?: string;
+    sentToday: number;
+    deliveredToday: number;
+    bouncedToday: number;
+    dailyLimit: number;
+    monthlyLimit: number;
+    recentCheckedCount: number;
+    reason?: string;
+  };
+  cloudinary?: {
+    cloudName: string;
+    cdnStatus: "online" | "blocked" | "unknown";
+    cdnLatencyMs?: number;
+    hasAdminApiKey: boolean;
+    plan?: string;
+    creditsUsed?: number;
+    creditsLimit?: number;
+    storageBytes?: number;
+    bandwidthBytes?: number;
+    transformationsUsed?: number;
+    trackedAssetsCount?: number;
+  };
+}
+
+function parseResendDate(raw?: string): Date | null {
+  if (!raw) return null;
+  const iso = String(raw).trim().replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00");
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+async function fetchResendStatus(resendKey?: string): Promise<ServerDbStatusResponse["resend"]> {
+  if (!resendKey) {
+    return {
+      configured: false,
+      status: "unconfigured",
+      sentToday: 0,
+      deliveredToday: 0,
+      bouncedToday: 0,
+      dailyLimit: 100,
+      monthlyLimit: 3000,
+      recentCheckedCount: 0,
+      reason: "RESEND_API_KEY not configured",
+    };
+  }
+
+  const headers = { Authorization: `Bearer ${resendKey}` };
+  try {
+    const [domRes, emailRes] = await Promise.all([
+      fetch("https://api.resend.com/domains", { headers, signal: AbortSignal.timeout(8000) }),
+      fetch("https://api.resend.com/emails?limit=100", { headers, signal: AbortSignal.timeout(8000) }),
+    ]);
+
+    const domJson = domRes.ok ? ((await domRes.json().catch(() => null)) as { data?: any[] } | null) : null;
+    const primaryDomain = domJson?.data?.[0];
+
+    if (!emailRes.ok) {
+      const errJson = (await emailRes.json().catch(() => null)) as { message?: string; name?: string } | null;
+      const isRestricted = emailRes.status === 401 && errJson?.name === "restricted_api_key";
+      return {
+        configured: true,
+        status: isRestricted ? "restricted" : "error",
+        domainName: primaryDomain?.name || "crearemind.in",
+        domainStatus: primaryDomain?.status,
+        sentToday: 0,
+        deliveredToday: 0,
+        bouncedToday: 0,
+        dailyLimit: 100,
+        monthlyLimit: 3000,
+        recentCheckedCount: 0,
+        reason: errJson?.message || `Resend returned ${emailRes.status}`,
+      };
+    }
+
+    const emailJson = (await emailRes.json().catch(() => null)) as {
+      data?: Array<{ created_at?: string; last_event?: string }>;
+      has_more?: boolean;
+    } | null;
+
+    const allRecent = [...(emailJson?.data || [])];
+    const todayIst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+
+    // If the oldest email in batch 1 is still from today and there are more, fetch batch 2
+    if (emailJson?.has_more && allRecent.length > 0) {
+      const lastDate = parseResendDate(allRecent[allRecent.length - 1]?.created_at);
+      const lastDayIst = lastDate
+        ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(lastDate)
+        : "";
+      if (lastDayIst === todayIst) {
+        const lastId = (allRecent[allRecent.length - 1] as any)?.id;
+        if (lastId) {
+          const page2Res = await fetch(
+            `https://api.resend.com/emails?limit=100&after=${encodeURIComponent(lastId)}`,
+            { headers, signal: AbortSignal.timeout(8000) }
+          );
+          if (page2Res.ok) {
+            const page2 = (await page2Res.json().catch(() => null)) as { data?: typeof allRecent } | null;
+            if (page2?.data?.length) allRecent.push(...page2.data);
+          }
+        }
+      }
+    }
+
+    let sentToday = 0;
+    let deliveredToday = 0;
+    let bouncedToday = 0;
+    for (const item of allRecent) {
+      const d = parseResendDate(item.created_at);
+      if (!d) continue;
+      const dayIst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
+      if (dayIst === todayIst) {
+        sentToday++;
+        const ev = String(item.last_event || "").toLowerCase();
+        if (ev === "delivered") deliveredToday++;
+        else if (ev === "bounced" || ev === "failed") bouncedToday++;
+      }
+    }
+
+    return {
+      configured: true,
+      status: sentToday >= 100 ? "limit_reached" : "healthy",
+      domainName: primaryDomain?.name || "crearemind.in",
+      domainStatus: primaryDomain?.status || "verified",
+      sentToday,
+      deliveredToday,
+      bouncedToday,
+      dailyLimit: 100,
+      monthlyLimit: 3000,
+      recentCheckedCount: allRecent.length,
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      status: "error",
+      sentToday: 0,
+      deliveredToday: 0,
+      bouncedToday: 0,
+      dailyLimit: 100,
+      monthlyLimit: 3000,
+      recentCheckedCount: 0,
+      reason: err instanceof Error ? err.message : "Failed to reach Resend API",
+    };
+  }
+}
+
+async function fetchCloudinaryStatus(
+  env: unknown,
+  trackedAssetsCount: number
+): Promise<ServerDbStatusResponse["cloudinary"]> {
+  const cloudName =
+    readEnvValue(env, "VITE_CLOUDINARY_CLOUD_NAME") ||
+    readEnvValue(env, "CLOUDINARY_CLOUD_NAME") ||
+    "nf3aubag";
+  const apiKey = readEnvValue(env, "CLOUDINARY_API_KEY");
+  const apiSecret = readEnvValue(env, "CLOUDINARY_API_SECRET");
+  const hasAdminApiKey = Boolean(apiKey && apiSecret);
+
+  const probeStart = Date.now();
+  let cdnStatus: "online" | "blocked" | "unknown" = "unknown";
+  let cdnLatencyMs: number | undefined;
+  try {
+    const probeRes = await fetch(
+      `https://res.cloudinary.com/${cloudName}/image/upload/v1793205843/zr4hg3h2hcrphavqc0i2.jpg`,
+      { method: "HEAD", signal: AbortSignal.timeout(6000) }
+    );
+    cdnLatencyMs = Date.now() - probeStart;
+    cdnStatus = probeRes.ok ? "online" : "blocked";
+  } catch {
+    cdnStatus = "unknown";
+  }
+
+  if (hasAdminApiKey && apiKey && apiSecret) {
+    try {
+      const auth = Buffer.from(`${apiKey}:${apiSecret}`).toString("base64");
+      const usageRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/usage`, {
+        headers: { Authorization: `Basic ${auth}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (usageRes.ok) {
+        const u = (await usageRes.json().catch(() => null)) as any;
+        return {
+          cloudName,
+          cdnStatus,
+          cdnLatencyMs,
+          hasAdminApiKey: true,
+          plan: u?.plan || "Free",
+          creditsUsed: Number(u?.credits?.usage ?? 0),
+          creditsLimit: Number(u?.credits?.limit ?? 25),
+          storageBytes: Number(u?.storage?.usage ?? 0),
+          bandwidthBytes: Number(u?.bandwidth?.usage ?? 0),
+          transformationsUsed: Number(u?.transformations?.usage ?? 0),
+          trackedAssetsCount,
+        };
+      }
+    } catch {
+      // Fall back to CDN probe summary
+    }
+  }
+
+  return {
+    cloudName,
+    cdnStatus,
+    cdnLatencyMs,
+    hasAdminApiKey,
+    trackedAssetsCount,
+  };
 }
 
 /**
@@ -182,6 +392,17 @@ export async function handleDbStatusRequest(
         : [],
       recentRequests: recent,
     };
+
+    const trackedCloudAssets = payload.breakdown
+      .filter((b) => b.resourceType === "image" || b.resourceType === "video")
+      .reduce((acc, b) => acc + b.count, 0);
+
+    const [resend, cloudinary] = await Promise.all([
+      fetchResendStatus(readEnvValue(env, "RESEND_API_KEY")),
+      fetchCloudinaryStatus(env, trackedCloudAssets),
+    ]);
+    payload.resend = resend;
+    payload.cloudinary = cloudinary;
 
     return Response.json(payload, { status: 200 });
   } catch (err) {
