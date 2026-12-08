@@ -396,17 +396,36 @@ export async function uploadInternResume(
   }
 
   const publicId = `CREARE_RESUME_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const metadataPayload = JSON.stringify({
+  let fallbackUrlPayload = JSON.stringify({
     stored: "metadata_only",
     filename: file.name,
     sizeBytes: file.size,
     type: file.type || ext,
   });
 
+  // For compact resumes (<= 400 KB), store inline data URI if bucket upload is unavailable so Admin can still open it
+  if (file.size <= 400 * 1024 && typeof FileReader !== "undefined") {
+    try {
+      const dataUri = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("read failed"));
+        reader.onload = () =>
+          resolve(typeof reader.result === "string" ? reader.result : "");
+        reader.readAsDataURL(file);
+      });
+      if (dataUri) {
+        fallbackUrlPayload = dataUri;
+        saveResumeLocalCache(publicId, dataUri);
+      }
+    } catch {
+      // Keep metadata_only fallback
+    }
+  }
+
   const { error } = await supabasePublic.from("media").insert({
     public_id: publicId,
     resource_type: "intern_resume",
-    url: metadataPayload,
+    url: fallbackUrlPayload,
     bytes: file.size,
     original_filename: file.name,
   });

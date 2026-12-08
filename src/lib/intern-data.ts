@@ -179,18 +179,14 @@ export interface InternProfile {
   headline?: string;
   dateOfBirth?: string;
   gender?: string;
-  bloodGroup?: string;
-  pronouns?: string;
   languages?: string;
   // Extended Contact & Location
-  whatsappNumber?: string;
   emergencyContactName?: string;
   emergencyRelation?: string;
   city?: string;
   state?: string;
   country?: string;
   address?: string;
-  timezone?: string;
   // Extended Academic & Education
   institutionName?: string;
   degree?: string;
@@ -198,19 +194,15 @@ export interface InternProfile {
   academicYear?: string;
   graduationYear?: string;
   cgpa?: string;
-  rollNumber?: string;
   // Work Preferences & Availability
   workModePreference?: string;
   availabilityHours?: string;
-  workingSlot?: string;
   deviceSpec?: string;
   internetStatus?: string;
   tshirtSize?: string;
-  // Additional Social, Coding & Resume Links
-  codingProfileUrl?: string;
-  designProfileUrl?: string;
-  twitterUrl?: string;
+  // Additional Social & Resume
   resumeUrl?: string;
+  resumeFilename?: string;
   // Tools, Certifications & Featured Project
   tools?: string;
   certifications?: string;

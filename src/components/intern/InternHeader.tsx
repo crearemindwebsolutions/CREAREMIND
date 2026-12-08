@@ -257,12 +257,20 @@ export function InternHeader({
           aria-label={`Account profile for ${profile.name}`}
           className="fy-focus hidden items-center gap-3 rounded-full py-0.5 pl-0.5 pr-1.5 text-left sm:flex cursor-pointer"
         >
-          <span
-            aria-hidden="true"
-            className="grid h-11 w-11 flex-none place-items-center rounded-full bg-[#f4c9b4] text-[13px] font-semibold tracking-[0.02em] text-[#131a15]"
-          >
-            {initials}
-          </span>
+          {profile.avatarUrl ? (
+            <img
+              src={profile.avatarUrl}
+              alt={profile.name}
+              className="h-11 w-11 flex-none rounded-full object-cover border border-black/10"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid h-11 w-11 flex-none place-items-center rounded-full bg-[#f4c9b4] text-[13px] font-semibold tracking-[0.02em] text-[#131a15]"
+            >
+              {initials}
+            </span>
+          )}
           <span className="hidden xl:grid">
             <span className="max-w-[170px] truncate text-[14.5px] font-medium leading-tight text-[var(--foreground)]">
               {profile.name}

@@ -24,12 +24,13 @@ import {
   Sparkles,
   AlertTriangle,
   MessageSquare,
+  FileText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
 import { isAdminEmail } from "@/lib/admin";
 import { buildInternAccountsForUser, type InternAccountOption } from "@/lib/intern-data";
-import type { InternshipApplication } from "@/lib/intern-applications";
+import { openOrDownloadResume, type InternshipApplication } from "@/lib/intern-applications";
 import type { OfferLetterRecord } from "@/lib/offer-letters";
 import { recordAdminLog } from "@/lib/admin-logs";
 import { supabasePublic } from "@/lib/supabase-public";
@@ -921,6 +922,12 @@ export function AdminInternsView({
                     a.date === todayIso
                 );
                 const cloudProf = internProfiles[`${emailLower}__${domLower}`] || internProfiles[emailLower];
+                const matchedApp = applications.find(
+                  (a) => (a.email || "").trim().toLowerCase() === emailLower && a.resumeUrl
+                );
+                const internResumeUrl = cloudProf?.resumeUrl || matchedApp?.resumeUrl;
+                const internResumeName =
+                  cloudProf?.resumeFilename || matchedApp?.resumeFilename || `${displayName}-Resume.pdf`;
                 const internActCount = internActivities.filter(
                   (a) =>
                     a.email === emailLower &&
@@ -960,7 +967,7 @@ export function AdminInternsView({
                           {account.roleTitle}
                           {account.offerId ? ` · Offer: ${account.offerId}` : ""}
                         </p>
-                        {(cloudProf?.githubUrl || cloudProf?.linkedinUrl || cloudProf?.portfolioUrl || internActCount > 0) && (
+                        {(cloudProf?.githubUrl || cloudProf?.linkedinUrl || cloudProf?.portfolioUrl || internResumeUrl || internActCount > 0) && (
                           <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[10.5px]">
                             {cloudProf?.githubUrl && (
                               <a href={cloudProf.githubUrl} target="_blank" rel="noreferrer" className="text-neutral-700 underline hover:text-neutral-900">
@@ -976,6 +983,20 @@ export function AdminInternsView({
                               <a href={cloudProf.portfolioUrl} target="_blank" rel="noreferrer" className="text-emerald-700 underline hover:text-emerald-900">
                                 Portfolio
                               </a>
+                            )}
+                            {internResumeUrl && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  openOrDownloadResume(internResumeUrl, internResumeName).catch((err) => {
+                                    toast.error(err instanceof Error ? err.message : "Could not open intern resume.");
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 rounded bg-neutral-100 hover:bg-neutral-200 px-1.5 py-0.5 text-[10.5px] font-semibold text-neutral-800 cursor-pointer"
+                              >
+                                <FileText className="h-3 w-3" />
+                                Resume
+                              </button>
                             )}
                             {internActCount > 0 && (
                               <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600 font-mono">

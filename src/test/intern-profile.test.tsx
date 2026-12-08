@@ -39,7 +39,15 @@ describe("InternProfileView extended fields", () => {
     expect(screen.getByText("Contact, Location & Emergency Details")).toBeTruthy();
     expect(screen.getByText("Academic & Education Details")).toBeTruthy();
     expect(screen.getByText("Work Preferences & Logistics")).toBeTruthy();
-    expect(screen.getByText("Portfolio, Coding & Social Links")).toBeTruthy();
+    expect(screen.getByText("Portfolio, Social Links & Resume")).toBeTruthy();
+    expect(screen.getByLabelText("Upload resume file")).toBeTruthy();
+    expect(screen.queryByText("Blood Group")).toBeNull();
+    expect(screen.queryByText("Preferred Pronouns")).toBeNull();
+    expect(screen.queryByText("WhatsApp Number")).toBeNull();
+    expect(screen.queryByText("Timezone")).toBeNull();
+    expect(screen.queryByText("Roll / Register Number")).toBeNull();
+    expect(screen.queryByText("Preferred Working Slot")).toBeNull();
+    expect(screen.queryByText(/LeetCode/i)).toBeNull();
     expect(screen.getByText("Technical Skills, Tools & Certifications")).toBeTruthy();
     expect(screen.getByText("Featured Project Showcase")).toBeTruthy();
 

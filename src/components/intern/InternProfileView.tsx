@@ -16,8 +16,12 @@ import {
   Award,
   FolderGit2,
   Sparkles,
+  FileText,
+  Upload,
+  ExternalLink,
 } from "lucide-react";
 import type { InternProfile } from "@/lib/intern-data";
+import { uploadInternResume, openOrDownloadResume } from "@/lib/intern-applications";
 import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternProfileViewProps {
@@ -49,19 +53,15 @@ type ProfileFormFields = {
   headline: string;
   dateOfBirth: string;
   gender: string;
-  bloodGroup: string;
-  pronouns: string;
   languages: string;
   bio: string;
   phone: string;
-  whatsappNumber: string;
   emergencyContactName: string;
   emergencyRelation: string;
   emergencyContact: string;
   city: string;
   state: string;
   country: string;
-  timezone: string;
   address: string;
   institutionName: string;
   degree: string;
@@ -69,20 +69,16 @@ type ProfileFormFields = {
   academicYear: string;
   graduationYear: string;
   cgpa: string;
-  rollNumber: string;
   workModePreference: string;
   availabilityHours: string;
-  workingSlot: string;
   deviceSpec: string;
   internetStatus: string;
   tshirtSize: string;
   portfolioUrl: string;
   githubUrl: string;
   linkedinUrl: string;
-  codingProfileUrl: string;
-  designProfileUrl: string;
-  twitterUrl: string;
   resumeUrl: string;
+  resumeFilename: string;
   tools: string;
   certifications: string;
   featuredProjectTitle: string;
@@ -97,19 +93,15 @@ function buildInitialForm(profile: InternProfile): ProfileFormFields {
     headline: profile.headline || "",
     dateOfBirth: profile.dateOfBirth || "",
     gender: profile.gender || "",
-    bloodGroup: profile.bloodGroup || "",
-    pronouns: profile.pronouns || "",
     languages: profile.languages || "",
     bio: profile.bio || "",
     phone: profile.phone || "",
-    whatsappNumber: profile.whatsappNumber || "",
     emergencyContactName: profile.emergencyContactName || "",
     emergencyRelation: profile.emergencyRelation || "",
     emergencyContact: profile.emergencyContact || "",
     city: profile.city || "",
     state: profile.state || "",
     country: profile.country || "",
-    timezone: profile.timezone || "Asia/Kolkata (IST)",
     address: profile.address || "",
     institutionName:
       profile.institutionName || (profile.college && profile.college !== "—" ? profile.college : ""),
@@ -118,20 +110,16 @@ function buildInitialForm(profile: InternProfile): ProfileFormFields {
     academicYear: profile.academicYear || "",
     graduationYear: profile.graduationYear || "",
     cgpa: profile.cgpa || "",
-    rollNumber: profile.rollNumber || "",
     workModePreference: profile.workModePreference || "Remote",
     availabilityHours: profile.availabilityHours || "",
-    workingSlot: profile.workingSlot || "",
     deviceSpec: profile.deviceSpec || "",
     internetStatus: profile.internetStatus || "",
     tshirtSize: profile.tshirtSize || "",
     portfolioUrl: profile.portfolioUrl || "",
     githubUrl: profile.githubUrl || "",
     linkedinUrl: profile.linkedinUrl || "",
-    codingProfileUrl: profile.codingProfileUrl || "",
-    designProfileUrl: profile.designProfileUrl || "",
-    twitterUrl: profile.twitterUrl || "",
     resumeUrl: profile.resumeUrl || "",
+    resumeFilename: profile.resumeFilename || "",
     tools: profile.tools || "",
     certifications: profile.certifications || "",
     featuredProjectTitle: profile.featuredProjectTitle || "",
@@ -169,7 +157,10 @@ export function InternProfileView({
   const [newSkill, setNewSkill] = useState("");
   const [isSaved, setIsSaved] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [resumeError, setResumeError] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const resumeInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!isDirty) {
@@ -183,20 +174,94 @@ export function InternProfileView({
     setFormData((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const compressAvatarFile = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Failed to read image"));
+      reader.onload = () => {
+        const rawUrl = typeof reader.result === "string" ? reader.result : "";
+        if (!rawUrl) {
+          reject(new Error("Empty image"));
+          return;
+        }
+        const img = new Image();
+        img.onerror = () => resolve(rawUrl);
+        img.onload = () => {
+          try {
+            const size = 256;
+            const canvas = document.createElement("canvas");
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              resolve(rawUrl);
+              return;
+            }
+            const minSide = Math.min(img.width, img.height);
+            const sx = (img.width - minSide) / 2;
+            const sy = (img.height - minSide) / 2;
+            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+            resolve(canvas.toDataURL("image/jpeg", 0.85));
+          } catch {
+            resolve(rawUrl);
+          }
+        };
+        img.src = rawUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    if (file.size > 1_500_000) {
-      alert("Please choose an image smaller than 1.5 MB.");
+    if (file.size > 5_000_000) {
+      alert("Please choose an image smaller than 5 MB.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        updateField("avatarUrl", reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressedUrl = await compressAvatarFile(file);
+      setFormData((prev) => ({ ...prev, avatarUrl: compressedUrl }));
+      onUpdateProfile({ avatarUrl: compressedUrl });
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 2500);
+    } catch {
+      alert("Could not process that image. Please try another PNG, JPEG, or WebP file.");
+    }
+  };
+
+  const handleRemoveAvatar = () => {
+    setFormData((prev) => ({ ...prev, avatarUrl: "" }));
+    onUpdateProfile({ avatarUrl: "" });
+  };
+
+  const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setResumeError("");
+    if (file.size > 2 * 1024 * 1024) {
+      setResumeError("Keep resume compact (under 2 MB PDF/DOC/DOCX) for fast loading & low storage.");
+      return;
+    }
+    setUploadingResume(true);
+    try {
+      const { resumeUrl, resumeFilename } = await uploadInternResume(file);
+      setFormData((prev) => ({ ...prev, resumeUrl, resumeFilename }));
+      onUpdateProfile({ resumeUrl, resumeFilename });
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 2500);
+    } catch (err) {
+      setResumeError(err instanceof Error ? err.message : "Resume upload failed.");
+    } finally {
+      setUploadingResume(false);
+    }
+  };
+
+  const handleRemoveResume = () => {
+    setFormData((prev) => ({ ...prev, resumeUrl: "", resumeFilename: "" }));
+    onUpdateProfile({ resumeUrl: "", resumeFilename: "" });
   };
 
   const handleAddSkill = (skillToAdd: string) => {
@@ -215,6 +280,7 @@ export function InternProfileView({
   const { completionPct, strengthMessage } = useMemo(() => {
     const checks = [
       Boolean(formData.name.trim()),
+      Boolean(formData.avatarUrl.trim()),
       Boolean(formData.phone.trim()),
       Boolean(formData.headline.trim()),
       Boolean(formData.dateOfBirth),
@@ -281,21 +347,29 @@ export function InternProfileView({
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 min-w-0 flex-1">
             {/* Avatar with Image Preview & Upload */}
             <div className="relative group shrink-0">
-              {formData.avatarUrl ? (
-                <img
-                  src={formData.avatarUrl}
-                  alt={formData.name || profile.name}
-                  className="h-20 w-20 rounded-2xl object-cover border border-neutral-200 shadow-xs"
-                />
-              ) : (
-                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-neutral-900 text-white text-2xl font-black shadow-xs font-mono">
-                  {displayInitials}
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Set profile image"
+                className="block rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#1b46b5] cursor-pointer"
+              >
+                {formData.avatarUrl ? (
+                  <img
+                    src={formData.avatarUrl}
+                    alt={formData.name || profile.name}
+                    className="h-20 w-20 rounded-2xl object-cover border border-neutral-200 shadow-xs"
+                  />
+                ) : (
+                  <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#1951fc] text-white text-2xl font-black shadow-xs font-mono">
+                    {displayInitials}
+                  </div>
+                )}
+              </button>
               <input
                 ref={fileInputRef}
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
+                aria-label="Upload profile image"
                 onChange={handleAvatarChange}
                 className="hidden"
               />
@@ -303,6 +377,7 @@ export function InternProfileView({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 title="Upload profile avatar"
+                aria-label="Change profile image"
                 className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-white text-neutral-700 shadow-md border border-neutral-200 hover:text-neutral-900 cursor-pointer"
               >
                 <Camera className="h-3.5 w-3.5" />
@@ -325,7 +400,7 @@ export function InternProfileView({
                 {formData.avatarUrl && (
                   <button
                     type="button"
-                    onClick={() => updateField("avatarUrl", "")}
+                    onClick={handleRemoveAvatar}
                     className="text-[10px] font-medium text-neutral-400 hover:text-rose-600 cursor-pointer"
                   >
                     Remove photo
@@ -496,42 +571,7 @@ export function InternProfileView({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Blood Group
-              </label>
-              <select
-                value={formData.bloodGroup}
-                onChange={(e) => updateField("bloodGroup", e.target.value)}
-                className={INPUT_CLASS}
-              >
-                <option value="">Select Blood Group</option>
-                {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((bg) => (
-                  <option key={bg} value={bg}>
-                    {bg}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Preferred Pronouns
-              </label>
-              <select
-                value={formData.pronouns}
-                onChange={(e) => updateField("pronouns", e.target.value)}
-                className={INPUT_CLASS}
-              >
-                <option value="">Select Pronouns</option>
-                <option value="He / Him">He / Him</option>
-                <option value="She / Her">She / Her</option>
-                <option value="They / Them">They / Them</option>
-                <option value="Prefer not to say">Prefer not to say</option>
-              </select>
-            </div>
-
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2 lg:col-span-3">
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
                 Languages Known
               </label>
@@ -564,7 +604,7 @@ export function InternProfileView({
           <SectionHeader
             icon={Phone}
             title="Contact, Location & Emergency Details"
-            subtitle="Keep your phone, WhatsApp, current address, and emergency contact details updated."
+            subtitle="Keep your phone, current address, and emergency contact details updated."
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -580,48 +620,6 @@ export function InternProfileView({
                 className={INPUT_CLASS}
                 required
               />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-neutral-700">
-                  WhatsApp Number
-                </label>
-                {formData.phone && (
-                  <button
-                    type="button"
-                    onClick={() => updateField("whatsappNumber", formData.phone)}
-                    className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
-                  >
-                    Same as phone
-                  </button>
-                )}
-              </div>
-              <input
-                type="tel"
-                value={formData.whatsappNumber}
-                onChange={(e) => updateField("whatsappNumber", e.target.value)}
-                placeholder="+91 98765 43210"
-                className={INPUT_CLASS}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Timezone
-              </label>
-              <select
-                value={formData.timezone}
-                onChange={(e) => updateField("timezone", e.target.value)}
-                className={INPUT_CLASS}
-              >
-                <option value="Asia/Kolkata (IST)">Asia/Kolkata (IST)</option>
-                <option value="UTC">UTC</option>
-                <option value="Asia/Dubai (GST)">Asia/Dubai (GST)</option>
-                <option value="Europe/London (GMT/BST)">Europe/London (GMT/BST)</option>
-                <option value="America/New_York (EST/EDT)">America/New_York (EST/EDT)</option>
-                <option value="Asia/Singapore (SGT)">Asia/Singapore (SGT)</option>
-              </select>
             </div>
 
             <div>
@@ -731,7 +729,7 @@ export function InternProfileView({
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2 lg:col-span-3">
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
                 College / University Name
               </label>
@@ -740,19 +738,6 @@ export function InternProfileView({
                 value={formData.institutionName}
                 onChange={(e) => updateField("institutionName", e.target.value)}
                 placeholder="e.g. Anna University / MIT"
-                className={INPUT_CLASS}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Roll / Register Number
-              </label>
-              <input
-                type="text"
-                value={formData.rollNumber}
-                onChange={(e) => updateField("rollNumber", e.target.value)}
-                placeholder="e.g. 21CS042"
                 className={INPUT_CLASS}
               />
             </div>
@@ -879,23 +864,6 @@ export function InternProfileView({
 
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Preferred Working Slot
-              </label>
-              <select
-                value={formData.workingSlot}
-                onChange={(e) => updateField("workingSlot", e.target.value)}
-                className={INPUT_CLASS}
-              >
-                <option value="">Select Slot</option>
-                <option value="Morning (9 AM - 1 PM)">Morning (9 AM - 1 PM)</option>
-                <option value="Afternoon (2 PM - 6 PM)">Afternoon (2 PM - 6 PM)</option>
-                <option value="Evening (6 PM - 10 PM)">Evening (6 PM - 10 PM)</option>
-                <option value="Flexible">Flexible</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
                 Primary Device &amp; OS
               </label>
               <input
@@ -943,15 +911,15 @@ export function InternProfileView({
           </div>
         </div>
 
-        {/* Section 6: Social, Coding & Portfolio Links */}
+        {/* Section 6: Portfolio Links & Resume Upload */}
         <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
           <SectionHeader
             icon={Globe}
-            title="Portfolio, Coding & Social Links"
-            subtitle="Share your GitHub, LinkedIn, coding profiles, design showcase, and latest resume."
+            title="Portfolio, Social Links & Resume"
+            subtitle="Share your GitHub, LinkedIn, personal website, and upload a compact resume for admin review."
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
                 GitHub Profile URL
@@ -990,57 +958,72 @@ export function InternProfileView({
                 className={INPUT_CLASS}
               />
             </div>
+          </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Resume / CV Link (Google Drive / PDF)
-              </label>
-              <input
-                type="url"
-                value={formData.resumeUrl}
-                onChange={(e) => updateField("resumeUrl", e.target.value)}
-                placeholder="https://drive.google.com/..."
-                className={INPUT_CLASS}
-              />
+          {/* Resume Upload Box */}
+          <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white border border-neutral-200 text-neutral-700">
+                <FileText className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-neutral-900">
+                  {formData.resumeUrl
+                    ? formData.resumeFilename || "Uploaded Resume"
+                    : "Upload Resume (PDF, DOC, DOCX · Max 2 MB)"}
+                </p>
+                <p className="text-[11px] text-neutral-500 truncate">
+                  {formData.resumeUrl
+                    ? "Stored in compact cloud storage · Admins can open this directly."
+                    : "Stored cleanly in cloud storage so admins and mentors can view it anytime."}
+                </p>
+                {resumeError && (
+                  <p className="text-[11px] font-medium text-rose-600 mt-1">{resumeError}</p>
+                )}
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                LeetCode / HackerRank / CodeChef URL
-              </label>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <input
-                type="url"
-                value={formData.codingProfileUrl}
-                onChange={(e) => updateField("codingProfileUrl", e.target.value)}
-                placeholder="https://leetcode.com/u/username"
-                className={INPUT_CLASS}
+                ref={resumeInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                aria-label="Upload resume file"
+                onChange={handleResumeUpload}
+                className="hidden"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Dribbble / Behance / Figma URL
-              </label>
-              <input
-                type="url"
-                value={formData.designProfileUrl}
-                onChange={(e) => updateField("designProfileUrl", e.target.value)}
-                placeholder="https://dribbble.com/username"
-                className={INPUT_CLASS}
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                X (Twitter) / Dev.to / Hashnode URL
-              </label>
-              <input
-                type="url"
-                value={formData.twitterUrl}
-                onChange={(e) => updateField("twitterUrl", e.target.value)}
-                placeholder="https://x.com/username"
-                className={INPUT_CLASS}
-              />
+              {formData.resumeUrl && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openOrDownloadResume(formData.resumeUrl, formData.resumeFilename || "resume.pdf").catch(
+                        (err) => setResumeError(err instanceof Error ? err.message : "Could not open resume.")
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRemoveResume}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                disabled={uploadingResume}
+                onClick={() => resumeInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {uploadingResume ? "Uploading..." : formData.resumeUrl ? "Replace" : "Upload Resume"}
+              </button>
             </div>
           </div>
         </div>
