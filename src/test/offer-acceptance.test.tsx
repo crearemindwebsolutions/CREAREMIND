@@ -81,17 +81,32 @@ describe("Offer Letter Acceptance & Admin Approved Interns", () => {
     });
   });
 
-  it("renders only accepted interns in AdminApprovedInternsView", () => {
+  it("renders only accepted interns in AdminApprovedInternsView and allows Undo Accept", async () => {
     const offers: offerLettersLib.OfferLetterRecord[] = [
       { ...MOCK_OFFER, acceptedByIntern: true, acceptedAt: 1796755000000 },
       { ...MOCK_OFFER, id: "CM-OFR-999999", candidateName: "Unaccepted Candidate", acceptedByIntern: false },
     ];
+    const onOfferLettersChange = vi.fn();
+    const undoSpy = vi
+      .spyOn(offerLettersLib, "undoOfferLetterAcceptance")
+      .mockResolvedValue({
+        ...MOCK_OFFER,
+        acceptedByIntern: false,
+        acceptedAt: undefined,
+      });
 
     render(
-      <AdminApprovedInternsView offerLetters={offers} onOfferLettersChange={vi.fn()} />
+      <AdminApprovedInternsView offerLetters={offers} onOfferLettersChange={onOfferLettersChange} />
     );
 
     expect(screen.getByText("Gowthaman PR")).toBeTruthy();
     expect(screen.queryByText("Unaccepted Candidate")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Undo Accept/i }));
+
+    await waitFor(() => {
+      expect(undoSpy).toHaveBeenCalledWith("CM-OFR-123456");
+      expect(onOfferLettersChange).toHaveBeenCalledTimes(1);
+    });
   });
 });

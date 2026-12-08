@@ -1649,6 +1649,7 @@ function AdminPage() {
             <AdminApprovedInternsView
               offerLetters={offerLettersList}
               onOfferLettersChange={(next) => setOfferLettersList(next)}
+              adminEmail={user?.email || "admin@crearemind.in"}
             />
           )}
 

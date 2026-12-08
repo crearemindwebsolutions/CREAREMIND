@@ -12,28 +12,59 @@ import {
   FileText,
   Award,
   Briefcase,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
   fetchOfferLettersFromCloud,
+  undoOfferLetterAcceptance,
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
 import { openOrDownloadResume } from "@/lib/intern-applications";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
+import { recordAdminLog } from "@/lib/admin-logs";
 
 interface AdminApprovedInternsViewProps {
   offerLetters: OfferLetterRecord[];
   onOfferLettersChange: (next: OfferLetterRecord[]) => void;
+  adminEmail?: string;
 }
 
 export function AdminApprovedInternsView({
   offerLetters,
   onOfferLettersChange,
+  adminEmail = "admin@crearemind.in",
 }: AdminApprovedInternsViewProps) {
   const [search, setSearch] = useState("");
   const [domainFilter, setDomainFilter] = useState("ALL");
   const [refreshing, setRefreshing] = useState(false);
+  const [undoingId, setUndoingId] = useState<string | null>(null);
+
+  const handleUndoAccept = async (offer: OfferLetterRecord) => {
+    if (undoingId === offer.id) return;
+    setUndoingId(offer.id);
+    try {
+      const updated = await undoOfferLetterAcceptance(offer.id);
+      if (updated) {
+        onOfferLettersChange([
+          updated,
+          ...offerLetters.filter((o) => o.id !== updated.id),
+        ]);
+        recordAdminLog(
+          adminEmail,
+          "Undid Offer Acceptance",
+          "Approved Interns",
+          `Reverted offer acceptance for ${offer.candidateName} (${offer.id})`
+        );
+        toast.success(`Undid offer acceptance for ${offer.candidateName}`);
+      }
+    } catch {
+      toast.error("Failed to undo offer acceptance");
+    } finally {
+      setUndoingId(null);
+    }
+  };
 
   const acceptedInterns = useMemo(
     () =>
@@ -356,13 +387,24 @@ export function AdminApprovedInternsView({
                   </div>
                 </div>
 
-                <div className="text-left lg:text-right shrink-0">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 block">
-                    Accepted At
-                  </span>
-                  <span className="text-xs font-semibold text-neutral-800">
-                    {offer.acceptedAt ? formatLocalDateTime(offer.acceptedAt) : "—"}
-                  </span>
+                <div className="flex flex-col items-start lg:items-end gap-2 shrink-0">
+                  <div className="text-left lg:text-right">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 block">
+                      Accepted At
+                    </span>
+                    <span className="text-xs font-semibold text-neutral-800">
+                      {offer.acceptedAt ? formatLocalDateTime(offer.acceptedAt) : "—"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={undoingId === offer.id}
+                    onClick={() => handleUndoAccept(offer)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {undoingId === offer.id ? "Undoing..." : "Undo Accept"}
+                  </button>
                 </div>
               </div>
             );

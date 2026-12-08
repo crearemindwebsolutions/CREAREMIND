@@ -579,6 +579,30 @@ export async function updateOfferLetterEmailStatus(
   return updated;
 }
 
+async function persistOfferLetterUpdate(updated: OfferLetterRecord): Promise<void> {
+  const list = getStoredOfferLetters();
+  const nextList = [updated, ...list.filter((o) => o.id !== updated.id)];
+  saveStoredOfferLetters(nextList);
+
+  try {
+    const pubId = `CREARE_OFFER_${updated.id}`;
+    try {
+      const delQuery = supabasePublic.from("media").delete?.();
+      if (delQuery?.eq) await delQuery.eq("public_id", pubId);
+    } catch {
+      // Ignore delete failure before insert
+    }
+    await supabasePublic.from("media").insert({
+      public_id: pubId,
+      resource_type: "intern_offer_letter",
+      url: JSON.stringify(updated),
+      original_filename: updated.candidateEmail,
+    });
+  } catch (err) {
+    console.warn("Failed to sync offer letter update to cloud:", err);
+  }
+}
+
 /** Records intern acceptance of an issued offer letter and syncs to Supabase so Admin's Approved Interns updates live. */
 export async function acceptOfferLetterByIntern(
   id: string,
@@ -603,27 +627,26 @@ export async function acceptOfferLetterByIntern(
     timestamp: now,
   };
 
-  const nextList = [updated, ...list.filter((o) => o.id !== id)];
-  saveStoredOfferLetters(nextList);
+  await persistOfferLetterUpdate(updated);
+  return updated;
+}
 
-  try {
-    const pubId = `CREARE_OFFER_${updated.id}`;
-    try {
-      const delQuery = supabasePublic.from("media").delete?.();
-      if (delQuery?.eq) await delQuery.eq("public_id", pubId);
-    } catch {
-      // Ignore delete failure before insert
-    }
-    await supabasePublic.from("media").insert({
-      public_id: pubId,
-      resource_type: "intern_offer_letter",
-      url: JSON.stringify(updated),
-      original_filename: updated.candidateEmail,
-    });
-  } catch (err) {
-    console.warn("Failed to save offer letter acceptance in cloud:", err);
-  }
+/** Allows Admin to undo an intern's offer acceptance and remove them from Approved Interns. */
+export async function undoOfferLetterAcceptance(
+  id: string
+): Promise<OfferLetterRecord | null> {
+  const list = getStoredOfferLetters();
+  const target = list.find((o) => o.id === id) || (await fetchOfferLetterById(id));
+  if (!target) return null;
 
+  const updated: OfferLetterRecord = {
+    ...target,
+    acceptedByIntern: false,
+    acceptedAt: undefined,
+    timestamp: Date.now(),
+  };
+
+  await persistOfferLetterUpdate(updated);
   return updated;
 }
 
