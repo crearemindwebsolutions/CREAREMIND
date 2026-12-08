@@ -175,6 +175,48 @@ export interface InternProfile {
   emergencyContact: string;
   skills: string[];
   company?: string;
+  // Extended Identity & Personal
+  headline?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  bloodGroup?: string;
+  pronouns?: string;
+  languages?: string;
+  // Extended Contact & Location
+  whatsappNumber?: string;
+  emergencyContactName?: string;
+  emergencyRelation?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  address?: string;
+  timezone?: string;
+  // Extended Academic & Education
+  institutionName?: string;
+  degree?: string;
+  specialization?: string;
+  academicYear?: string;
+  graduationYear?: string;
+  cgpa?: string;
+  rollNumber?: string;
+  // Work Preferences & Availability
+  workModePreference?: string;
+  availabilityHours?: string;
+  workingSlot?: string;
+  deviceSpec?: string;
+  internetStatus?: string;
+  tshirtSize?: string;
+  // Additional Social, Coding & Resume Links
+  codingProfileUrl?: string;
+  designProfileUrl?: string;
+  twitterUrl?: string;
+  resumeUrl?: string;
+  // Tools, Certifications & Featured Project
+  tools?: string;
+  certifications?: string;
+  featuredProjectTitle?: string;
+  featuredProjectUrl?: string;
+  featuredProjectDesc?: string;
 }
 
 export interface InternTask {

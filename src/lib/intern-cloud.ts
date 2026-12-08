@@ -99,17 +99,11 @@ export interface CloudInternActivity {
   isDeleted?: boolean;
 }
 
-export interface CloudInternProfile {
+import type { InternProfile } from "./intern-data";
+
+export interface CloudInternProfile extends Partial<Omit<InternProfile, "email">> {
   email: string;
   domain?: string;
-  name?: string;
-  phone?: string;
-  bio?: string;
-  githubUrl?: string;
-  linkedinUrl?: string;
-  portfolioUrl?: string;
-  emergencyContact?: string;
-  skills?: string[];
   updatedAt?: number;
 }
 

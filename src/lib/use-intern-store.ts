@@ -341,8 +341,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
       const cloudProf = snap.profiles[profKey] || (!activeDomain ? snap.profiles[currentEmail] : undefined);
       if (cloudProf) {
         setProfileState((prev) => {
-          const merged = {
+          const merged: InternProfile = {
             ...prev,
+            ...cloudProf,
             name: cloudProf.name || prev.name,
             phone: cloudProf.phone || prev.phone,
             bio: cloudProf.bio ?? prev.bio,
@@ -351,6 +352,8 @@ export function useInternStore(options?: UseInternStoreOptions) {
             portfolioUrl: cloudProf.portfolioUrl ?? prev.portfolioUrl,
             emergencyContact: cloudProf.emergencyContact ?? prev.emergencyContact,
             skills: cloudProf.skills?.length ? cloudProf.skills : prev.skills,
+            email: prev.email || cloudProf.email,
+            id: prev.id,
           };
           saveToStorage("profile", merged);
           return merged;
@@ -479,16 +482,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
       saveToStorage("profile", next);
       if (currentEmail) {
         saveCloudInternProfile({
+          ...next,
           email: currentEmail,
           domain: activeDomainLabel,
-          name: next.name,
-          phone: next.phone,
-          bio: next.bio,
-          githubUrl: next.githubUrl,
-          linkedinUrl: next.linkedinUrl,
-          portfolioUrl: next.portfolioUrl,
-          emergencyContact: next.emergencyContact,
-          skills: next.skills,
         }).then((ok) => {
           if (!ok) toast.error("Profile saved locally, but cloud sync failed.");
         });

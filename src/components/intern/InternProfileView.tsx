@@ -1,21 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   User,
-  Mail,
   Phone,
   GraduationCap,
   Briefcase,
   Calendar,
   ShieldCheck,
   Globe,
-  Github,
-  Linkedin,
   Save,
   Check,
-  AlertCircle,
-  Plus,
   X,
   Camera,
+  MapPin,
+  Clock,
+  Award,
+  FolderGit2,
+  Sparkles,
 } from "lucide-react";
 import type { InternProfile } from "@/lib/intern-data";
 import { FernlyRiseTitle } from "./fernly-theme";
@@ -25,100 +25,363 @@ interface InternProfileViewProps {
   onUpdateProfile: (updated: Partial<InternProfile>) => void;
 }
 
+const INPUT_CLASS =
+  "w-full rounded-lg border border-neutral-300 bg-white p-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden";
+
+const QUICK_SKILLS = [
+  "React",
+  "Next.js",
+  "TypeScript",
+  "Node.js",
+  "Python",
+  "Tailwind CSS",
+  "Figma",
+  "PostgreSQL",
+  "Docker",
+  "Flutter",
+  "AI / ML",
+  "Git",
+];
+
+type ProfileFormFields = {
+  name: string;
+  avatarUrl: string;
+  headline: string;
+  dateOfBirth: string;
+  gender: string;
+  bloodGroup: string;
+  pronouns: string;
+  languages: string;
+  bio: string;
+  phone: string;
+  whatsappNumber: string;
+  emergencyContactName: string;
+  emergencyRelation: string;
+  emergencyContact: string;
+  city: string;
+  state: string;
+  country: string;
+  timezone: string;
+  address: string;
+  institutionName: string;
+  degree: string;
+  specialization: string;
+  academicYear: string;
+  graduationYear: string;
+  cgpa: string;
+  rollNumber: string;
+  workModePreference: string;
+  availabilityHours: string;
+  workingSlot: string;
+  deviceSpec: string;
+  internetStatus: string;
+  tshirtSize: string;
+  portfolioUrl: string;
+  githubUrl: string;
+  linkedinUrl: string;
+  codingProfileUrl: string;
+  designProfileUrl: string;
+  twitterUrl: string;
+  resumeUrl: string;
+  tools: string;
+  certifications: string;
+  featuredProjectTitle: string;
+  featuredProjectUrl: string;
+  featuredProjectDesc: string;
+};
+
+function buildInitialForm(profile: InternProfile): ProfileFormFields {
+  return {
+    name: profile.name || "",
+    avatarUrl: profile.avatarUrl || "",
+    headline: profile.headline || "",
+    dateOfBirth: profile.dateOfBirth || "",
+    gender: profile.gender || "",
+    bloodGroup: profile.bloodGroup || "",
+    pronouns: profile.pronouns || "",
+    languages: profile.languages || "",
+    bio: profile.bio || "",
+    phone: profile.phone || "",
+    whatsappNumber: profile.whatsappNumber || "",
+    emergencyContactName: profile.emergencyContactName || "",
+    emergencyRelation: profile.emergencyRelation || "",
+    emergencyContact: profile.emergencyContact || "",
+    city: profile.city || "",
+    state: profile.state || "",
+    country: profile.country || "",
+    timezone: profile.timezone || "Asia/Kolkata (IST)",
+    address: profile.address || "",
+    institutionName:
+      profile.institutionName || (profile.college && profile.college !== "—" ? profile.college : ""),
+    degree: profile.degree || "",
+    specialization: profile.specialization || "",
+    academicYear: profile.academicYear || "",
+    graduationYear: profile.graduationYear || "",
+    cgpa: profile.cgpa || "",
+    rollNumber: profile.rollNumber || "",
+    workModePreference: profile.workModePreference || "Remote",
+    availabilityHours: profile.availabilityHours || "",
+    workingSlot: profile.workingSlot || "",
+    deviceSpec: profile.deviceSpec || "",
+    internetStatus: profile.internetStatus || "",
+    tshirtSize: profile.tshirtSize || "",
+    portfolioUrl: profile.portfolioUrl || "",
+    githubUrl: profile.githubUrl || "",
+    linkedinUrl: profile.linkedinUrl || "",
+    codingProfileUrl: profile.codingProfileUrl || "",
+    designProfileUrl: profile.designProfileUrl || "",
+    twitterUrl: profile.twitterUrl || "",
+    resumeUrl: profile.resumeUrl || "",
+    tools: profile.tools || "",
+    certifications: profile.certifications || "",
+    featuredProjectTitle: profile.featuredProjectTitle || "",
+    featuredProjectUrl: profile.featuredProjectUrl || "",
+    featuredProjectDesc: profile.featuredProjectDesc || "",
+  };
+}
+
+function SectionHeader({
+  icon: Icon,
+  title,
+  subtitle,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  subtitle: string;
+}) {
+  return (
+    <div className="border-b border-neutral-100 pb-3">
+      <h3 className="text-sm font-bold text-neutral-900 flex items-center gap-2">
+        <Icon className="h-4 w-4 text-neutral-600" />
+        <span>{title}</span>
+      </h3>
+      <p className="text-[11px] text-neutral-500 mt-0.5">{subtitle}</p>
+    </div>
+  );
+}
+
 export function InternProfileView({
   profile,
   onUpdateProfile,
 }: InternProfileViewProps) {
-  const [formData, setFormData] = useState({
-    name: profile.name,
-    phone: profile.phone,
-    bio: profile.bio,
-    githubUrl: profile.githubUrl,
-    linkedinUrl: profile.linkedinUrl,
-    portfolioUrl: profile.portfolioUrl,
-    emergencyContact: profile.emergencyContact,
-  });
-
-  const [skills, setSkills] = useState<string[]>(profile.skills);
+  const [formData, setFormData] = useState<ProfileFormFields>(() => buildInitialForm(profile));
+  const [skills, setSkills] = useState<string[]>(profile.skills || []);
   const [newSkill, setNewSkill] = useState("");
   const [isSaved, setIsSaved] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleAddSkill = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newSkill.trim() && !skills.includes(newSkill.trim())) {
-      setSkills([...skills, newSkill.trim()]);
-      setNewSkill("");
+  useEffect(() => {
+    if (!isDirty) {
+      setFormData(buildInitialForm(profile));
+      setSkills(profile.skills || []);
+    }
+  }, [profile, isDirty]);
+
+  const updateField = <K extends keyof ProfileFormFields>(key: K, value: ProfileFormFields[K]) => {
+    setIsDirty(true);
+    setFormData((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1_500_000) {
+      alert("Please choose an image smaller than 1.5 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        updateField("avatarUrl", reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddSkill = (skillToAdd: string) => {
+    const trimmed = skillToAdd.trim();
+    if (trimmed && !skills.includes(trimmed)) {
+      setIsDirty(true);
+      setSkills((prev) => [...prev, trimmed]);
     }
   };
 
   const handleRemoveSkill = (skillToRemove: string) => {
-    setSkills(skills.filter((s) => s !== skillToRemove));
+    setIsDirty(true);
+    setSkills((prev) => prev.filter((s) => s !== skillToRemove));
   };
+
+  const { completionPct, strengthMessage } = useMemo(() => {
+    const checks = [
+      Boolean(formData.name.trim()),
+      Boolean(formData.phone.trim()),
+      Boolean(formData.headline.trim()),
+      Boolean(formData.dateOfBirth),
+      Boolean(formData.gender),
+      Boolean(formData.city.trim() && formData.country.trim()),
+      Boolean(formData.emergencyContact.trim() && formData.emergencyContact !== "—"),
+      Boolean(formData.institutionName.trim()),
+      Boolean(formData.degree.trim() && formData.graduationYear.trim()),
+      Boolean(formData.bio.trim()),
+      Boolean(formData.githubUrl.trim() || formData.linkedinUrl.trim() || formData.portfolioUrl.trim()),
+      Boolean(formData.availabilityHours),
+      Boolean(formData.resumeUrl.trim()),
+      Boolean(formData.tools.trim() || formData.certifications.trim()),
+      Boolean(formData.featuredProjectTitle.trim()),
+      skills.length > 0,
+    ];
+    const done = checks.filter(Boolean).length;
+    const pct = Math.round((done / checks.length) * 100);
+    const msg =
+      pct >= 100
+        ? "Workspace identity complete!"
+        : pct >= 80
+        ? "Almost complete · Finish remaining fields"
+        : pct >= 40
+        ? "Good progress · Add more details"
+        : "Complete your workspace identity";
+    return { completionPct: pct, strengthMessage: msg };
+  }, [formData, skills]);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateProfile({
       ...formData,
+      college: formData.institutionName.trim() || profile.college,
       skills,
     });
+    setIsDirty(false);
     setIsSaved(true);
     setTimeout(() => {
       setIsSaved(false);
     }, 2500);
   };
 
+  const displayInitials = (formData.name || profile.name || "IN")
+    .split(" ")
+    .filter(Boolean)
+    .map((n) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
     <div className="space-y-6 w-full">
       <div className="mb-1">
         <FernlyRiseTitle text="Profile" />
         <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
-          Manage your personal details, portfolio links, and engineering skills.
+          Complete your personal, academic, availability, portfolio, and technical profile.
         </p>
       </div>
-      {/* Top Profile Card */}
+
+      {/* Top Profile Summary + Profile Strength Card */}
       <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-          {/* Avatar with Initials & Upload button */}
-          <div className="relative group shrink-0">
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-neutral-900 text-white text-2xl font-black shadow-xs font-mono">
-              {profile.name
-                .split(" ")
-                .map((n) => n[0])
-                .join("")
-                .slice(0, 2)}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 min-w-0 flex-1">
+            {/* Avatar with Image Preview & Upload */}
+            <div className="relative group shrink-0">
+              {formData.avatarUrl ? (
+                <img
+                  src={formData.avatarUrl}
+                  alt={formData.name || profile.name}
+                  className="h-20 w-20 rounded-2xl object-cover border border-neutral-200 shadow-xs"
+                />
+              ) : (
+                <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-neutral-900 text-white text-2xl font-black shadow-xs font-mono">
+                  {displayInitials}
+                </div>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleAvatarChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Upload profile avatar"
+                className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-white text-neutral-700 shadow-md border border-neutral-200 hover:text-neutral-900 cursor-pointer"
+              >
+                <Camera className="h-3.5 w-3.5" />
+              </button>
             </div>
-            <button
-              onClick={() => alert("Upload photo feature: Please select a JPEG or PNG profile picture.")}
-              title="Change profile avatar"
-              className="absolute -bottom-1 -right-1 grid h-7 w-7 place-items-center rounded-full bg-white text-neutral-700 shadow-md border border-neutral-200 hover:text-neutral-900 cursor-pointer"
-            >
-              <Camera className="h-3.5 w-3.5" />
-            </button>
+
+            <div className="text-center sm:text-left flex-1 min-w-0 w-full">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <span className="font-mono text-xs font-semibold text-neutral-400">
+                  #{profile.id}
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-100">
+                  Active Intern
+                </span>
+                {formData.workModePreference && (
+                  <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-700 border border-blue-100">
+                    {formData.workModePreference}
+                  </span>
+                )}
+                {formData.avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => updateField("avatarUrl", "")}
+                    className="text-[10px] font-medium text-neutral-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    Remove photo
+                  </button>
+                )}
+              </div>
+              <h2 className="mt-1 text-xl sm:text-2xl font-bold text-neutral-900">
+                {formData.name || profile.name}
+              </h2>
+              <p className="text-xs sm:text-sm font-medium text-neutral-600">
+                {formData.headline || profile.role}
+              </p>
+
+              <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs text-neutral-500">
+                <span className="flex items-center gap-1.5">
+                  <GraduationCap className="h-3.5 w-3.5 text-neutral-400" />
+                  {formData.institutionName || profile.college || "—"}
+                </span>
+                {(formData.city || formData.country) && (
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-neutral-400" />
+                    {[formData.city, formData.country].filter(Boolean).join(", ")}
+                  </span>
+                )}
+                <span className="flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-neutral-400" />
+                  {profile.startDate} &mdash; {profile.endDate}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div className="text-center sm:text-left flex-1 min-w-0">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-              <span className="font-mono text-xs font-semibold text-neutral-400">
-                #{profile.id}
-              </span>
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-100">
-                Active Intern
-              </span>
-            </div>
-            <h2 className="mt-1 text-xl sm:text-2xl font-bold text-neutral-900">
-              {profile.name}
-            </h2>
-            <p className="text-xs sm:text-sm font-medium text-neutral-600">{profile.role}</p>
-
-            <div className="mt-3 flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs text-neutral-500">
-              <span className="flex items-center gap-1.5">
-                <GraduationCap className="h-3.5 w-3.5 text-neutral-400" />
-                {profile.college}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5 text-neutral-400" />
-                {profile.startDate} &mdash; {profile.endDate}
-              </span>
+          {/* Cobalt Profile Strength Widget */}
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1b46b5] to-[#12338c] px-5 py-4 text-white shadow-sm w-full lg:w-[290px] shrink-0">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-10 -right-8 h-32 w-32 rounded-full border-[14px] border-white/10"
+            />
+            <div className="relative z-10 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-blue-200/90">
+                  Profile Strength
+                </span>
+                <span className="font-mono text-xs font-bold text-white">
+                  {completionPct}%
+                </span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-white/15 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#59e5a8] transition-all duration-500"
+                  style={{ width: `${completionPct}%` }}
+                />
+              </div>
+              <p className="text-xs font-semibold text-blue-50">
+                {strengthMessage}
+              </p>
             </div>
           </div>
         </div>
@@ -169,42 +432,227 @@ export function InternProfileView({
           </div>
         </div>
 
-        {/* Section 2: Editable Personal Information */}
+        {/* Section 2: Personal & Identity Details */}
         <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
-          <div className="border-b border-neutral-100 pb-3">
-            <h3 className="text-sm font-bold text-neutral-900">
-              Personal &amp; Contact Details
-            </h3>
-            <p className="text-[11px] text-neutral-500">
-              Keep your contact and emergency information updated for communications.
-            </p>
-          </div>
+          <SectionHeader
+            icon={User}
+            title="Personal & Identity Details"
+            subtitle="Your display name, headline, personal demographics, and short introduction."
+          />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Display Name
+                Display Name *
               </label>
               <input
                 type="text"
                 value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                className="w-full rounded-lg border border-neutral-300 p-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                onChange={(e) => updateField("name", e.target.value)}
+                className={INPUT_CLASS}
                 required
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Profile Headline / Tagline
+              </label>
+              <input
+                type="text"
+                value={formData.headline}
+                onChange={(e) => updateField("headline", e.target.value)}
+                placeholder="e.g. Frontend Engineering Intern · Final Year CSE"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Contact Phone Number
+                Date of Birth
+              </label>
+              <input
+                type="date"
+                value={formData.dateOfBirth}
+                onChange={(e) => updateField("dateOfBirth", e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Gender
+              </label>
+              <select
+                value={formData.gender}
+                onChange={(e) => updateField("gender", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Non-binary">Non-binary</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Blood Group
+              </label>
+              <select
+                value={formData.bloodGroup}
+                onChange={(e) => updateField("bloodGroup", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Blood Group</option>
+                {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((bg) => (
+                  <option key={bg} value={bg}>
+                    {bg}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Preferred Pronouns
+              </label>
+              <select
+                value={formData.pronouns}
+                onChange={(e) => updateField("pronouns", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Pronouns</option>
+                <option value="He / Him">He / Him</option>
+                <option value="She / Her">She / Her</option>
+                <option value="They / Them">They / Them</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Languages Known
+              </label>
+              <input
+                type="text"
+                value={formData.languages}
+                onChange={(e) => updateField("languages", e.target.value)}
+                placeholder="e.g. English, Tamil, Hindi"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Short Professional Bio
+              </label>
+              <textarea
+                rows={3}
+                value={formData.bio}
+                onChange={(e) => updateField("bio", e.target.value)}
+                placeholder="Tell your mentor and team about your interests, strengths, and internship goals..."
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Section 3: Contact, Location & Emergency */}
+        <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <SectionHeader
+            icon={Phone}
+            title="Contact, Location & Emergency Details"
+            subtitle="Keep your phone, WhatsApp, current address, and emergency contact details updated."
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Contact Phone Number *
               </label>
               <input
                 type="tel"
                 value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className="w-full rounded-lg border border-neutral-300 p-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                onChange={(e) => updateField("phone", e.target.value)}
+                placeholder="+91 98765 43210"
+                className={INPUT_CLASS}
                 required
               />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-neutral-700">
+                  WhatsApp Number
+                </label>
+                {formData.phone && (
+                  <button
+                    type="button"
+                    onClick={() => updateField("whatsappNumber", formData.phone)}
+                    className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                  >
+                    Same as phone
+                  </button>
+                )}
+              </div>
+              <input
+                type="tel"
+                value={formData.whatsappNumber}
+                onChange={(e) => updateField("whatsappNumber", e.target.value)}
+                placeholder="+91 98765 43210"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Timezone
+              </label>
+              <select
+                value={formData.timezone}
+                onChange={(e) => updateField("timezone", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="Asia/Kolkata (IST)">Asia/Kolkata (IST)</option>
+                <option value="UTC">UTC</option>
+                <option value="Asia/Dubai (GST)">Asia/Dubai (GST)</option>
+                <option value="Europe/London (GMT/BST)">Europe/London (GMT/BST)</option>
+                <option value="America/New_York (EST/EDT)">America/New_York (EST/EDT)</option>
+                <option value="Asia/Singapore (SGT)">Asia/Singapore (SGT)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Emergency Contact Name
+              </label>
+              <input
+                type="text"
+                value={formData.emergencyContactName}
+                onChange={(e) => updateField("emergencyContactName", e.target.value)}
+                placeholder="Parent / Guardian full name"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Relationship
+              </label>
+              <select
+                value={formData.emergencyRelation}
+                onChange={(e) => updateField("emergencyRelation", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Relationship</option>
+                <option value="Parent">Parent</option>
+                <option value="Guardian">Guardian</option>
+                <option value="Sibling">Sibling</option>
+                <option value="Spouse">Spouse</option>
+                <option value="Friend">Friend</option>
+              </select>
             </div>
 
             <div>
@@ -214,28 +662,296 @@ export function InternProfileView({
               <input
                 type="text"
                 value={formData.emergencyContact}
-                onChange={(e) =>
-                  setFormData({ ...formData, emergencyContact: e.target.value })
-                }
-                className="w-full rounded-lg border border-neutral-300 p-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                onChange={(e) => updateField("emergencyContact", e.target.value)}
+                placeholder="+91 98765 43210"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Portfolio / Personal Website URL
+                City
               </label>
               <input
-                type="url"
-                value={formData.portfolioUrl}
-                onChange={(e) =>
-                  setFormData({ ...formData, portfolioUrl: e.target.value })
-                }
-                placeholder="https://yourname.dev"
-                className="w-full rounded-lg border border-neutral-300 p-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                type="text"
+                value={formData.city}
+                onChange={(e) => updateField("city", e.target.value)}
+                placeholder="e.g. Chennai"
+                className={INPUT_CLASS}
               />
             </div>
 
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                State / Province
+              </label>
+              <input
+                type="text"
+                value={formData.state}
+                onChange={(e) => updateField("state", e.target.value)}
+                placeholder="e.g. Tamil Nadu"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Country
+              </label>
+              <input
+                type="text"
+                value={formData.country}
+                onChange={(e) => updateField("country", e.target.value)}
+                placeholder="e.g. India"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Current Residential / Shipping Address (for Welcome Kit / Certificate dispatch)
+              </label>
+              <input
+                type="text"
+                value={formData.address}
+                onChange={(e) => updateField("address", e.target.value)}
+                placeholder="Street, Area, Landmark, Postal / PIN Code"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Section 4: Academic & Education Details */}
+        <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <SectionHeader
+            icon={GraduationCap}
+            title="Academic & Education Details"
+            subtitle="College, degree, specialization, current semester/year, and academic record."
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                College / University Name
+              </label>
+              <input
+                type="text"
+                value={formData.institutionName}
+                onChange={(e) => updateField("institutionName", e.target.value)}
+                placeholder="e.g. Anna University / MIT"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Roll / Register Number
+              </label>
+              <input
+                type="text"
+                value={formData.rollNumber}
+                onChange={(e) => updateField("rollNumber", e.target.value)}
+                placeholder="e.g. 21CS042"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Degree / Qualification
+              </label>
+              <select
+                value={formData.degree}
+                onChange={(e) => updateField("degree", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Degree</option>
+                {["B.E.", "B.Tech", "B.Sc", "BCA", "M.E.", "M.Tech", "MCA", "M.Sc", "MBA", "Diploma", "Other"].map(
+                  (deg) => (
+                    <option key={deg} value={deg}>
+                      {deg}
+                    </option>
+                  )
+                )}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Branch / Specialization
+              </label>
+              <input
+                type="text"
+                value={formData.specialization}
+                onChange={(e) => updateField("specialization", e.target.value)}
+                placeholder="e.g. Computer Science & Engineering"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Current Academic Year
+              </label>
+              <select
+                value={formData.academicYear}
+                onChange={(e) => updateField("academicYear", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Year</option>
+                <option value="1st Year">1st Year</option>
+                <option value="2nd Year">2nd Year</option>
+                <option value="3rd Year">3rd Year</option>
+                <option value="4th Year / Final Year">4th Year / Final Year</option>
+                <option value="Graduated">Graduated</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Expected Graduation Year
+              </label>
+              <input
+                type="text"
+                value={formData.graduationYear}
+                onChange={(e) => updateField("graduationYear", e.target.value)}
+                placeholder="e.g. 2027"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                CGPA / Percentage
+              </label>
+              <input
+                type="text"
+                value={formData.cgpa}
+                onChange={(e) => updateField("cgpa", e.target.value)}
+                placeholder="e.g. 8.6 CGPA or 85%"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Section 5: Work Preferences & Availability */}
+        <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <SectionHeader
+            icon={Clock}
+            title="Work Preferences & Logistics"
+            subtitle="Help your mentor schedule standups, task load, and equipment expectations."
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Preferred Work Mode
+              </label>
+              <select
+                value={formData.workModePreference}
+                onChange={(e) => updateField("workModePreference", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="Remote">Remote</option>
+                <option value="Hybrid">Hybrid</option>
+                <option value="On-site">On-site</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Daily Availability
+              </label>
+              <select
+                value={formData.availabilityHours}
+                onChange={(e) => updateField("availabilityHours", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Availability</option>
+                <option value="2-3 hrs/day (Part-time)">2-3 hrs/day (Part-time)</option>
+                <option value="4-5 hrs/day">4-5 hrs/day</option>
+                <option value="6-8 hrs/day (Full-time)">6-8 hrs/day (Full-time)</option>
+                <option value="Flexible / Weekends">Flexible / Weekends</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Preferred Working Slot
+              </label>
+              <select
+                value={formData.workingSlot}
+                onChange={(e) => updateField("workingSlot", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Slot</option>
+                <option value="Morning (9 AM - 1 PM)">Morning (9 AM - 1 PM)</option>
+                <option value="Afternoon (2 PM - 6 PM)">Afternoon (2 PM - 6 PM)</option>
+                <option value="Evening (6 PM - 10 PM)">Evening (6 PM - 10 PM)</option>
+                <option value="Flexible">Flexible</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Primary Device &amp; OS
+              </label>
+              <input
+                type="text"
+                value={formData.deviceSpec}
+                onChange={(e) => updateField("deviceSpec", e.target.value)}
+                placeholder="e.g. Windows 11 · 16GB RAM / MacBook Air"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Internet Connectivity
+              </label>
+              <select
+                value={formData.internetStatus}
+                onChange={(e) => updateField("internetStatus", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Connectivity</option>
+                <option value="High-Speed Fiber / Wi-Fi">High-Speed Fiber / Wi-Fi</option>
+                <option value="5G / Mobile Hotspot">5G / Mobile Hotspot</option>
+                <option value="Both Fiber & Backup Hotspot">Both Fiber &amp; Backup Hotspot</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                T-Shirt / Merch Size
+              </label>
+              <select
+                value={formData.tshirtSize}
+                onChange={(e) => updateField("tshirtSize", e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select Size</option>
+                {["XS", "S", "M", "L", "XL", "XXL"].map((sz) => (
+                  <option key={sz} value={sz}>
+                    {sz}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 6: Social, Coding & Portfolio Links */}
+        <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <SectionHeader
+            icon={Globe}
+            title="Portfolio, Coding & Social Links"
+            subtitle="Share your GitHub, LinkedIn, coding profiles, design showcase, and latest resume."
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
                 GitHub Profile URL
@@ -243,9 +959,9 @@ export function InternProfileView({
               <input
                 type="url"
                 value={formData.githubUrl}
-                onChange={(e) => setFormData({ ...formData, githubUrl: e.target.value })}
+                onChange={(e) => updateField("githubUrl", e.target.value)}
                 placeholder="https://github.com/username"
-                className="w-full rounded-lg border border-neutral-300 p-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                className={INPUT_CLASS}
               />
             </div>
 
@@ -256,38 +972,86 @@ export function InternProfileView({
               <input
                 type="url"
                 value={formData.linkedinUrl}
-                onChange={(e) =>
-                  setFormData({ ...formData, linkedinUrl: e.target.value })
-                }
+                onChange={(e) => updateField("linkedinUrl", e.target.value)}
                 placeholder="https://linkedin.com/in/username"
-                className="w-full rounded-lg border border-neutral-300 p-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Portfolio / Personal Website URL
+              </label>
+              <input
+                type="url"
+                value={formData.portfolioUrl}
+                onChange={(e) => updateField("portfolioUrl", e.target.value)}
+                placeholder="https://yourname.dev"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Resume / CV Link (Google Drive / PDF)
+              </label>
+              <input
+                type="url"
+                value={formData.resumeUrl}
+                onChange={(e) => updateField("resumeUrl", e.target.value)}
+                placeholder="https://drive.google.com/..."
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                LeetCode / HackerRank / CodeChef URL
+              </label>
+              <input
+                type="url"
+                value={formData.codingProfileUrl}
+                onChange={(e) => updateField("codingProfileUrl", e.target.value)}
+                placeholder="https://leetcode.com/u/username"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Dribbble / Behance / Figma URL
+              </label>
+              <input
+                type="url"
+                value={formData.designProfileUrl}
+                onChange={(e) => updateField("designProfileUrl", e.target.value)}
+                placeholder="https://dribbble.com/username"
+                className={INPUT_CLASS}
               />
             </div>
 
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Short Professional Bio
+                X (Twitter) / Dev.to / Hashnode URL
               </label>
-              <textarea
-                rows={3}
-                value={formData.bio}
-                onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-                className="w-full rounded-lg border border-neutral-300 p-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+              <input
+                type="url"
+                value={formData.twitterUrl}
+                onChange={(e) => updateField("twitterUrl", e.target.value)}
+                placeholder="https://x.com/username"
+                className={INPUT_CLASS}
               />
             </div>
           </div>
         </div>
 
-        {/* Section 3: Technical Skills & Badges */}
+        {/* Section 7: Technical Skills, Tools & Certifications */}
         <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
-          <div className="border-b border-neutral-100 pb-3">
-            <h3 className="text-sm font-bold text-neutral-900">
-              Technical Skills &amp; Stack
-            </h3>
-            <p className="text-[11px] text-neutral-500">
-              Add the frameworks, libraries, and tools you use in your daily internship tasks.
-            </p>
-          </div>
+          <SectionHeader
+            icon={Award}
+            title="Technical Skills, Tools & Certifications"
+            subtitle="Add your tech stack, daily tools, and certifications."
+          />
 
           <div className="flex flex-wrap gap-2">
             {skills.map((skill) => (
@@ -307,21 +1071,129 @@ export function InternProfileView({
             ))}
           </div>
 
-          <div className="flex items-center gap-2 max-w-sm pt-2">
+          <div className="flex items-center gap-2 max-w-sm pt-1">
             <input
               type="text"
               value={newSkill}
               onChange={(e) => setNewSkill(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddSkill(newSkill);
+                  setNewSkill("");
+                }
+              }}
               placeholder="e.g. Docker, GraphQL, Redis..."
               className="flex-1 rounded-lg border border-neutral-300 p-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
             />
             <button
               type="button"
-              onClick={handleAddSkill}
+              onClick={() => {
+                handleAddSkill(newSkill);
+                setNewSkill("");
+              }}
               className="rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white px-3 py-2 text-xs font-semibold cursor-pointer"
             >
               Add Skill
             </button>
+          </div>
+
+          {/* Quick-add suggestions */}
+          <div className="pt-1">
+            <span className="text-[11px] font-medium text-neutral-500 flex items-center gap-1 mb-1.5">
+              <Sparkles className="h-3 w-3 text-amber-500" />
+              Quick-add popular skills:
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_SKILLS.filter((s) => !skills.includes(s)).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => handleAddSkill(s)}
+                  className="rounded-md border border-dashed border-neutral-300 bg-neutral-50/70 px-2 py-0.5 text-[11px] font-medium text-neutral-600 hover:border-neutral-900 hover:text-neutral-900 cursor-pointer"
+                >
+                  + {s}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Tools &amp; Software
+              </label>
+              <input
+                type="text"
+                value={formData.tools}
+                onChange={(e) => updateField("tools", e.target.value)}
+                placeholder="e.g. VS Code, Postman, Figma, Notion, Linear"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Certifications &amp; Achievements
+              </label>
+              <input
+                type="text"
+                value={formData.certifications}
+                onChange={(e) => updateField("certifications", e.target.value)}
+                placeholder="e.g. AWS Cloud Practitioner, Smart India Hackathon Finalist"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Section 8: Featured Project Showcase */}
+        <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <SectionHeader
+            icon={FolderGit2}
+            title="Featured Project Showcase"
+            subtitle="Highlight your best project so mentors can review your architecture and code style."
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Project Title
+              </label>
+              <input
+                type="text"
+                value={formData.featuredProjectTitle}
+                onChange={(e) => updateField("featuredProjectTitle", e.target.value)}
+                placeholder="e.g. AI Resume Screener"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Live Demo / Repository URL
+              </label>
+              <input
+                type="url"
+                value={formData.featuredProjectUrl}
+                onChange={(e) => updateField("featuredProjectUrl", e.target.value)}
+                placeholder="https://github.com/username/project"
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Project Description &amp; Tech Used
+              </label>
+              <textarea
+                rows={2}
+                value={formData.featuredProjectDesc}
+                onChange={(e) => updateField("featuredProjectDesc", e.target.value)}
+                placeholder="Briefly describe what you built, your role, and the stack used..."
+                className={INPUT_CLASS}
+              />
+            </div>
           </div>
         </div>
 
@@ -333,7 +1205,11 @@ export function InternProfileView({
                 <Check className="h-4 w-4" /> Changes saved successfully!
               </span>
             ) : (
-              <span>Review your changes before clicking save.</span>
+              <span>
+                {isDirty
+                  ? "You have unsaved changes. Click Save Profile to update your record."
+                  : "Review your changes before clicking save."}
+              </span>
             )}
           </div>
 
@@ -349,4 +1225,3 @@ export function InternProfileView({
     </div>
   );
 }
-
