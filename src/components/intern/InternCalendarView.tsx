@@ -250,60 +250,104 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
               </p>
             </div>
           ) : (
-            selectedDayEvents.map((item) => (
-              <div
-                key={item.id}
-                onClick={() => setSelectedMeeting(item)}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 transition-all cursor-pointer group"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="grid h-8 w-8 place-items-center rounded-lg bg-neutral-100 text-neutral-800 shrink-0">
-                    <Video className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs sm:text-sm font-bold text-neutral-900 group-hover:text-neutral-700 transition-colors">
-                      {item.title}
-                    </h4>
-                    <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-neutral-500">
-                      <span className="flex items-center gap-1 font-mono">
-                        <Clock className="h-3 w-3" />
-                        {item.time} ({item.duration})
-                      </span>
-                      <span>&bull;</span>
-                      <span className="flex items-center gap-1">
-                        <MapPin className="h-3 w-3" />
-                        {item.location}
-                      </span>
-                      <span>&bull;</span>
-                      <span>Host: {item.mentor}</span>
+            selectedDayEvents.map((item) => {
+              const isDeadline = String(item.type || "").toLowerCase() === "deadline";
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => setSelectedMeeting(item)}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-neutral-200 hover:border-neutral-300 hover:bg-neutral-50 transition-all cursor-pointer group"
+                >
+                  <div className="flex items-start gap-3">
+                    <div
+                      className={`grid h-8 w-8 place-items-center rounded-lg shrink-0 ${
+                        isDeadline
+                          ? "bg-amber-50 text-amber-700 border border-amber-200"
+                          : "bg-neutral-100 text-neutral-800"
+                      }`}
+                    >
+                      {isDeadline ? <AlertCircle className="h-4 w-4" /> : <Video className="h-4 w-4" />}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-xs sm:text-sm font-bold text-neutral-900 group-hover:text-neutral-700 transition-colors">
+                          {item.title}
+                        </h4>
+                        {isDeadline && (
+                          <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                            Deadline
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-neutral-500">
+                        <span className="flex items-center gap-1 font-mono">
+                          <Clock className="h-3 w-3" />
+                          {isDeadline ? `Due by ${item.time}` : `${item.time} (${item.duration})`}
+                        </span>
+                        {!isDeadline && (
+                          <>
+                            <span>&bull;</span>
+                            <span className="flex items-center gap-1">
+                              <MapPin className="h-3 w-3" />
+                              {item.location}
+                            </span>
+                          </>
+                        )}
+                        <span>&bull;</span>
+                        <span>
+                          {isDeadline ? `Assigned by: ${item.mentor}` : `Host: ${item.mentor}`}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-center">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      alert(`Joining meeting room: ${item.title} (${item.location})`);
-                    }}
-                    className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors cursor-pointer"
-                  >
-                    Join Call
-                  </button>
+                  <div className="flex items-center gap-2 self-end sm:self-center">
+                    {isDeadline ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedMeeting(item);
+                        }}
+                        className="rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 px-3.5 py-1.5 text-xs font-semibold text-amber-900 transition-colors cursor-pointer"
+                      >
+                        View Deadline
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          alert(`Joining meeting room: ${item.title} (${item.location})`);
+                        }}
+                        className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors cursor-pointer"
+                      >
+                        Join Call
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
 
-      {/* Meeting Details Modal */}
-      {selectedMeeting && (
+      {/* Event / Deadline Details Modal */}
+      {selectedMeeting && (() => {
+        const isDeadline = String(selectedMeeting.type || "").toLowerCase() === "deadline";
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between">
               <div>
-                <span className="rounded bg-neutral-100 border border-neutral-200 px-2 py-0.5 text-[10px] font-bold text-neutral-800 uppercase tracking-wider">
+                <span
+                  className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                    isDeadline
+                      ? "bg-amber-50 border-amber-200 text-amber-800"
+                      : "bg-neutral-100 border-neutral-200 text-neutral-800"
+                  }`}
+                >
                   {selectedMeeting.type}
                 </span>
                 <h4 className="mt-2 text-base font-bold text-neutral-900">
@@ -320,15 +364,17 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
 
             <div className="space-y-2 text-xs text-neutral-600 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200">
               <div className="flex items-center justify-between">
-                <span>Time:</span>
+                <span>{isDeadline ? "Due Time:" : "Time:"}</span>
                 <strong className="text-neutral-900 font-mono">{selectedMeeting.time}</strong>
               </div>
+              {!isDeadline && (
+                <div className="flex items-center justify-between">
+                  <span>Location:</span>
+                  <strong className="text-neutral-900">{selectedMeeting.location}</strong>
+                </div>
+              )}
               <div className="flex items-center justify-between">
-                <span>Location:</span>
-                <strong className="text-neutral-900">{selectedMeeting.location}</strong>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Conducted by:</span>
+                <span>{isDeadline ? "Assigned by:" : "Conducted by:"}</span>
                 <strong className="text-neutral-900">{selectedMeeting.mentor}</strong>
               </div>
             </div>
@@ -340,19 +386,22 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
               >
                 Close
               </button>
-              <button
-                onClick={() => {
-                  alert(`Connecting to ${selectedMeeting.title}`);
-                  setSelectedMeeting(null);
-                }}
-                className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-4 py-1.5 text-xs font-semibold text-white shadow-xs cursor-pointer"
-              >
-                Launch Meeting
-              </button>
+              {!isDeadline && (
+                <button
+                  onClick={() => {
+                    alert(`Connecting to ${selectedMeeting.title}`);
+                    setSelectedMeeting(null);
+                  }}
+                  className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-4 py-1.5 text-xs font-semibold text-white shadow-xs cursor-pointer"
+                >
+                  Launch Meeting
+                </button>
+              )}
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
