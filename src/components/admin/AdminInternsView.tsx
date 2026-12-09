@@ -27,6 +27,7 @@ import {
   FileText,
 } from "lucide-react";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
+import { getLocalIsoDate } from "@/lib/date-time";
 import { toast } from "sonner";
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
 import { isAdminEmail } from "@/lib/admin";
@@ -228,6 +229,7 @@ export function AdminInternsView({
   // Schedule Form State
   const [schedTitle, setSchedTitle] = useState("");
   const [schedType, setSchedType] = useState<CloudScheduleItem["type"]>("Meeting");
+  const [schedDate, setSchedDate] = useState(() => getLocalIsoDate());
   const [schedTime, setSchedTime] = useState("10:30 AM");
   const [schedDuration, setSchedDuration] = useState("30 mins");
   const [schedLocation, setSchedLocation] = useState("Google Meet");
@@ -526,9 +528,10 @@ export function AdminInternsView({
       id: `SCH-${Date.now().toString().slice(-5)}`,
       title: schedTitle.trim(),
       type: schedType,
+      date: schedDate || getLocalIsoDate(),
       time: schedTime.trim() || "10:30 AM",
-      duration: schedDuration.trim() || "30 mins",
-      location: schedLocation.trim() || "Google Meet",
+      duration: schedType === "Deadline" ? "Deadline" : schedDuration.trim() || "30 mins",
+      location: schedType === "Deadline" ? "Intern Portal" : schedLocation.trim() || "Google Meet",
       mentor: adminName,
       assignedTo: schedTarget,
     };
@@ -1859,7 +1862,15 @@ export function AdminInternsView({
                 {interns.map((i) => <option key={i.email} value={i.email.toLowerCase()}>{i.name}</option>)}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
+              <input
+                type="date"
+                required
+                aria-label="Event Date"
+                value={schedDate}
+                onChange={(e) => setSchedDate(e.target.value)}
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+              />
               <input value={schedTime} onChange={(e) => setSchedTime(e.target.value)} placeholder="Time (10:30 AM)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
               <input value={schedDuration} onChange={(e) => setSchedDuration(e.target.value)} placeholder="Duration (30 mins)" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
             </div>

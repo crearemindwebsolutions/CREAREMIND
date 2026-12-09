@@ -1,256 +1,132 @@
-import React, { useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  Calendar as CalendarIcon,
   Clock,
   Video,
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  CheckCircle2,
   AlertCircle,
   MapPin,
-  ExternalLink,
 } from "lucide-react";
 import type { ScheduleItem } from "@/lib/intern-data";
+import { getLocalIsoDate } from "@/lib/date-time";
+import { TearOffCalendar, type CalendarNotes } from "@/components/ui/tear-off-calendar";
 import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternCalendarViewProps {
   schedule: ScheduleItem[];
 }
 
-export function InternCalendarView({ schedule }: InternCalendarViewProps) {
-  const now = new Date();
-  const todayYear = now.getFullYear();
-  const todayMonth = now.getMonth();
-  const todayDay = now.getDate();
-  const todayIso = `${todayYear}-${String(todayMonth + 1).padStart(2, "0")}-${String(todayDay).padStart(2, "0")}`;
+const PERSONAL_NOTES_KEY = "creare_intern_calendar_notes_v1";
 
-  const [viewYear, setViewYear] = useState<number>(todayYear);
-  const [viewMonth, setViewMonth] = useState<number>(todayMonth);
-  const [selectedDate, setSelectedDate] = useState<number>(todayDay);
-  const [activeView, setActiveView] = useState<"day" | "week" | "month">("month");
+function loadPersonalNotes(): CalendarNotes {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(PERSONAL_NOTES_KEY);
+    return raw ? (JSON.parse(raw) as CalendarNotes) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function InternCalendarView({ schedule }: InternCalendarViewProps) {
+  const todayIso = getLocalIsoDate();
+  const [personalNotes, setPersonalNotes] = useState<CalendarNotes>(() => loadPersonalNotes());
   const [selectedMeeting, setSelectedMeeting] = useState<ScheduleItem | null>(null);
 
-  const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
-  const firstDayOffset = new Date(viewYear, viewMonth, 1).getDay();
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-  const monthDays = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-
-  const toIso = (day: number) =>
-    `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-
-  const getEventsForIso = (iso: string) =>
-    schedule.filter((item) => (item.date ? item.date === iso : iso === todayIso));
-
-  const selectedIso = toIso(Math.min(selectedDate, daysInMonth));
-  const selectedDayEvents = getEventsForIso(selectedIso);
-  const selectedDateLabel = new Date(
-    viewYear,
-    viewMonth,
-    Math.min(selectedDate, daysInMonth)
-  ).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-
-  const handlePrevMonth = () => {
-    if (viewMonth === 0) {
-      setViewYear((y) => y - 1);
-      setViewMonth(11);
-    } else {
-      setViewMonth((m) => m - 1);
+  const scheduleNotes = useMemo(() => {
+    const map: CalendarNotes = {};
+    for (const item of schedule) {
+      const dateKey = item.date || todayIso;
+      const isDeadline = String(item.type || "").toLowerCase() === "deadline";
+      const label = isDeadline
+        ? `Deadline: ${item.title} (${item.time})`
+        : `${item.title} @ ${item.time}`;
+      if (!map[dateKey]) {
+        map[dateKey] = {
+          text: label.slice(0, 84),
+          color: isDeadline ? "pink" : "sky",
+        };
+      }
     }
-    setSelectedDate(1);
+    return map;
+  }, [schedule, todayIso]);
+
+  const mergedNotes = useMemo<CalendarNotes>(
+    () => ({
+      ...scheduleNotes,
+      ...personalNotes,
+    }),
+    [scheduleNotes, personalNotes]
+  );
+
+  const handleNotesChange = (next: CalendarNotes) => {
+    const updatedPersonal: CalendarNotes = {};
+    for (const [k, v] of Object.entries(next)) {
+      if (
+        !scheduleNotes[k] ||
+        scheduleNotes[k].text !== v.text ||
+        scheduleNotes[k].color !== v.color
+      ) {
+        updatedPersonal[k] = v;
+      }
+    }
+    setPersonalNotes(updatedPersonal);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(PERSONAL_NOTES_KEY, JSON.stringify(updatedPersonal));
+      } catch {
+        // ignore storage errors
+      }
+    }
   };
 
-  const handleNextMonth = () => {
-    if (viewMonth === 11) {
-      setViewYear((y) => y + 1);
-      setViewMonth(0);
-    } else {
-      setViewMonth((m) => m + 1);
-    }
-    setSelectedDate(1);
-  };
+  const sortedSchedule = useMemo(
+    () =>
+      [...schedule].sort((a, b) =>
+        String(a.date || todayIso).localeCompare(String(b.date || todayIso))
+      ),
+    [schedule, todayIso]
+  );
 
   return (
     <div className="space-y-6 w-full">
       <div className="mb-1">
         <FernlyRiseTitle text="Calendar" />
         <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
-          Standups, sprint reviews, task deliverables, and mentor syncs.
+          Pull the sheet to tear off months, click any date to pin sticky notes, and track deadlines &amp; standups.
         </p>
       </div>
-      {/* Calendar Header */}
-      <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+
+      {/* Tear-Off Calendar Pad */}
+      <TearOffCalendar
+        accent="#1951fc"
+        notes={mergedNotes}
+        onNotesChange={handleNotesChange}
+      />
+
+      {/* Scheduled Events & Deadlines List */}
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 shadow-xs space-y-3">
+        <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-800 border border-neutral-200">
-              <CalendarIcon className="h-3 w-3 text-neutral-700" />
-              <span>Intern Schedule</span>
-            </div>
-            <div className="mt-2 flex items-center gap-2">
-              <h2 className="text-lg sm:text-xl font-bold text-neutral-900">
-                {monthLabel}
-              </h2>
-              <div className="flex items-center gap-1 ml-1">
-                <button
-                  type="button"
-                  onClick={handlePrevMonth}
-                  aria-label="Previous month"
-                  className="grid h-7 w-7 place-items-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-50 cursor-pointer"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextMonth}
-                  aria-label="Next month"
-                  className="grid h-7 w-7 place-items-center rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-50 cursor-pointer"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-            <p className="mt-0.5 text-xs text-neutral-500">
-              Standups, sprint reviews, task deliverables, and technical mentor syncs.
+            <h3 className="text-sm font-bold text-neutral-900">
+              Scheduled Events &amp; Deadlines
+            </h3>
+            <p className="text-xs text-neutral-500">
+              Official meetings, reviews, and submission deadlines assigned by your mentor.
             </p>
           </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 text-xs">
-              <button
-                onClick={() => setActiveView("day")}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
-                  activeView === "day"
-                    ? "bg-white text-neutral-900 shadow-2xs font-semibold"
-                    : "text-neutral-500 hover:text-neutral-900"
-                }`}
-              >
-                Day
-              </button>
-              <button
-                onClick={() => setActiveView("week")}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
-                  activeView === "week"
-                    ? "bg-white text-neutral-900 shadow-2xs font-semibold"
-                    : "text-neutral-500 hover:text-neutral-900"
-                }`}
-              >
-                Week
-              </button>
-              <button
-                onClick={() => setActiveView("month")}
-                className={`rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer ${
-                  activeView === "month"
-                    ? "bg-white text-neutral-900 shadow-2xs font-semibold"
-                    : "text-neutral-500 hover:text-neutral-900"
-                }`}
-              >
-                Month
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Month View Grid */}
-        <div className="mt-6 border border-neutral-200 rounded-xl overflow-hidden">
-          {/* Day of Week Headers */}
-          <div className="grid grid-cols-7 border-b border-neutral-200 bg-neutral-50 text-center text-[11px] font-semibold text-neutral-500 py-2">
-            {daysOfWeek.map((day) => (
-              <span key={day}>{day}</span>
-            ))}
-          </div>
-
-          {/* Days Grid */}
-          <div className="grid grid-cols-7 divide-x divide-y divide-neutral-100 bg-white">
-            {Array.from({ length: firstDayOffset }).map((_, idx) => (
-              <div key={`empty-${idx}`} className="min-h-[75px] sm:min-h-[85px] bg-neutral-50/40" />
-            ))}
-            {monthDays.map((day) => {
-              const iso = toIso(day);
-              const isToday = iso === todayIso;
-              const isSelected = day === selectedDate;
-              const dayEvents = getEventsForIso(iso);
-
-              return (
-                <div
-                  key={day}
-                  onClick={() => setSelectedDate(day)}
-                  className={`min-h-[75px] sm:min-h-[85px] p-2 transition-colors cursor-pointer relative ${
-                    isSelected ? "bg-neutral-100/70" : "hover:bg-neutral-50"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`grid h-6 w-6 place-items-center rounded-full text-xs font-semibold ${
-                        isToday
-                          ? "bg-neutral-900 text-white font-bold"
-                          : isSelected
-                          ? "bg-neutral-200 text-neutral-900"
-                          : "text-neutral-700"
-                      }`}
-                    >
-                      {day}
-                    </span>
-                    {isToday && (
-                      <span className="hidden sm:inline text-[9px] font-mono text-neutral-900 font-semibold">
-                        Today
-                      </span>
-                    )}
-                  </div>
-
-                  {dayEvents.length > 0 && (
-                    <div className="mt-1.5 space-y-1">
-                      {dayEvents.slice(0, 2).map((evt) => (
-                        <div
-                          key={evt.id}
-                          className="rounded bg-neutral-100 px-1.5 py-0.5 text-[9px] font-semibold text-neutral-800 border border-neutral-200 truncate"
-                        >
-                          {evt.time ? `${evt.time} ` : ""}{evt.title}
-                        </div>
-                      ))}
-                      {dayEvents.length > 2 && (
-                        <div className="text-[9px] font-medium text-neutral-500 px-1">
-                          +{dayEvents.length - 2} more
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Selected Day Agenda */}
-      <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs">
-        <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
-          <h3 className="text-sm font-bold text-neutral-900">
-            Agenda for {selectedDateLabel}
-          </h3>
-          <span className="text-xs font-mono text-neutral-500">
-            {selectedDayEvents.length} {selectedDayEvents.length === 1 ? "Event" : "Events"} Scheduled
+          <span className="text-xs text-neutral-500 font-medium">
+            {sortedSchedule.length} {sortedSchedule.length === 1 ? "Event" : "Events"}
           </span>
         </div>
 
-        <div className="mt-4 space-y-3">
-          {selectedDayEvents.length === 0 ? (
-            <div className="py-8 text-center text-neutral-400 text-xs">
-              <CalendarIcon className="h-6 w-6 mx-auto mb-2 text-neutral-300" />
-              <p className="font-semibold text-neutral-700">No meetings scheduled for this date</p>
-              <p className="text-[11px] text-neutral-400 mt-0.5">
-                Sprint syncs, tech reviews, and standups will appear here when scheduled by your mentor.
+        <div className="space-y-2.5">
+          {sortedSchedule.length === 0 ? (
+            <div className="py-8 text-center rounded-xl border border-dashed border-neutral-200">
+              <p className="text-xs font-medium text-neutral-500">
+                No scheduled events or deadlines yet.
               </p>
             </div>
           ) : (
-            selectedDayEvents.map((item) => {
+            sortedSchedule.map((item) => {
               const isDeadline = String(item.type || "").toLowerCase() === "deadline";
               return (
                 <div
@@ -273,13 +149,21 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
                         <h4 className="text-xs sm:text-sm font-bold text-neutral-900 group-hover:text-neutral-700 transition-colors">
                           {item.title}
                         </h4>
-                        {isDeadline && (
-                          <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                            Deadline
-                          </span>
-                        )}
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                            isDeadline
+                              ? "bg-amber-50 border-amber-200 text-amber-800"
+                              : "bg-blue-50 border-blue-200 text-blue-800"
+                          }`}
+                        >
+                          {item.type}
+                        </span>
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-neutral-500">
+                        <span className="font-mono font-semibold text-neutral-700">
+                          {item.date || todayIso}
+                        </span>
+                        <span>&bull;</span>
                         <span className="flex items-center gap-1 font-mono">
                           <Clock className="h-3 w-3" />
                           {isDeadline ? `Due by ${item.time}` : `${item.time} (${item.duration})`}
@@ -334,75 +218,81 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
       </div>
 
       {/* Event / Deadline Details Modal */}
-      {selectedMeeting && (() => {
-        const isDeadline = String(selectedMeeting.type || "").toLowerCase() === "deadline";
-        return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <span
-                  className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                    isDeadline
-                      ? "bg-amber-50 border-amber-200 text-amber-800"
-                      : "bg-neutral-100 border-neutral-200 text-neutral-800"
-                  }`}
-                >
-                  {selectedMeeting.type}
-                </span>
-                <h4 className="mt-2 text-base font-bold text-neutral-900">
-                  {selectedMeeting.title}
-                </h4>
-              </div>
-              <button
-                onClick={() => setSelectedMeeting(null)}
-                className="text-neutral-400 hover:text-neutral-600 cursor-pointer text-lg leading-none"
-              >
-                &times;
-              </button>
-            </div>
-
-            <div className="space-y-2 text-xs text-neutral-600 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200">
-              <div className="flex items-center justify-between">
-                <span>{isDeadline ? "Due Time:" : "Time:"}</span>
-                <strong className="text-neutral-900 font-mono">{selectedMeeting.time}</strong>
-              </div>
-              {!isDeadline && (
-                <div className="flex items-center justify-between">
-                  <span>Location:</span>
-                  <strong className="text-neutral-900">{selectedMeeting.location}</strong>
+      {selectedMeeting &&
+        (() => {
+          const isDeadline = String(selectedMeeting.type || "").toLowerCase() === "deadline";
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-xs">
+              <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl space-y-4">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <span
+                      className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                        isDeadline
+                          ? "bg-amber-50 border-amber-200 text-amber-800"
+                          : "bg-neutral-100 border-neutral-200 text-neutral-800"
+                      }`}
+                    >
+                      {selectedMeeting.type}
+                    </span>
+                    <h4 className="mt-2 text-base font-bold text-neutral-900">
+                      {selectedMeeting.title}
+                    </h4>
+                  </div>
+                  <button
+                    onClick={() => setSelectedMeeting(null)}
+                    className="text-neutral-400 hover:text-neutral-600 cursor-pointer text-lg leading-none"
+                  >
+                    &times;
+                  </button>
                 </div>
-              )}
-              <div className="flex items-center justify-between">
-                <span>{isDeadline ? "Assigned by:" : "Conducted by:"}</span>
-                <strong className="text-neutral-900">{selectedMeeting.mentor}</strong>
+
+                <div className="space-y-2 text-xs text-neutral-600 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200">
+                  <div className="flex items-center justify-between">
+                    <span>Date:</span>
+                    <strong className="text-neutral-900 font-mono">
+                      {selectedMeeting.date || todayIso}
+                    </strong>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span>{isDeadline ? "Due Time:" : "Time:"}</span>
+                    <strong className="text-neutral-900 font-mono">{selectedMeeting.time}</strong>
+                  </div>
+                  {!isDeadline && (
+                    <div className="flex items-center justify-between">
+                      <span>Location:</span>
+                      <strong className="text-neutral-900">{selectedMeeting.location}</strong>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span>{isDeadline ? "Assigned by:" : "Conducted by:"}</span>
+                    <strong className="text-neutral-900">{selectedMeeting.mentor}</strong>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex items-center justify-end gap-2">
+                  <button
+                    onClick={() => setSelectedMeeting(null)}
+                    className="rounded-lg border border-neutral-200 px-3.5 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  {!isDeadline && (
+                    <button
+                      onClick={() => {
+                        alert(`Connecting to ${selectedMeeting.title}`);
+                        setSelectedMeeting(null);
+                      }}
+                      className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-4 py-1.5 text-xs font-semibold text-white shadow-xs cursor-pointer"
+                    >
+                      Launch Meeting
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-
-            <div className="pt-2 flex items-center justify-end gap-2">
-              <button
-                onClick={() => setSelectedMeeting(null)}
-                className="rounded-lg border border-neutral-200 px-3.5 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
-              >
-                Close
-              </button>
-              {!isDeadline && (
-                <button
-                  onClick={() => {
-                    alert(`Connecting to ${selectedMeeting.title}`);
-                    setSelectedMeeting(null);
-                  }}
-                  className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-4 py-1.5 text-xs font-semibold text-white shadow-xs cursor-pointer"
-                >
-                  Launch Meeting
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-        );
-      })()}
+          );
+        })()}
     </div>
   );
 }
-
