@@ -23,17 +23,55 @@ import { SitePreloader } from "../components/site/SitePreloader";
 import { RootPendingSkeleton } from "../components/ui/SiteSkeletons";
 import { SCHEMA_ORGANIZATION, SITE_URL, DEFAULT_OG_IMAGE } from "../lib/seo";
 import { useSession } from "../hooks/use-session";
-import { syncSessionUserToCloud } from "../lib/admin-users";
+import { getStoredUsers, getUserRoleAsync, syncSessionUserToCloud } from "../lib/admin-users";
+import { trackLivePresence } from "../lib/live-presence";
 import { stopAdminPreviewUser } from "../lib/admin-impersonation";
 import { Eye, X } from "lucide-react";
 
 function GlobalUserSessionSync() {
   const { realUser } = useSession({ ignorePreview: true });
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+
   useEffect(() => {
     if (realUser?.email) {
       syncSessionUserToCloud(realUser).catch(() => {});
     }
   }, [realUser]);
+
+  useEffect(() => {
+    const email = realUser?.email || null;
+    const cleanEmail = email?.trim().toLowerCase() || "";
+    const cachedRole = cleanEmail
+      ? getStoredUsers().find((u) => u.email.toLowerCase() === cleanEmail)?.role || "User"
+      : "Guest";
+
+    trackLivePresence({
+      path: pathname || "/",
+      email,
+      name: realUser?.name || null,
+      role: cachedRole,
+    });
+
+    if (cleanEmail) {
+      let cancelled = false;
+      getUserRoleAsync(cleanEmail)
+        .then((resolvedRole) => {
+          if (!cancelled && resolvedRole !== cachedRole) {
+            trackLivePresence({
+              path: pathname || "/",
+              email,
+              name: realUser?.name || null,
+              role: resolvedRole,
+            });
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [pathname, realUser?.email, realUser?.name]);
+
   return null;
 }
 

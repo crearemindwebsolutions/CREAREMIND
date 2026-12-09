@@ -581,6 +581,17 @@ export function InternProfileView({
             </div>
           </div>
 
+          {!formData.avatarUrl && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-xl border border-amber-300/90 bg-amber-50/90 px-3.5 py-2 text-xs font-medium text-amber-900 hover:bg-amber-100/80 transition-colors cursor-pointer shrink-0 lg:self-start"
+            >
+              <Camera className="h-3.5 w-3.5 text-amber-700 shrink-0" />
+              <span>Set your DP to complete the profile strength</span>
+            </button>
+          )}
+
           {/* Cobalt Profile Strength Widget */}
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1b46b5] to-[#12338c] px-5 py-4 text-white shadow-sm w-full lg:w-[290px] shrink-0">
             <div

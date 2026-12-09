@@ -1,12 +1,16 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  ChevronDown,
   ChevronUp,
   Plus,
+  Radio,
   Receipt,
   Search,
+  Users,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { subscribeLivePresence, type LivePresenceUser } from "@/lib/live-presence";
 import type { ClientInquiry } from "@/lib/inquiries";
 import type { AdminProject } from "@/lib/admin-projects";
 import type { AdminInvoice } from "@/lib/admin-invoices";
@@ -347,6 +351,37 @@ export function AdminAnalyticsView({
   const totalInvoiced = invoices.reduce((acc, inv) => acc + (inv.total || 0), 0);
   const totalCollected = invoices.reduce((acc, inv) => acc + (inv.amountPaid || 0), 0);
 
+  const [liveUsers, setLiveUsers] = useState<LivePresenceUser[]>([]);
+  const [showLiveDetails, setShowLiveDetails] = useState(false);
+
+  useEffect(() => {
+    return subscribeLivePresence(setLiveUsers);
+  }, []);
+
+  const liveCounts = useMemo(() => {
+    let interns = 0;
+    let admins = 0;
+    let customers = 0;
+    let guests = 0;
+    const byPath = new Map<string, number>();
+
+    for (const u of liveUsers) {
+      if (u.role === "Intern") interns++;
+      else if (u.role === "Admin" || u.role === "Super Admin") admins++;
+      else if (u.email) customers++;
+      else guests++;
+
+      const routeKey = u.path || "/";
+      byPath.set(routeKey, (byPath.get(routeKey) || 0) + 1);
+    }
+
+    const topPages = Array.from(byPath.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+
+    return { interns, admins, customers, guests, topPages };
+  }, [liveUsers]);
+
   return (
     <div className="lg:flex lg:min-h-full lg:flex-col">
       {/* Fernly ViewHead */}
@@ -371,6 +406,118 @@ export function AdminAnalyticsView({
           </FernlyMagnetic>
         </motion.div>
       </div>
+
+      {/* Live Users Now Strip (Supabase Realtime Presence - 0 DB egress) */}
+      <motion.section
+        variants={fyCardV}
+        aria-label="Live users online right now"
+        className="mb-4 rounded-[20px] border border-emerald-200/80 bg-white/95 p-4 shadow-[var(--fy-shadow)] sm:mb-5 sm:px-5 sm:py-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="relative flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200">
+              <Radio className="h-5 w-5" />
+              <span className="absolute -right-1 -top-1 flex h-3 w-3">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-500" />
+              </span>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                  Live Users Now
+                </span>
+                <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                  REALTIME
+                </span>
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
+                  {liveUsers.length}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {liveUsers.length === 1 ? "person" : "people"} currently active on the site
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-medium text-blue-800">
+              Interns: <b className="tabular-nums">{liveCounts.interns}</b>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-purple-50 border border-purple-200/80 px-3 py-1 text-xs font-medium text-purple-800">
+              Admins: <b className="tabular-nums">{liveCounts.admins}</b>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 border border-neutral-200 px-3 py-1 text-xs font-medium text-neutral-700">
+              Users / Guests: <b className="tabular-nums">{liveCounts.customers + liveCounts.guests}</b>
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowLiveDetails((v) => !v)}
+              className="fy-chip fy-focus inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold cursor-pointer"
+            >
+              <Users className="h-3.5 w-3.5" />
+              {showLiveDetails ? "Hide Details" : "View Active"}
+              {showLiveDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+        </div>
+
+        {liveCounts.topPages.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-neutral-100 pt-2.5">
+            <span className="text-[11px] font-medium text-muted-foreground mr-1">Active pages:</span>
+            {liveCounts.topPages.map(([routePath, count]) => (
+              <span
+                key={routePath}
+                className="inline-flex items-center gap-1 rounded-md bg-neutral-100/90 px-2 py-0.5 text-[11px] font-mono text-neutral-700"
+              >
+                {routePath}
+                <b className="text-emerald-700">({count})</b>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {showLiveDetails && (
+          <div className="mt-3 max-h-56 overflow-y-auto rounded-xl border border-neutral-200/80 bg-neutral-50/70 p-2.5">
+            {liveUsers.length === 0 ? (
+              <p className="py-3 text-center text-xs text-muted-foreground">
+                Connecting to live presence channel...
+              </p>
+            ) : (
+              <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                {liveUsers.map((u) => (
+                  <div
+                    key={u.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-xs border border-neutral-200/70"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">
+                        {u.name || u.email || "Anonymous Visitor"}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground font-mono">
+                        {u.email ? `${u.email} · ${u.path}` : u.path}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        u.role === "Intern"
+                          ? "bg-blue-50 text-blue-700 border border-blue-200"
+                          : u.role === "Admin" || u.role === "Super Admin"
+                            ? "bg-purple-50 text-purple-700 border border-purple-200"
+                            : "bg-neutral-100 text-neutral-700 border border-neutral-200"
+                      }`}
+                    >
+                      {u.role}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </motion.section>
 
       {/* Fernly 12-column Bento Grid */}
       <div className="fy-grid">
