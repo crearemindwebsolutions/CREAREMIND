@@ -196,7 +196,7 @@ export function InternSidebar({
         )}
       </div>
 
-      <div className="relative mt-6 flex-1">
+      <div className="relative mt-5 flex-1">
         {!isMobileDrawer && (
           <span
             ref={railScope}
@@ -236,8 +236,8 @@ export function InternSidebar({
                       }}
                       className={`fy-focus-in relative flex items-center gap-3.5 text-left text-[15px] transition-colors duration-200 cursor-pointer ${
                         showProfileYellowBorder
-                          ? "mx-3 w-[calc(100%-1.5rem)] rounded-xl border-2 border-amber-400 bg-amber-50/70 px-4 py-2"
-                          : "w-full px-7 py-2.5"
+                          ? "mx-3 w-[calc(100%-1.5rem)] rounded-xl border-2 border-amber-400 bg-amber-50/70 px-4 py-1.5"
+                          : "w-full px-7 py-2"
                       } ${
                         on
                           ? "font-semibold text-[var(--foreground)]"
@@ -288,7 +288,7 @@ export function InternSidebar({
       </div>
 
       {/* Fernly Swirl Sprint Progress Card */}
-      <div className="fy-swirl mx-[16px] mt-6 rounded-[20px] px-4 pb-4 pt-[18px]">
+      <div className="fy-swirl mx-[16px] mt-4 shrink-0 rounded-[20px] px-4 pb-4 pt-[16px]">
         <span className="grid h-[26px] w-[26px] place-items-center rounded-full bg-[#eef6f1] text-[#071a10]">
           <Flag className="h-[14px] w-[14px]" strokeWidth={2} />
         </span>
