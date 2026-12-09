@@ -47,6 +47,7 @@ import {
 } from "@/lib/intern-cloud";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
 import { recordAdminLog } from "@/lib/admin-logs";
+import { sanitizeExternalUrl } from "@/lib/url-safety";
 
 interface AdminApprovedInternsViewProps {
   offerLetters: OfferLetterRecord[];
@@ -783,18 +784,18 @@ export function AdminApprovedInternsView({
 
                     {(snap?.githubUrl || snap?.linkedinUrl || snap?.portfolioUrl || snap?.resumeUrl) && (
                       <div className="flex flex-wrap items-center gap-2.5 pt-0.5 text-[11px]">
-                        {snap.githubUrl && (
-                          <a href={snap.githubUrl} target="_blank" rel="noreferrer" className="text-neutral-700 underline hover:text-neutral-900">
+                        {sanitizeExternalUrl(snap.githubUrl) && (
+                          <a href={sanitizeExternalUrl(snap.githubUrl)} target="_blank" rel="noopener noreferrer" className="text-neutral-700 underline hover:text-neutral-900">
                             GitHub
                           </a>
                         )}
-                        {snap.linkedinUrl && (
-                          <a href={snap.linkedinUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline hover:text-blue-900">
+                        {sanitizeExternalUrl(snap.linkedinUrl) && (
+                          <a href={sanitizeExternalUrl(snap.linkedinUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline hover:text-blue-900">
                             LinkedIn
                           </a>
                         )}
-                        {snap.portfolioUrl && (
-                          <a href={snap.portfolioUrl} target="_blank" rel="noreferrer" className="text-emerald-700 underline hover:text-emerald-900">
+                        {sanitizeExternalUrl(snap.portfolioUrl) && (
+                          <a href={sanitizeExternalUrl(snap.portfolioUrl)} target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline hover:text-emerald-900">
                             Portfolio
                           </a>
                         )}
@@ -1115,31 +1116,31 @@ export function AdminApprovedInternsView({
 
             {(detailSnap.githubUrl || detailSnap.linkedinUrl || detailSnap.portfolioUrl || detailSnap.resumeUrl) && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                {detailSnap.githubUrl && (
+                {sanitizeExternalUrl(detailSnap.githubUrl) && (
                   <a
-                    href={detailSnap.githubUrl}
+                    href={sanitizeExternalUrl(detailSnap.githubUrl)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 px-2.5 py-1 font-semibold text-neutral-800"
                   >
                     GitHub
                   </a>
                 )}
-                {detailSnap.linkedinUrl && (
+                {sanitizeExternalUrl(detailSnap.linkedinUrl) && (
                   <a
-                    href={detailSnap.linkedinUrl}
+                    href={sanitizeExternalUrl(detailSnap.linkedinUrl)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 font-semibold text-blue-700"
                   >
                     LinkedIn
                   </a>
                 )}
-                {detailSnap.portfolioUrl && (
+                {sanitizeExternalUrl(detailSnap.portfolioUrl) && (
                   <a
-                    href={detailSnap.portfolioUrl}
+                    href={sanitizeExternalUrl(detailSnap.portfolioUrl)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 font-semibold text-emerald-700"
                   >
                     Portfolio
@@ -1261,11 +1262,11 @@ export function AdminApprovedInternsView({
                   <p className="text-xs font-bold text-neutral-900">
                     {detailSnap.featuredProjectTitle || "Project Showcase"}
                   </p>
-                  {detailSnap.featuredProjectUrl && (
+                  {sanitizeExternalUrl(detailSnap.featuredProjectUrl) && (
                     <a
-                      href={detailSnap.featuredProjectUrl}
+                      href={sanitizeExternalUrl(detailSnap.featuredProjectUrl)}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="text-[11px] font-semibold text-blue-600 underline"
                     >
                       Open Link
@@ -1282,31 +1283,31 @@ export function AdminApprovedInternsView({
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-neutral-100">
               <div className="flex flex-wrap items-center gap-3 text-xs">
-                {detailSnap.githubUrl && (
+                {sanitizeExternalUrl(detailSnap.githubUrl) && (
                   <a
-                    href={detailSnap.githubUrl}
+                    href={sanitizeExternalUrl(detailSnap.githubUrl)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="font-semibold text-neutral-800 underline"
                   >
                     GitHub
                   </a>
                 )}
-                {detailSnap.linkedinUrl && (
+                {sanitizeExternalUrl(detailSnap.linkedinUrl) && (
                   <a
-                    href={detailSnap.linkedinUrl}
+                    href={sanitizeExternalUrl(detailSnap.linkedinUrl)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="font-semibold text-blue-700 underline"
                   >
                     LinkedIn
                   </a>
                 )}
-                {detailSnap.portfolioUrl && (
+                {sanitizeExternalUrl(detailSnap.portfolioUrl) && (
                   <a
-                    href={detailSnap.portfolioUrl}
+                    href={sanitizeExternalUrl(detailSnap.portfolioUrl)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="font-semibold text-emerald-700 underline"
                   >
                     Portfolio

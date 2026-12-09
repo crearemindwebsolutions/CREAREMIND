@@ -21,6 +21,7 @@ import {
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
 import { supabasePublic } from "@/lib/supabase-public";
+import { sanitizeExternalUrl } from "@/lib/url-safety";
 import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternTeamViewProps {
@@ -266,31 +267,31 @@ export function InternTeamView({ profile }: InternTeamViewProps) {
 
                             {(snap?.githubUrl || snap?.linkedinUrl || snap?.portfolioUrl) && (
                               <div className="flex flex-wrap items-center gap-2.5 pt-1 text-[11px]">
-                                {snap.githubUrl && (
+                                {sanitizeExternalUrl(snap.githubUrl) && (
                                   <a
-                                    href={snap.githubUrl}
+                                    href={sanitizeExternalUrl(snap.githubUrl)}
                                     target="_blank"
-                                    rel="noreferrer"
+                                    rel="noopener noreferrer"
                                     className="text-neutral-700 underline hover:text-neutral-900"
                                   >
                                     GitHub
                                   </a>
                                 )}
-                                {snap.linkedinUrl && (
+                                {sanitizeExternalUrl(snap.linkedinUrl) && (
                                   <a
-                                    href={snap.linkedinUrl}
+                                    href={sanitizeExternalUrl(snap.linkedinUrl)}
                                     target="_blank"
-                                    rel="noreferrer"
+                                    rel="noopener noreferrer"
                                     className="text-blue-700 underline hover:text-blue-900"
                                   >
                                     LinkedIn
                                   </a>
                                 )}
-                                {snap.portfolioUrl && (
+                                {sanitizeExternalUrl(snap.portfolioUrl) && (
                                   <a
-                                    href={snap.portfolioUrl}
+                                    href={sanitizeExternalUrl(snap.portfolioUrl)}
                                     target="_blank"
-                                    rel="noreferrer"
+                                    rel="noopener noreferrer"
                                     className="text-emerald-700 underline hover:text-emerald-900"
                                   >
                                     Portfolio

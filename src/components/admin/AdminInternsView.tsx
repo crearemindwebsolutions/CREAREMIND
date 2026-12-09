@@ -26,6 +26,7 @@ import {
   MessageSquare,
   FileText,
 } from "lucide-react";
+import { sanitizeExternalUrl } from "@/lib/url-safety";
 import { toast } from "sonner";
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
 import { isAdminEmail } from "@/lib/admin";
@@ -969,18 +970,18 @@ export function AdminInternsView({
                         </p>
                         {(cloudProf?.githubUrl || cloudProf?.linkedinUrl || cloudProf?.portfolioUrl || internResumeUrl || internActCount > 0) && (
                           <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[10.5px]">
-                            {cloudProf?.githubUrl && (
-                              <a href={cloudProf.githubUrl} target="_blank" rel="noreferrer" className="text-neutral-700 underline hover:text-neutral-900">
+                            {sanitizeExternalUrl(cloudProf?.githubUrl) && (
+                              <a href={sanitizeExternalUrl(cloudProf?.githubUrl)} target="_blank" rel="noopener noreferrer" className="text-neutral-700 underline hover:text-neutral-900">
                                 GitHub
                               </a>
                             )}
-                            {cloudProf?.linkedinUrl && (
-                              <a href={cloudProf.linkedinUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline hover:text-blue-900">
+                            {sanitizeExternalUrl(cloudProf?.linkedinUrl) && (
+                              <a href={sanitizeExternalUrl(cloudProf?.linkedinUrl)} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline hover:text-blue-900">
                                 LinkedIn
                               </a>
                             )}
-                            {cloudProf?.portfolioUrl && (
-                              <a href={cloudProf.portfolioUrl} target="_blank" rel="noreferrer" className="text-emerald-700 underline hover:text-emerald-900">
+                            {sanitizeExternalUrl(cloudProf?.portfolioUrl) && (
+                              <a href={sanitizeExternalUrl(cloudProf?.portfolioUrl)} target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline hover:text-emerald-900">
                                 Portfolio
                               </a>
                             )}

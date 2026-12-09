@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { validateMediaUploadFile } from "@/lib/cloudinary";
+import { sanitizeExternalUrl } from "@/lib/url-safety";
 import { handleSendOfferLetterRequest } from "@/lib/server-email";
 import serverEntry from "@/server";
 
@@ -130,5 +131,15 @@ describe("Website Security Regression Suite", () => {
     expect(sentHtml).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(sentHtml).not.toContain("<img src=x");
     resendSpy.mockRestore();
+  });
+
+  it("neutralizes javascript:, data:, and vbscript: URLs while allowing safe https links", () => {
+    expect(sanitizeExternalUrl("javascript:alert(1)")).toBeUndefined();
+    expect(sanitizeExternalUrl("  JaVaScRiPt:alert(document.cookie)")).toBeUndefined();
+    expect(sanitizeExternalUrl("java\nscript:alert(1)")).toBeUndefined();
+    expect(sanitizeExternalUrl("data:text/html,<script>alert(1)</script>")).toBeUndefined();
+    expect(sanitizeExternalUrl("vbscript:msgbox(1)")).toBeUndefined();
+    expect(sanitizeExternalUrl("https://github.com/crearemind")).toBe("https://github.com/crearemind");
+    expect(sanitizeExternalUrl("github.com/crearemind")).toBe("https://github.com/crearemind");
   });
 });

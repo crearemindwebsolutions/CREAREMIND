@@ -459,7 +459,13 @@ export async function handleUploadResumeRequest(
     }
 
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
-    if (!["pdf", "doc", "docx"].includes(ext)) {
+    const mimeByExt: Record<string, string> = {
+      pdf: "application/pdf",
+      doc: "application/msword",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    };
+    const safeContentType = mimeByExt[ext];
+    if (!safeContentType) {
       return Response.json({ ok: false, reason: "Please upload a PDF, DOC, or DOCX resume." }, { status: 400 });
     }
     if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
@@ -482,7 +488,7 @@ export async function handleUploadResumeRequest(
         headers: {
           apikey: serviceKey,
           Authorization: `Bearer ${serviceKey}`,
-          "Content-Type": file.type || "application/pdf",
+          "Content-Type": safeContentType,
           "x-upsert": "true",
         },
         body: bytes,

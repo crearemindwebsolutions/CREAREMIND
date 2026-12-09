@@ -15,6 +15,7 @@ import {
   Sparkles,
   Link2,
 } from "lucide-react";
+import { sanitizeExternalUrl } from "@/lib/url-safety";
 import type { InternTask } from "@/lib/intern-data";
 
 interface InternTaskDetailModalProps {
@@ -257,13 +258,13 @@ export function InternTaskDetailModal({
                   {task.submission.submittedAt}
                 </span>
               </div>
-              {task.submission.link && (
+              {sanitizeExternalUrl(task.submission.link) && (
                 <div className="flex items-center gap-1.5 text-xs text-neutral-900 font-mono truncate">
                   <ExternalLink className="h-3 w-3 shrink-0" />
                   <a
-                    href={task.submission.link}
+                    href={sanitizeExternalUrl(task.submission.link)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="hover:underline truncate"
                   >
                     {task.submission.link}
