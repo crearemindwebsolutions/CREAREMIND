@@ -437,13 +437,13 @@ function ProfilePage() {
                   <span>Admin Panel</span>
                 </Link>
               )}
-              {isElevatedAdmin && (
+              {(isElevatedAdmin || isIntern) && (
                 <Link
                   to="/intern"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 shadow-xs transition-all hover:bg-neutral-50 hover:border-neutral-400 active:scale-[0.98]"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-neutral-600" />
-                  <span>Intern Workspace</span>
+                  <span>Intern Dashboard</span>
                 </Link>
               )}
               <button
