@@ -160,6 +160,97 @@ export async function saveApplicationPortalOpenToCloud(isOpen: boolean): Promise
   }
 }
 
+const MULTI_DOMAIN_HOLD_STORAGE_KEY = "creare_multi_domain_hold_v1";
+const MULTI_DOMAIN_HOLD_RESOURCE_TYPE = "internship_multi_domain_hold";
+const MULTI_DOMAIN_HOLD_PUBLIC_ID = "CREARE_INTERN_MULTI_DOMAIN_HOLD_V1";
+export const MULTI_DOMAIN_HOLD_EVENT = "creare:multi-domain-hold-updated";
+export const ADMIN_WHATSAPP_NUMBER = "9123599849";
+export const ADMIN_WHATSAPP_DISPLAY = "+91 91235 99849";
+
+export function getStoredMultiDomainHold(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = localStorage.getItem(MULTI_DOMAIN_HOLD_STORAGE_KEY);
+    if (raw === null) return false;
+    const parsed = JSON.parse(raw) as { isHeld?: boolean } | boolean;
+    if (typeof parsed === "boolean") return parsed;
+    if (parsed && typeof parsed.isHeld === "boolean") return parsed.isHeld;
+  } catch {}
+  return false;
+}
+
+export function saveStoredMultiDomainHold(isHeld: boolean, emitEvent = true): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(MULTI_DOMAIN_HOLD_STORAGE_KEY, JSON.stringify({ isHeld, updatedAt: Date.now() }));
+    if (emitEvent) {
+      window.dispatchEvent(new CustomEvent(MULTI_DOMAIN_HOLD_EVENT, { detail: isHeld }));
+    }
+  } catch {}
+}
+
+export async function fetchMultiDomainHoldFromCloud(): Promise<boolean> {
+  try {
+    const { data, error } = await supabasePublic
+      .from("media")
+      .select("url, created_at")
+      .eq("resource_type", MULTI_DOMAIN_HOLD_RESOURCE_TYPE)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (!error && Array.isArray(data) && data[0]?.url) {
+      const parsed = JSON.parse(data[0].url) as { isHeld?: boolean };
+      if (typeof parsed?.isHeld === "boolean") {
+        saveStoredMultiDomainHold(parsed.isHeld, false);
+        return parsed.isHeld;
+      }
+    }
+  } catch (err) {
+    console.warn("Could not fetch multi-domain hold config from cloud:", err);
+  }
+  return getStoredMultiDomainHold();
+}
+
+export async function saveMultiDomainHoldToCloud(isHeld: boolean): Promise<boolean> {
+  saveStoredMultiDomainHold(isHeld);
+  try {
+    await supabasePublic.from("media").delete().eq("public_id", MULTI_DOMAIN_HOLD_PUBLIC_ID);
+    const { error } = await supabasePublic.from("media").insert({
+      public_id: MULTI_DOMAIN_HOLD_PUBLIC_ID,
+      resource_type: MULTI_DOMAIN_HOLD_RESOURCE_TYPE,
+      url: JSON.stringify({ isHeld, updatedAt: Date.now() }),
+      original_filename: "internship_multi_domain_hold",
+    });
+    return !error;
+  } catch (err) {
+    console.warn("Could not save multi-domain hold config to cloud:", err);
+    return false;
+  }
+}
+
+export function hasMultipleAppliedDomains(
+  email: string,
+  applications: Array<Pick<InternshipApplication, "email" | "domain" | "isDeleted">>,
+  offerLetters: Array<{ candidateEmail?: string; domain?: string; isDeleted?: boolean; status?: string }> = []
+): boolean {
+  const cleanEmail = (email || "").trim().toLowerCase();
+  if (!cleanEmail) return false;
+  let activeAppCount = 0;
+  const distinctDomains = new Set<string>();
+  for (const app of applications) {
+    if (!app || app.isDeleted) continue;
+    if ((app.email || "").trim().toLowerCase() !== cleanEmail) continue;
+    activeAppCount += 1;
+    if (app.domain) distinctDomains.add(normalizeDomain(app.domain));
+  }
+  for (const offer of offerLetters) {
+    if (!offer || offer.isDeleted || offer.status === "revoked") continue;
+    if ((offer.candidateEmail || "").trim().toLowerCase() !== cleanEmail) continue;
+    if (offer.domain) distinctDomains.add(normalizeDomain(offer.domain));
+  }
+  return activeAppCount >= 2 || distinctDomains.size >= 2;
+}
+
 export function countApplicationsByDomain(
   applications: Array<Pick<InternshipApplication, "domain" | "isDeleted">>
 ): Map<string, number> {

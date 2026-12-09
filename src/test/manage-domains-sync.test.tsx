@@ -27,21 +27,34 @@ vi.mock("@/lib/supabase-public", () => ({
       delete: () => ({ eq: async () => ({ error: null }) }),
       insert: async () => ({ error: null }),
     }),
+    channel: () => ({
+      on: () => ({
+        subscribe: () => ({}),
+      }),
+    }),
+    removeChannel: () => {},
   },
 }));
 
 import {
   getDomainAvailability,
   getStoredApplicationPortalOpen,
+  getStoredMultiDomainHold,
+  hasMultipleAppliedDomains,
   MANAGED_DOMAINS_EVENT,
   saveStoredApplicationPortalOpen,
+  saveStoredMultiDomainHold,
   saveStoredManagedDomains,
   type ManagedInternDomain,
 } from "@/lib/intern-domains";
 import { CareersPage } from "@/routes/careers";
 import { InstructionsPage } from "@/routes/instructions";
 import { InternshipApplyPage } from "@/routes/internship-apply";
+import { InternWorkspacePage } from "@/routes/intern";
 import { AdminManageDomainsView } from "@/components/admin/AdminManageDomainsView";
+import { AdminInternApplicationsView } from "@/components/admin/AdminInternApplicationsView";
+import * as internAppsLib from "@/lib/intern-applications";
+import * as offerLettersLib from "@/lib/offer-letters";
 
 describe("Manage Domain sync to Career & Application pages", () => {
   const store = new Map<string, string>();
@@ -208,5 +221,90 @@ describe("Manage Domain sync to Career & Application pages", () => {
     saveStoredApplicationPortalOpen(false);
     render(<InternshipApplyPage />);
     expect(screen.getAllByText(/Application Closed/i).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("holds Intern Dashboard for multi-domain applicants and shows Admin WhatsApp contact when Hold Multi Domain Acc is enabled", async () => {
+    const multiApps: internAppsLib.InternshipApplication[] = [
+      {
+        id: "CM-INT-1",
+        email: "multi@crearemind.in",
+        fullName: "Multi Intern",
+        gender: "Female",
+        contactNumber: "9999999999",
+        country: "India",
+        collegeName: "ABC Tech",
+        qualification: "B.Tech",
+        currentYear: "3rd Year",
+        domain: "Frontend Development",
+        referralSource: "LinkedIn",
+        followedLinkedIn: "Yes",
+        joinedWhatsApp: "Yes",
+        submittedAt: Date.now(),
+        status: "Approved as Intern",
+      },
+      {
+        id: "CM-INT-2",
+        email: "multi@crearemind.in",
+        fullName: "Multi Intern",
+        gender: "Female",
+        contactNumber: "9999999999",
+        country: "India",
+        collegeName: "ABC Tech",
+        qualification: "B.Tech",
+        currentYear: "3rd Year",
+        domain: "Backend Development",
+        referralSource: "LinkedIn",
+        followedLinkedIn: "Yes",
+        joinedWhatsApp: "Yes",
+        submittedAt: Date.now(),
+        status: "Pending Review",
+      },
+    ];
+
+    expect(hasMultipleAppliedDomains("multi@crearemind.in", multiApps)).toBe(true);
+    expect(hasMultipleAppliedDomains("single@crearemind.in", multiApps)).toBe(false);
+
+    const { unmount } = render(
+      <AdminInternApplicationsView
+        applications={multiApps}
+        onApplicationsChange={vi.fn()}
+        onAppointInternUser={vi.fn()}
+        adminEmail="admin@crearemind.in"
+      />
+    );
+
+    const holdBtn = screen.getByRole("button", { name: /Hold Multi Domain Acc/i });
+    fireEvent.click(holdBtn);
+
+    await waitFor(() => {
+      expect(getStoredMultiDomainHold()).toBe(true);
+      expect(screen.getByRole("button", { name: /Release Multi Domain Hold/i })).toBeTruthy();
+    });
+    unmount();
+
+    saveStoredMultiDomainHold(true);
+    vi.spyOn(internAppsLib, "getStoredApplications").mockReturnValue(multiApps);
+    vi.spyOn(internAppsLib, "fetchApplicationsFromCloud").mockResolvedValue(multiApps);
+    vi.spyOn(offerLettersLib, "getStoredOfferLetters").mockReturnValue([]);
+    vi.spyOn(offerLettersLib, "fetchOfferLettersForIntern").mockResolvedValue([]);
+
+    render(
+      <InternWorkspacePage
+        user={{ email: "multi@crearemind.in" }}
+        managedUser={{
+          id: "12345678",
+          name: "Multi Intern",
+          email: "multi@crearemind.in",
+          phone: "9999999999",
+          provider: "Google OAuth",
+          role: "Intern",
+          joinedDate: "Dec 2026",
+        }}
+      />
+    );
+
+    expect(screen.getByText(/Intern Dashboard On Hold/i)).toBeTruthy();
+    expect(screen.getByText(/\+91 91235 99849/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Contact Admin on WhatsApp/i })).toBeTruthy();
   });
 });

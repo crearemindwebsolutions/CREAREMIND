@@ -42,6 +42,14 @@ import { InternOfferLetterView } from "@/components/intern/InternOfferLetterView
 import { InternTeamView } from "@/components/intern/InternTeamView";
 import { InternTaskDetailModal } from "@/components/intern/InternTaskDetailModal";
 import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
+import {
+  ADMIN_WHATSAPP_DISPLAY,
+  ADMIN_WHATSAPP_NUMBER,
+  MULTI_DOMAIN_HOLD_EVENT,
+  fetchMultiDomainHoldFromCloud,
+  getStoredMultiDomainHold,
+  hasMultipleAppliedDomains,
+} from "@/lib/intern-domains";
 import { isAdminEmail } from "@/lib/admin";
 import { isAdminReadOnlyPreview } from "@/lib/admin-impersonation";
 import { resolveSingleInternId } from "@/lib/user-id";
@@ -58,6 +66,7 @@ import {
   Award,
   Calendar,
   UserCheck,
+  MessageCircle,
 } from "lucide-react";
 
 export const Route = createFileRoute("/intern")({
@@ -265,6 +274,46 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     isAdminTestMode ? [] : getStoredOfferLetters()
   );
   const [selectedAccount, setSelectedAccount] = useState<InternAccountOption | null>(null);
+  const [multiDomainHold, setMultiDomainHold] = useState<boolean>(() =>
+    getStoredMultiDomainHold()
+  );
+
+  useEffect(() => {
+    if (isAdminTestMode) {
+      setMultiDomainHold(false);
+      return;
+    }
+    let active = true;
+    const syncHold = () => {
+      fetchMultiDomainHoldFromCloud()
+        .then((held) => {
+          if (active) setMultiDomainHold(held);
+        })
+        .catch(() => {});
+    };
+    const onHoldEvent = (e: Event) => {
+      if (e instanceof CustomEvent && typeof e.detail === "boolean") {
+        setMultiDomainHold(e.detail);
+      } else {
+        setMultiDomainHold(getStoredMultiDomainHold());
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || e.key.includes("multi_domain_hold")) {
+        setMultiDomainHold(getStoredMultiDomainHold());
+      }
+    };
+    syncHold();
+    window.addEventListener("focus", syncHold);
+    window.addEventListener("storage", onStorage);
+    window.addEventListener(MULTI_DOMAIN_HOLD_EVENT, onHoldEvent);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", syncHold);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(MULTI_DOMAIN_HOLD_EVENT, onHoldEvent);
+    };
+  }, [isAdminTestMode]);
 
   useEffect(() => {
     if (isAdminTestMode) {
@@ -370,6 +419,63 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
         )
     );
   const isMaintenanceBlocked = !isAdminUser && store.panelConfig.maintenanceMode;
+  const isMultiDomainHeld =
+    !isAdminUser &&
+    !isAdminTestMode &&
+    multiDomainHold &&
+    hasMultipleAppliedDomains(emailLower, applications, offerLetters);
+
+  if (isMultiDomainHeld) {
+    const waText = encodeURIComponent(
+      `Hello Creare Mind Admin, my Intern Dashboard (${emailLower}) is currently on hold due to multiple domain applications. Please help me verify and restore access.`
+    );
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8F7F4] px-4 py-12">
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-7 text-center shadow-sm space-y-5">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-rose-50 text-rose-600 border border-rose-200">
+            <Lock className="h-6 w-6" />
+          </div>
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-rose-700">
+              Account On Hold
+            </span>
+            <h1 className="text-lg font-bold text-neutral-900">
+              Intern Dashboard On Hold
+            </h1>
+            <p className="text-xs text-neutral-600 leading-relaxed">
+              Your account (<strong className="text-neutral-900">{emailLower}</strong>) applied for multiple internship domains or roles. Your Intern Dashboard is currently on hold and cannot be accessed until verified by Admin.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+              Please Contact Admin on WhatsApp
+            </p>
+            <p className="text-base font-bold font-mono text-emerald-950">
+              {ADMIN_WHATSAPP_DISPLAY}
+            </p>
+            <a
+              href={`https://wa.me/91${ADMIN_WHATSAPP_NUMBER}?text=${waText}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Contact Admin on WhatsApp ({ADMIN_WHATSAPP_NUMBER})
+            </a>
+          </div>
+
+          <Link
+            to="/profile"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Profile
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (isSuspended || isMaintenanceBlocked) {
     return (

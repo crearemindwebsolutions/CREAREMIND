@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   FileSpreadsheet,
   Search,
@@ -14,6 +14,8 @@ import {
   Globe,
   Download,
   Star,
+  Lock,
+  Unlock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
@@ -37,6 +39,12 @@ import {
   saveStoredOfferLetters,
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
+import {
+  getStoredMultiDomainHold,
+  fetchMultiDomainHoldFromCloud,
+  saveMultiDomainHoldToCloud,
+  MULTI_DOMAIN_HOLD_EVENT,
+} from "@/lib/intern-domains";
 
 interface AdminInternApplicationsViewProps {
   applications: InternshipApplication[];
@@ -80,18 +88,68 @@ export function AdminInternApplicationsView({
   const [refreshing, setRefreshing] = useState(false);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [selectedApp, setSelectedApp] = useState<InternshipApplication | null>(null);
+  const [multiDomainHold, setMultiDomainHold] = useState<boolean>(() => getStoredMultiDomainHold());
+  const [togglingHold, setTogglingHold] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchMultiDomainHoldFromCloud()
+      .then((held) => {
+        if (active) setMultiDomainHold(held);
+      })
+      .catch(() => {});
+    const onHoldEvent = (e: Event) => {
+      if (e instanceof CustomEvent && typeof e.detail === "boolean") {
+        setMultiDomainHold(e.detail);
+      }
+    };
+    window.addEventListener(MULTI_DOMAIN_HOLD_EVENT, onHoldEvent);
+    return () => {
+      active = false;
+      window.removeEventListener(MULTI_DOMAIN_HOLD_EVENT, onHoldEvent);
+    };
+  }, []);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      const live = await fetchApplicationsFromCloud();
+      const [live, liveHold] = await Promise.all([
+        fetchApplicationsFromCloud(),
+        fetchMultiDomainHoldFromCloud(),
+      ]);
       onApplicationsChange(live);
+      setMultiDomainHold(liveHold);
       toast.success(`Synced ${live.length} internship application(s)`);
     } catch {
       toast.error("Failed to sync applications");
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const handleToggleMultiDomainHold = async () => {
+    const nextHeld = !multiDomainHold;
+    setMultiDomainHold(nextHeld);
+    setTogglingHold(true);
+    const ok = await saveMultiDomainHoldToCloud(nextHeld);
+    setTogglingHold(false);
+    recordAdminLog(
+      adminEmail,
+      nextHeld ? "Held Multi-Domain Accounts" : "Released Multi-Domain Hold",
+      "Users",
+      nextHeld
+        ? "Placed all interns with 2+ domain/role applications on dashboard hold"
+        : "Released dashboard hold for multi-domain intern accounts"
+    );
+    if (!ok) {
+      toast.warning("Saved locally, but cloud sync failed.");
+      return;
+    }
+    toast.success(
+      nextHeld
+        ? "Multi-domain intern accounts are now on hold and prompted to contact Admin on WhatsApp."
+        : "Multi-domain intern account hold released."
+    );
   };
 
   const handleStatusChange = async (app: InternshipApplication, status: ApplicationStatus) => {
@@ -395,6 +453,19 @@ export function AdminInternApplicationsView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={handleToggleMultiDomainHold}
+            disabled={togglingHold}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+              multiDomainHold
+                ? "border-rose-600 bg-rose-600 text-white hover:bg-rose-700"
+                : "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+            }`}
+          >
+            {multiDomainHold ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+            {multiDomainHold ? "Release Multi Domain Hold" : "Hold Multi Domain Acc"}
+          </button>
+          <button
+            type="button"
             onClick={handleRefresh}
             className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
           >
@@ -412,6 +483,26 @@ export function AdminInternApplicationsView({
           </button>
         </div>
       </div>
+
+      {multiDomainHold && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-rose-800">
+            <Lock className="h-4 w-4 text-rose-600 shrink-0" />
+            <span>
+              <strong>Multi-Domain Hold Active:</strong> Interns who applied for 2 or more domains/roles cannot access their Intern Dashboard and are instructed to contact Admin on WhatsApp (<strong>+91 91235 99849</strong>).
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleMultiDomainHold}
+            disabled={togglingHold}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 cursor-pointer shrink-0"
+          >
+            <Unlock className="h-3.5 w-3.5" />
+            Release Hold
+          </button>
+        </div>
+      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
