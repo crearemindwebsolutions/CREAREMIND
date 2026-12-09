@@ -66,7 +66,7 @@ const COMPLETE_PROFILE: InternProfile = {
   gender: "Male",
   city: "Chennai",
   country: "India",
-  emergencyContact: "+91 9876543211",
+  pincode: "600001",
   degree: "B.E.",
   graduationYear: "2027",
   githubUrl: "https://github.com/gowthaman",

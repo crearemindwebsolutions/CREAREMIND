@@ -186,6 +186,7 @@ export interface InternProfile {
   city?: string;
   state?: string;
   country?: string;
+  pincode?: string;
   address?: string;
   // Extended Academic & Education
   institutionName?: string;
@@ -233,10 +234,7 @@ export function computeProfileCompletion(
     { label: "Date of Birth", ok: Boolean(profile.dateOfBirth?.trim()) },
     { label: "Gender", ok: Boolean(profile.gender?.trim()) },
     { label: "City & Country", ok: Boolean(profile.city?.trim() && profile.country?.trim()) },
-    {
-      label: "Emergency Contact",
-      ok: Boolean(profile.emergencyContact?.trim() && profile.emergencyContact.trim() !== "—"),
-    },
+    { label: "PIN / Postal Code", ok: Boolean(profile.pincode?.trim()) },
     { label: "College / University", ok: hasCollege },
     { label: "Degree & Graduation Year", ok: Boolean(profile.degree?.trim() && profile.graduationYear?.trim()) },
     { label: "Professional Bio", ok: Boolean(profile.bio?.trim()) },
@@ -250,7 +248,6 @@ export function computeProfileCompletion(
       label: "Tools or Certifications",
       ok: Boolean(profile.tools?.trim() || profile.certifications?.trim()),
     },
-    { label: "Featured Project", ok: Boolean(profile.featuredProjectTitle?.trim()) },
     { label: "Technical Skills", ok: skills.length > 0 },
   ];
 
@@ -293,6 +290,7 @@ export function buildAcceptedInternSnapshot(
     city: profile.city,
     state: profile.state,
     country: profile.country,
+    pincode: profile.pincode,
     address: profile.address,
     degree: profile.degree,
     specialization: profile.specialization,

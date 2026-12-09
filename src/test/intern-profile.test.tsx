@@ -36,7 +36,11 @@ describe("InternProfileView extended fields", () => {
     const initialPctText = screen.getByText(/%$/).textContent;
 
     expect(screen.getByText("Personal & Identity Details")).toBeTruthy();
-    expect(screen.getByText("Contact, Location & Emergency Details")).toBeTruthy();
+    expect(screen.getByText("Contact, Location & Address Details")).toBeTruthy();
+    expect(screen.queryByText("Emergency Contact Number")).toBeNull();
+    expect(screen.queryByText("Emergency Contact Name")).toBeNull();
+    expect(screen.queryByText("Relationship")).toBeNull();
+    expect(screen.getByPlaceholderText("e.g. 637001")).toBeTruthy();
     expect(screen.getByText("Academic & Education Details")).toBeTruthy();
     expect(screen.getByText("Work Preferences & Logistics")).toBeTruthy();
     expect(screen.getByText("Portfolio, Social Links & Resume")).toBeTruthy();
@@ -49,7 +53,7 @@ describe("InternProfileView extended fields", () => {
     expect(screen.queryByText("Preferred Working Slot")).toBeNull();
     expect(screen.queryByText(/LeetCode/i)).toBeNull();
     expect(screen.getByText("Technical Skills, Tools & Certifications")).toBeTruthy();
-    expect(screen.getByText("Featured Project Showcase")).toBeTruthy();
+    expect(screen.getByText("Featured Project Showcase (Optional)")).toBeTruthy();
 
     fireEvent.change(
       screen.getByPlaceholderText("e.g. Frontend Engineering Intern · Final Year CSE"),
@@ -60,6 +64,9 @@ describe("InternProfileView extended fields", () => {
     });
     fireEvent.change(screen.getByPlaceholderText("e.g. India"), {
       target: { value: "India" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("e.g. 637001"), {
+      target: { value: "637001" },
     });
     fireEvent.change(screen.getByPlaceholderText("e.g. 2027"), {
       target: { value: "2027" },

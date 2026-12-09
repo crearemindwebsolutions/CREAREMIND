@@ -67,6 +67,7 @@ export interface OfferLetterRecord {
     city?: string;
     state?: string;
     country?: string;
+    pincode?: string;
     address?: string;
     degree?: string;
     specialization?: string;

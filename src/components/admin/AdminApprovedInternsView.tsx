@@ -944,6 +944,7 @@ export function AdminApprovedInternsView({
                     .filter(Boolean)
                     .join(", "),
                 ],
+                ["PIN / Postal Code", selectedOffer.acceptedInternSnapshot?.pincode],
                 ["Address", selectedOffer.acceptedInternSnapshot?.address],
                 [
                   "Emergency Contact",

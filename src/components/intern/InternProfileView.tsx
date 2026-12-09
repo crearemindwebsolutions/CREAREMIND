@@ -72,12 +72,10 @@ type ProfileFormFields = {
   languages: string;
   bio: string;
   phone: string;
-  emergencyContactName: string;
-  emergencyRelation: string;
-  emergencyContact: string;
   city: string;
   state: string;
   country: string;
+  pincode: string;
   address: string;
   institutionName: string;
   degree: string;
@@ -112,12 +110,10 @@ function buildInitialForm(profile: InternProfile): ProfileFormFields {
     languages: profile.languages || "",
     bio: profile.bio || "",
     phone: profile.phone || "",
-    emergencyContactName: profile.emergencyContactName || "",
-    emergencyRelation: profile.emergencyRelation || "",
-    emergencyContact: profile.emergencyContact || "",
     city: profile.city || "",
     state: profile.state || "",
     country: profile.country || "",
+    pincode: profile.pincode || "",
     address: profile.address || "",
     institutionName:
       profile.institutionName || (profile.college && profile.college !== "—" ? profile.college : ""),
@@ -834,12 +830,12 @@ export function InternProfileView({
           </div>
         </div>
 
-        {/* Section 3: Contact, Location & Emergency */}
+        {/* Section 3: Contact, Location & Address */}
         <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
           <SectionHeader
             icon={Phone}
-            title="Contact, Location & Emergency Details"
-            subtitle="Keep your phone, current address, and emergency contact details updated."
+            title="Contact, Location & Address Details"
+            subtitle="Keep your phone, current location, PIN code, and shipping address updated."
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -854,50 +850,6 @@ export function InternProfileView({
                 placeholder="+91 98765 43210"
                 className={INPUT_CLASS}
                 required
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Emergency Contact Name
-              </label>
-              <input
-                type="text"
-                value={formData.emergencyContactName}
-                onChange={(e) => updateField("emergencyContactName", e.target.value)}
-                placeholder="Parent / Guardian full name"
-                className={INPUT_CLASS}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Relationship
-              </label>
-              <select
-                value={formData.emergencyRelation}
-                onChange={(e) => updateField("emergencyRelation", e.target.value)}
-                className={INPUT_CLASS}
-              >
-                <option value="">Select Relationship</option>
-                <option value="Parent">Parent</option>
-                <option value="Guardian">Guardian</option>
-                <option value="Sibling">Sibling</option>
-                <option value="Spouse">Spouse</option>
-                <option value="Friend">Friend</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Emergency Contact Number
-              </label>
-              <input
-                type="text"
-                value={formData.emergencyContact}
-                onChange={(e) => updateField("emergencyContact", e.target.value)}
-                placeholder="+91 98765 43210"
-                className={INPUT_CLASS}
               />
             </div>
 
@@ -940,6 +892,19 @@ export function InternProfileView({
               />
             </div>
 
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                PIN / Postal Code
+              </label>
+              <input
+                type="text"
+                value={formData.pincode}
+                onChange={(e) => updateField("pincode", e.target.value)}
+                placeholder="e.g. 637001"
+                className={INPUT_CLASS}
+              />
+            </div>
+
             <div className="sm:col-span-2 lg:col-span-3">
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
                 Current Residential / Shipping Address (for Welcome Kit / Certificate dispatch)
@@ -948,7 +913,7 @@ export function InternProfileView({
                 type="text"
                 value={formData.address}
                 onChange={(e) => updateField("address", e.target.value)}
-                placeholder="Street, Area, Landmark, Postal / PIN Code"
+                placeholder="Street, Area, Landmark"
                 className={INPUT_CLASS}
               />
             </div>
@@ -1160,7 +1125,7 @@ export function InternProfileView({
                 GitHub Profile URL
               </label>
               <input
-                type="url"
+                type="text"
                 value={formData.githubUrl}
                 onChange={(e) => updateField("githubUrl", e.target.value)}
                 placeholder="https://github.com/username"
@@ -1173,7 +1138,7 @@ export function InternProfileView({
                 LinkedIn Profile URL
               </label>
               <input
-                type="url"
+                type="text"
                 value={formData.linkedinUrl}
                 onChange={(e) => updateField("linkedinUrl", e.target.value)}
                 placeholder="https://linkedin.com/in/username"
@@ -1186,7 +1151,7 @@ export function InternProfileView({
                 Portfolio / Personal Website URL
               </label>
               <input
-                type="url"
+                type="text"
                 value={formData.portfolioUrl}
                 onChange={(e) => updateField("portfolioUrl", e.target.value)}
                 placeholder="https://yourname.dev"
@@ -1365,12 +1330,12 @@ export function InternProfileView({
           </div>
         </div>
 
-        {/* Section 8: Featured Project Showcase */}
+        {/* Section 8: Featured Project Showcase (Optional) */}
         <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
           <SectionHeader
             icon={FolderGit2}
-            title="Featured Project Showcase"
-            subtitle="Highlight your best project so mentors can review your architecture and code style."
+            title="Featured Project Showcase (Optional)"
+            subtitle="Optional: highlight a project so mentors can review your architecture and code style."
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1392,7 +1357,7 @@ export function InternProfileView({
                 Live Demo / Repository URL
               </label>
               <input
-                type="url"
+                type="text"
                 value={formData.featuredProjectUrl}
                 onChange={(e) => updateField("featuredProjectUrl", e.target.value)}
                 placeholder="https://github.com/username/project"
