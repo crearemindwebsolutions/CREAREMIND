@@ -211,6 +211,108 @@ export interface InternProfile {
   featuredProjectDesc?: string;
 }
 
+export function computeProfileCompletion(
+  profile: Partial<InternProfile> & { institutionName?: string },
+  skillsOverride?: string[]
+): {
+  completionPct: number;
+  missingLabels: string[];
+  strengthMessage: string;
+  hasAvatar: boolean;
+} {
+  const skills = skillsOverride ?? profile.skills ?? [];
+  const collegeVal = (profile.institutionName || profile.college || "").trim();
+  const hasCollege = Boolean(collegeVal && collegeVal !== "—");
+  const hasAvatar = Boolean(profile.avatarUrl?.trim());
+
+  const checks: Array<{ label: string; ok: boolean }> = [
+    { label: "Display Name", ok: Boolean(profile.name?.trim()) },
+    { label: "Profile Image", ok: hasAvatar },
+    { label: "Contact Phone", ok: Boolean(profile.phone?.trim() && profile.phone.trim() !== "—") },
+    { label: "Profile Headline", ok: Boolean(profile.headline?.trim()) },
+    { label: "Date of Birth", ok: Boolean(profile.dateOfBirth?.trim()) },
+    { label: "Gender", ok: Boolean(profile.gender?.trim()) },
+    { label: "City & Country", ok: Boolean(profile.city?.trim() && profile.country?.trim()) },
+    {
+      label: "Emergency Contact",
+      ok: Boolean(profile.emergencyContact?.trim() && profile.emergencyContact.trim() !== "—"),
+    },
+    { label: "College / University", ok: hasCollege },
+    { label: "Degree & Graduation Year", ok: Boolean(profile.degree?.trim() && profile.graduationYear?.trim()) },
+    { label: "Professional Bio", ok: Boolean(profile.bio?.trim()) },
+    {
+      label: "GitHub / LinkedIn / Portfolio URL",
+      ok: Boolean(profile.githubUrl?.trim() || profile.linkedinUrl?.trim() || profile.portfolioUrl?.trim()),
+    },
+    { label: "Daily Availability", ok: Boolean(profile.availabilityHours?.trim()) },
+    { label: "Resume Upload", ok: Boolean(profile.resumeUrl?.trim()) },
+    {
+      label: "Tools or Certifications",
+      ok: Boolean(profile.tools?.trim() || profile.certifications?.trim()),
+    },
+    { label: "Featured Project", ok: Boolean(profile.featuredProjectTitle?.trim()) },
+    { label: "Technical Skills", ok: skills.length > 0 },
+  ];
+
+  const missingLabels = checks.filter((c) => !c.ok).map((c) => c.label);
+  const done = checks.length - missingLabels.length;
+  const completionPct = Math.round((done / checks.length) * 100);
+  const strengthMessage =
+    completionPct >= 100
+      ? "Workspace identity complete!"
+      : completionPct >= 80
+      ? "Almost complete · Finish remaining fields"
+      : completionPct >= 40
+      ? "Good progress · Add more details"
+      : "Complete your workspace identity";
+
+  return { completionPct, missingLabels, strengthMessage, hasAvatar };
+}
+
+export function buildAcceptedInternSnapshot(
+  profile: Partial<InternProfile> & { institutionName?: string },
+  skillsOverride?: string[]
+) {
+  return {
+    phone: profile.phone,
+    college: profile.institutionName || profile.college,
+    avatarUrl: profile.avatarUrl,
+    githubUrl: profile.githubUrl,
+    linkedinUrl: profile.linkedinUrl,
+    portfolioUrl: profile.portfolioUrl,
+    resumeUrl: profile.resumeUrl,
+    resumeFilename: profile.resumeFilename,
+    headline: profile.headline,
+    dateOfBirth: profile.dateOfBirth,
+    gender: profile.gender,
+    languages: profile.languages,
+    bio: profile.bio,
+    emergencyContactName: profile.emergencyContactName,
+    emergencyRelation: profile.emergencyRelation,
+    emergencyContact: profile.emergencyContact,
+    city: profile.city,
+    state: profile.state,
+    country: profile.country,
+    address: profile.address,
+    degree: profile.degree,
+    specialization: profile.specialization,
+    academicYear: profile.academicYear,
+    graduationYear: profile.graduationYear,
+    cgpa: profile.cgpa,
+    workModePreference: profile.workModePreference,
+    availabilityHours: profile.availabilityHours,
+    deviceSpec: profile.deviceSpec,
+    internetStatus: profile.internetStatus,
+    tshirtSize: profile.tshirtSize,
+    skills: skillsOverride ?? profile.skills,
+    tools: profile.tools,
+    certifications: profile.certifications,
+    featuredProjectTitle: profile.featuredProjectTitle,
+    featuredProjectUrl: profile.featuredProjectUrl,
+    featuredProjectDesc: profile.featuredProjectDesc,
+  };
+}
+
 export interface InternTask {
   id: string;
   title: string;

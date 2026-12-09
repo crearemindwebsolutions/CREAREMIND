@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Award, CheckCircle2, Download, FileCheck2, Image as ImageIcon, Loader2, Printer } from "lucide-react";
+import { Award, CheckCircle2, Download, FileCheck2, Image as ImageIcon, Loader2, Lock, Printer } from "lucide-react";
 import { toast } from "sonner";
-import type { InternProfile } from "@/lib/intern-data";
+import {
+  computeProfileCompletion,
+  buildAcceptedInternSnapshot,
+  type InternProfile,
+} from "@/lib/intern-data";
 import {
   fetchOfferLettersForIntern,
   acceptOfferLetterByIntern,
@@ -95,20 +99,24 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
     }
   };
 
+  const { completionPct, missingLabels, hasAvatar } = computeProfileCompletion(profile);
+  const canAcceptOffer = completionPct === 100 && hasAvatar;
+
   const handleAcceptOffer = async () => {
     if (!activeOffer || accepting || activeOffer.acceptedByIntern) return;
+    if (!canAcceptOffer) {
+      toast.error(
+        `Complete 100% Profile Strength & set your Profile Image in Profile tab first (${missingLabels.slice(0, 3).join(", ")}).`
+      );
+      return;
+    }
     setAccepting(true);
     try {
-      const updated = await acceptOfferLetterByIntern(activeOffer.id, {
-        phone: profile.phone,
-        college: profile.college,
-        avatarUrl: profile.avatarUrl,
-        githubUrl: profile.githubUrl,
-        linkedinUrl: profile.linkedinUrl,
-        portfolioUrl: profile.portfolioUrl,
-        resumeUrl: profile.resumeUrl,
-        resumeFilename: profile.resumeFilename,
-      });
+      const updated = await acceptOfferLetterByIntern(
+        activeOffer.id,
+        buildAcceptedInternSnapshot(profile),
+        activeOffer
+      );
       if (updated) {
         setOffers((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
         toast.success("Offer letter accepted! Saved to Approved Interns in Admin Panel.");
@@ -199,16 +207,31 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
           {!activeOffer.acceptedByIntern && (
             <button
               type="button"
-              disabled={accepting}
+              disabled={accepting || !canAcceptOffer}
               onClick={handleAcceptOffer}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+              title={
+                canAcceptOffer
+                  ? "Accept Offer Letter"
+                  : `Complete 100% Profile Strength & Profile Image in Profile tab first (${completionPct}%)`
+              }
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white ${
+                canAcceptOffer
+                  ? "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+                  : "bg-neutral-400 cursor-not-allowed opacity-80"
+              }`}
             >
               {accepting ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : !canAcceptOffer ? (
+                <Lock className="h-3.5 w-3.5" />
               ) : (
                 <CheckCircle2 className="h-3.5 w-3.5" />
               )}
-              {accepting ? "Accepting..." : "Accept Offer Letter"}
+              {accepting
+                ? "Accepting..."
+                : canAcceptOffer
+                ? "Accept Offer Letter"
+                : `Complete Profile (${completionPct}%)`}
             </button>
           )}
           <button
@@ -223,16 +246,31 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
           {!activeOffer.acceptedByIntern && (
             <button
               type="button"
-              disabled={accepting}
+              disabled={accepting || !canAcceptOffer}
               onClick={handleAcceptOffer}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+              title={
+                canAcceptOffer
+                  ? "Accept Offer Letter"
+                  : `Complete 100% Profile Strength & Profile Image in Profile tab first (${completionPct}%)`
+              }
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white ${
+                canAcceptOffer
+                  ? "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+                  : "bg-neutral-400 cursor-not-allowed opacity-80"
+              }`}
             >
               {accepting ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : !canAcceptOffer ? (
+                <Lock className="h-3.5 w-3.5" />
               ) : (
                 <CheckCircle2 className="h-3.5 w-3.5" />
               )}
-              {accepting ? "Accepting..." : "Accept Offer Letter"}
+              {accepting
+                ? "Accepting..."
+                : canAcceptOffer
+                ? "Accept Offer Letter"
+                : `Complete Profile (${completionPct}%)`}
             </button>
           )}
           <button

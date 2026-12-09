@@ -1,0 +1,134 @@
+import { supabasePublic } from "@/lib/supabase-public";
+import {
+  addLocalDeletedId,
+  deleteCloudMediaRecord,
+  getLocalDeletedIds,
+} from "@/lib/deletion-sync";
+
+export interface InternTeamMember {
+  offerId: string;
+  internId?: string;
+  name: string;
+  email: string;
+  domain: string;
+  roleTitle: string;
+}
+
+export interface InternTeam {
+  id: string; // e.g. "TEAM-1042"
+  name: string;
+  projectTitle?: string;
+  leadEmail?: string;
+  mentorName?: string;
+  notes?: string;
+  members: InternTeamMember[];
+  createdAt: number;
+  updatedAt: number;
+  isDeleted?: boolean;
+}
+
+const STORAGE_KEY = "creare_intern_teams";
+const DELETED_TEAMS_KEY = "creare_deleted_intern_teams";
+
+export function getStoredInternTeams(): InternTeam[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as InternTeam[];
+    const deleted = new Set(getLocalDeletedIds(DELETED_TEAMS_KEY));
+    return Array.isArray(parsed)
+      ? parsed.filter((t) => t && !t.isDeleted && !deleted.has(t.id))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveStoredInternTeams(teams: InternTeam[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(teams));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function fetchInternTeamsFromCloud(): Promise<InternTeam[]> {
+  try {
+    const { data, error } = await supabasePublic
+      .from("media")
+      .select("url, created_at")
+      .eq("resource_type", "intern_team")
+      .order("created_at", { ascending: false });
+
+    const seen = new Set<string>();
+    const deleted = new Set(getLocalDeletedIds(DELETED_TEAMS_KEY));
+    const list: InternTeam[] = [];
+
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        if (!row.url) continue;
+        try {
+          const parsed = JSON.parse(row.url) as InternTeam;
+          if (parsed?.id && !seen.has(parsed.id)) {
+            seen.add(parsed.id);
+            if (parsed.isDeleted) {
+              deleted.add(parsed.id);
+              continue;
+            }
+            if (!deleted.has(parsed.id)) {
+              list.push(parsed);
+            }
+          }
+        } catch {
+          // Ignore malformed team JSON
+        }
+      }
+    }
+
+    const sorted = list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    saveStoredInternTeams(sorted);
+    return sorted;
+  } catch {
+    return getStoredInternTeams();
+  }
+}
+
+export async function saveInternTeamToCloud(team: InternTeam): Promise<InternTeam> {
+  const updated: InternTeam = {
+    ...team,
+    name: team.name.trim(),
+    updatedAt: Date.now(),
+  };
+
+  const current = getStoredInternTeams();
+  saveStoredInternTeams([updated, ...current.filter((t) => t.id !== updated.id)]);
+
+  try {
+    const pubId = `CREARE_TEAM_${updated.id}`;
+    try {
+      const delQuery = supabasePublic.from("media").delete?.();
+      if (delQuery?.eq) await delQuery.eq("public_id", pubId);
+    } catch {
+      // Ignore delete error before insert
+    }
+    await supabasePublic.from("media").insert({
+      public_id: pubId,
+      resource_type: "intern_team",
+      url: JSON.stringify(updated),
+      original_filename: updated.name,
+    });
+  } catch (err) {
+    console.warn("Failed to save intern team to cloud:", err);
+  }
+
+  return updated;
+}
+
+export async function deleteInternTeamFromCloud(teamId: string): Promise<void> {
+  addLocalDeletedId(DELETED_TEAMS_KEY, teamId);
+  const current = getStoredInternTeams().filter((t) => t.id !== teamId);
+  saveStoredInternTeams(current);
+  await deleteCloudMediaRecord(`CREARE_TEAM_${teamId}`, "intern_team", { id: teamId });
+}

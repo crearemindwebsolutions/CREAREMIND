@@ -22,9 +22,14 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { InternProfile } from "@/lib/intern-data";
+import {
+  computeProfileCompletion,
+  buildAcceptedInternSnapshot,
+  type InternProfile,
+} from "@/lib/intern-data";
 import { uploadInternResume, openOrDownloadResume } from "@/lib/intern-applications";
 import {
   fetchOfferLettersForIntern,
@@ -226,25 +231,31 @@ export function InternProfileView({
 
   const handleAcceptOffer = async () => {
     if (acceptingOffer || displayOffer.acceptedByIntern) return;
+    if (completionPct < 100 || !hasAvatar) {
+      toast.error(
+        `Complete 100% Profile Strength and set your Profile Image before accepting (${missingLabels.slice(0, 3).join(", ")}${missingLabels.length > 3 ? "..." : ""}).`
+      );
+      return;
+    }
     setAcceptingOffer(true);
     try {
+      if (isDirty) {
+        onUpdateProfile({
+          ...formData,
+          college: formData.institutionName.trim() || profile.college,
+          skills,
+        });
+        setIsDirty(false);
+      }
+      const snapshot = buildAcceptedInternSnapshot(formData, skills);
       const updated = await acceptOfferLetterByIntern(
         displayOffer.id,
-        {
-          phone: formData.phone || profile.phone,
-          college: formData.institutionName || profile.college,
-          avatarUrl: formData.avatarUrl || profile.avatarUrl,
-          githubUrl: formData.githubUrl || profile.githubUrl,
-          linkedinUrl: formData.linkedinUrl || profile.linkedinUrl,
-          portfolioUrl: formData.portfolioUrl || profile.portfolioUrl,
-          resumeUrl: formData.resumeUrl || profile.resumeUrl,
-          resumeFilename: formData.resumeFilename || profile.resumeFilename,
-        },
+        snapshot,
         displayOffer
       );
       if (updated) {
         setActiveOffer(updated);
-        toast.success("Offer letter accepted! Your record is now saved in Approved Interns.");
+        toast.success("Offer letter accepted! All your profile details are now saved in Approved Interns.");
       }
     } catch {
       toast.error("Could not accept offer letter right now. Please try again.");
@@ -389,38 +400,11 @@ export function InternProfileView({
     setSkills((prev) => prev.filter((s) => s !== skillToRemove));
   };
 
-  const { completionPct, strengthMessage } = useMemo(() => {
-    const checks = [
-      Boolean(formData.name.trim()),
-      Boolean(formData.avatarUrl.trim()),
-      Boolean(formData.phone.trim()),
-      Boolean(formData.headline.trim()),
-      Boolean(formData.dateOfBirth),
-      Boolean(formData.gender),
-      Boolean(formData.city.trim() && formData.country.trim()),
-      Boolean(formData.emergencyContact.trim() && formData.emergencyContact !== "—"),
-      Boolean(formData.institutionName.trim()),
-      Boolean(formData.degree.trim() && formData.graduationYear.trim()),
-      Boolean(formData.bio.trim()),
-      Boolean(formData.githubUrl.trim() || formData.linkedinUrl.trim() || formData.portfolioUrl.trim()),
-      Boolean(formData.availabilityHours),
-      Boolean(formData.resumeUrl.trim()),
-      Boolean(formData.tools.trim() || formData.certifications.trim()),
-      Boolean(formData.featuredProjectTitle.trim()),
-      skills.length > 0,
-    ];
-    const done = checks.filter(Boolean).length;
-    const pct = Math.round((done / checks.length) * 100);
-    const msg =
-      pct >= 100
-        ? "Workspace identity complete!"
-        : pct >= 80
-        ? "Almost complete · Finish remaining fields"
-        : pct >= 40
-        ? "Good progress · Add more details"
-        : "Complete your workspace identity";
-    return { completionPct: pct, strengthMessage: msg };
-  }, [formData, skills]);
+  const { completionPct, missingLabels, strengthMessage, hasAvatar } = useMemo(
+    () => computeProfileCompletion(formData, skills),
+    [formData, skills]
+  );
+  const canAcceptOffer = completionPct === 100 && hasAvatar;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -678,14 +662,28 @@ export function InternProfileView({
                   {!displayOffer.acceptedByIntern && (
                     <button
                       type="button"
-                      disabled={acceptingOffer}
+                      disabled={acceptingOffer || !canAcceptOffer}
                       onClick={handleAcceptOffer}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer shrink-0"
+                      title={
+                        canAcceptOffer
+                          ? "Accept official Offer Letter"
+                          : "Reach 100% Profile Strength & upload a Profile Image to unlock"
+                      }
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors shrink-0 ${
+                        canAcceptOffer
+                          ? "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+                          : "bg-neutral-400 cursor-not-allowed opacity-80"
+                      }`}
                     >
                       {acceptingOffer ? (
                         <>
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                           <span>Accepting...</span>
+                        </>
+                      ) : !canAcceptOffer ? (
+                        <>
+                          <Lock className="h-3.5 w-3.5" />
+                          <span>Accept Offer Letter</span>
                         </>
                       ) : (
                         <>
@@ -696,6 +694,20 @@ export function InternProfileView({
                     </button>
                   )}
                 </div>
+
+                {!displayOffer.acceptedByIntern && !canAcceptOffer && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-100/70 px-3 py-2 text-[11px] text-amber-900">
+                    <span className="font-semibold">
+                      Complete 100% Profile Strength &amp; set a Profile Image to unlock ({completionPct}% done).
+                    </span>{" "}
+                    {missingLabels.length > 0 && (
+                      <span className="text-amber-800">
+                        Missing: {missingLabels.slice(0, 5).join(", ")}
+                        {missingLabels.length > 5 ? ` +${missingLabels.length - 5} more` : ""}.
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-[11px]">
                   <div className="rounded-lg bg-white/90 border border-neutral-200/70 p-2">

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   UserCheck,
   Search,
@@ -13,6 +13,12 @@ import {
   Award,
   Briefcase,
   RotateCcw,
+  Users,
+  Plus,
+  Edit3,
+  Trash2,
+  X,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
@@ -21,6 +27,13 @@ import {
   undoOfferLetterAcceptance,
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
+import {
+  fetchInternTeamsFromCloud,
+  getStoredInternTeams,
+  saveInternTeamToCloud,
+  deleteInternTeamFromCloud,
+  type InternTeam,
+} from "@/lib/intern-teams";
 import { openOrDownloadResume } from "@/lib/intern-applications";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
 import { recordAdminLog } from "@/lib/admin-logs";
@@ -40,6 +53,119 @@ export function AdminApprovedInternsView({
   const [domainFilter, setDomainFilter] = useState("ALL");
   const [refreshing, setRefreshing] = useState(false);
   const [undoingId, setUndoingId] = useState<string | null>(null);
+  const [selectedOffer, setSelectedOffer] = useState<OfferLetterRecord | null>(null);
+  const [teams, setTeams] = useState<InternTeam[]>(() => getStoredInternTeams());
+  const [selectedOfferIds, setSelectedOfferIds] = useState<string[]>([]);
+  const [showTeamModal, setShowTeamModal] = useState(false);
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
+  const [teamName, setTeamName] = useState("");
+  const [teamProject, setTeamProject] = useState("");
+  const [teamMentor, setTeamMentor] = useState("Gowthaman PR");
+  const [teamLeadEmail, setTeamLeadEmail] = useState("");
+  const [teamMemberIds, setTeamMemberIds] = useState<string[]>([]);
+  const [memberSearch, setMemberSearch] = useState("");
+  const [savingTeam, setSavingTeam] = useState(false);
+
+  useEffect(() => {
+    fetchInternTeamsFromCloud()
+      .then((list) => setTeams(list))
+      .catch(() => {});
+  }, []);
+
+  const toggleSelectOffer = (offerId: string) => {
+    setSelectedOfferIds((prev) =>
+      prev.includes(offerId) ? prev.filter((id) => id !== offerId) : [...prev, offerId]
+    );
+  };
+
+  const openCreateTeamModal = (preselectedIds?: string[]) => {
+    setEditingTeamId(null);
+    setTeamName("");
+    setTeamProject("");
+    setTeamMentor("Gowthaman PR");
+    const initialIds = preselectedIds ?? selectedOfferIds;
+    setTeamMemberIds(initialIds);
+    const firstMember = acceptedInterns.find((o) => initialIds.includes(o.id));
+    setTeamLeadEmail(firstMember?.candidateEmail || "");
+    setMemberSearch("");
+    setShowTeamModal(true);
+  };
+
+  const openEditTeamModal = (team: InternTeam) => {
+    setEditingTeamId(team.id);
+    setTeamName(team.name);
+    setTeamProject(team.projectTitle || "");
+    setTeamMentor(team.mentorName || "Gowthaman PR");
+    setTeamLeadEmail(team.leadEmail || "");
+    setTeamMemberIds(team.members.map((m) => m.offerId));
+    setMemberSearch("");
+    setShowTeamModal(true);
+  };
+
+  const handleSaveTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!teamName.trim()) {
+      toast.error("Please enter a Team Name.");
+      return;
+    }
+    if (teamMemberIds.length === 0) {
+      toast.error("Select at least one Approved Intern for the team.");
+      return;
+    }
+    setSavingTeam(true);
+    try {
+      const members = acceptedInterns
+        .filter((o) => teamMemberIds.includes(o.id))
+        .map((o) => ({
+          offerId: o.id,
+          internId: o.internId,
+          name: o.candidateName,
+          email: o.candidateEmail,
+          domain: o.domain,
+          roleTitle: o.roleTitle,
+        }));
+
+      const existing = editingTeamId ? teams.find((t) => t.id === editingTeamId) : null;
+      const teamRecord: InternTeam = {
+        id: existing?.id || `TEAM-${Math.floor(1000 + Math.random() * 9000)}`,
+        name: teamName.trim(),
+        projectTitle: teamProject.trim() || undefined,
+        mentorName: teamMentor.trim() || undefined,
+        leadEmail: members.some((m) => m.email === teamLeadEmail)
+          ? teamLeadEmail
+          : members[0]?.email,
+        members,
+        createdAt: existing?.createdAt || Date.now(),
+        updatedAt: Date.now(),
+      };
+
+      const saved = await saveInternTeamToCloud(teamRecord);
+      setTeams((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)]);
+      recordAdminLog(
+        adminEmail,
+        editingTeamId ? "Updated Intern Team" : "Assigned Intern Team",
+        "Approved Interns",
+        `${saved.name} (${saved.members.length} members)`
+      );
+      toast.success(
+        `${editingTeamId ? "Updated" : "Assigned"} team "${saved.name}" with ${saved.members.length} intern(s).`
+      );
+      setShowTeamModal(false);
+      setSelectedOfferIds([]);
+    } catch {
+      toast.error("Failed to save team assignment.");
+    } finally {
+      setSavingTeam(false);
+    }
+  };
+
+  const handleDeleteTeam = async (team: InternTeam) => {
+    if (!confirm(`Delete team "${team.name}"?`)) return;
+    setTeams((prev) => prev.filter((t) => t.id !== team.id));
+    await deleteInternTeamFromCloud(team.id);
+    recordAdminLog(adminEmail, "Deleted Intern Team", "Approved Interns", `Deleted ${team.name}`);
+    toast.success(`Deleted team "${team.name}"`);
+  };
 
   const handleUndoAccept = async (offer: OfferLetterRecord) => {
     if (undoingId === offer.id) return;
@@ -188,6 +314,17 @@ export function AdminApprovedInternsView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={acceptedInterns.length === 0}
+            onClick={() => openCreateTeamModal()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+          >
+            <Users className="h-3.5 w-3.5" />
+            {selectedOfferIds.length > 0
+              ? `Assign Team (${selectedOfferIds.length})`
+              : "Assign Team"}
+          </button>
+          <button
+            type="button"
             onClick={handleRefresh}
             className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
           >
@@ -207,7 +344,7 @@ export function AdminApprovedInternsView({
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
           <p className="text-[11px] font-mono uppercase tracking-wider text-emerald-700">
             Accepted Offer Letters
@@ -222,11 +359,102 @@ export function AdminApprovedInternsView({
         </div>
         <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
           <p className="text-[11px] font-mono uppercase tracking-wider text-indigo-700">
+            Assigned Teams
+          </p>
+          <p className="text-2xl font-bold text-indigo-700 mt-1">{teams.length}</p>
+        </div>
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
             Resumes Attached
           </p>
-          <p className="text-2xl font-bold text-indigo-700 mt-1">{resumeCount}</p>
+          <p className="text-2xl font-bold text-neutral-900 mt-1">{resumeCount}</p>
         </div>
       </div>
+
+      {/* Assigned Teams Overview */}
+      {teams.length > 0 && (
+        <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/25 p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-900 flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5 text-indigo-600" />
+                Assigned Intern Teams ({teams.length})
+              </h3>
+              <p className="text-[11px] text-neutral-500">
+                Teams formed from approved &amp; offer-accepted interns.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openCreateTeamModal([])}
+              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+            >
+              <Plus className="h-3 w-3" />
+              New Team
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {teams.map((team) => (
+              <div
+                key={team.id}
+                className="rounded-xl border border-neutral-200 bg-white p-3.5 space-y-2 shadow-2xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-bold text-neutral-900 truncate">{team.name}</h4>
+                    {team.projectTitle && (
+                      <p className="text-[11px] text-neutral-500 truncate">{team.projectTitle}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditTeamModal(team)}
+                      title="Edit team"
+                      className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 cursor-pointer"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTeam(team)}
+                      title="Delete team"
+                      className="rounded p-1 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {team.members.map((m) => (
+                    <span
+                      key={m.offerId}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium ${
+                        team.leadEmail === m.email
+                          ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                          : "border-neutral-200 bg-neutral-50 text-neutral-700"
+                      }`}
+                    >
+                      <span>{m.name}</span>
+                      {team.leadEmail === m.email && (
+                        <span className="text-[9px] font-bold uppercase text-indigo-600">Lead</span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+
+                {team.mentorName && (
+                  <p className="text-[10.5px] text-neutral-400">
+                    Mentor: <span className="text-neutral-600 font-medium">{team.mentorName}</span>
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Search & Domain Filter */}
       <div className="flex flex-wrap items-center gap-2.5">
@@ -279,12 +507,28 @@ export function AdminApprovedInternsView({
               .slice(0, 2)
               .toUpperCase();
 
+            const assignedTeams = teams.filter((t) =>
+              t.members.some((m) => m.offerId === offer.id)
+            );
+            const isSelected = selectedOfferIds.includes(offer.id);
+
             return (
               <div
                 key={offer.id}
-                className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:border-neutral-300 transition-colors"
+                className={`rounded-xl border bg-white p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors ${
+                  isSelected
+                    ? "border-indigo-400 bg-indigo-50/15"
+                    : "border-neutral-200 hover:border-neutral-300"
+                }`}
               >
                 <div className="flex items-start gap-3.5 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelectOffer(offer.id)}
+                    aria-label={`Select ${offer.candidateName} for team assignment`}
+                    className="mt-1.5 h-4 w-4 rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
+                  />
                   {snap?.avatarUrl ? (
                     <img
                       src={snap.avatarUrl}
@@ -312,6 +556,16 @@ export function AdminApprovedInternsView({
                         <CheckCircle2 className="h-3 w-3" />
                         Offer Accepted
                       </span>
+                      {assignedTeams.map((t) => (
+                        <span
+                          key={t.id}
+                          className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-semibold text-indigo-700"
+                        >
+                          <Users className="h-3 w-3" />
+                          {t.name}
+                          {t.leadEmail === offer.candidateEmail ? " (Lead)" : ""}
+                        </span>
+                      ))}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-600">
@@ -396,19 +650,448 @@ export function AdminApprovedInternsView({
                       {offer.acceptedAt ? formatLocalDateTime(offer.acceptedAt) : "—"}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={undoingId === offer.id}
-                    onClick={() => handleUndoAccept(offer)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    {undoingId === offer.id ? "Undoing..." : "Undo Accept"}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOffer(offer)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 px-3 py-1.5 text-xs font-semibold text-neutral-800 transition-colors cursor-pointer"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      View Details
+                    </button>
+                    <button
+                      type="button"
+                      disabled={undoingId === offer.id}
+                      onClick={() => handleUndoAccept(offer)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 px-3 py-1.5 text-xs font-semibold text-rose-700 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {undoingId === offer.id ? "Undoing..." : "Undo Accept"}
+                    </button>
+                  </div>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* MODAL: ASSIGN TEAM FROM APPROVED INTERNS */}
+      {showTeamModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <form
+            onSubmit={handleSaveTeam}
+            className="w-full max-w-lg rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-neutral-900 flex items-center gap-2">
+                  <Users className="h-4 w-4 text-indigo-600" />
+                  {editingTeamId ? "Edit Intern Team" : "Assign Team (Approved Interns)"}
+                </h3>
+                <p className="text-[11px] text-neutral-500">
+                  Group offer-accepted interns into a team and optionally designate a Team Lead.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTeamModal(false)}
+                className="text-neutral-400 hover:text-neutral-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  Team Name *
+                </label>
+                <input
+                  type="text"
+                  value={teamName}
+                  onChange={(e) => setTeamName(e.target.value)}
+                  placeholder="e.g. Alpha Backend Squad"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  Assigned Mentor
+                </label>
+                <input
+                  type="text"
+                  value={teamMentor}
+                  onChange={(e) => setTeamMentor(e.target.value)}
+                  placeholder="e.g. Gowthaman PR"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  Project / Sprint Focus (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={teamProject}
+                  onChange={(e) => setTeamProject(e.target.value)}
+                  placeholder="e.g. SaaS API Migration & Testing"
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                />
+              </div>
+            </div>
+
+            {/* Select Approved Interns */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-neutral-700">
+                  Select Team Members ({teamMemberIds.length} selected)
+                </label>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setTeamMemberIds(acceptedInterns.map((o) => o.id))}
+                    className="text-indigo-600 hover:underline cursor-pointer"
+                  >
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTeamMemberIds([])}
+                    className="text-neutral-500 hover:underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={memberSearch}
+                onChange={(e) => setMemberSearch(e.target.value)}
+                placeholder="Filter approved interns by name or domain..."
+                className="w-full rounded-lg border border-neutral-200 px-3 py-1.5 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+              />
+
+              <div className="max-h-48 overflow-y-auto rounded-xl border border-neutral-200 divide-y divide-neutral-100">
+                {acceptedInterns
+                  .filter((o) => {
+                    const q = memberSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      o.candidateName.toLowerCase().includes(q) ||
+                      o.domain.toLowerCase().includes(q) ||
+                      o.candidateEmail.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((o) => {
+                    const checked = teamMemberIds.includes(o.id);
+                    return (
+                      <label
+                        key={o.id}
+                        className="flex items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-neutral-50 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setTeamMemberIds((prev) =>
+                                prev.includes(o.id)
+                                  ? prev.filter((id) => id !== o.id)
+                                  : [...prev, o.id]
+                              )
+                            }
+                            className="h-3.5 w-3.5 rounded border-neutral-300 text-indigo-600"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-neutral-900 truncate">
+                              {o.candidateName}
+                            </p>
+                            <p className="text-[10.5px] text-neutral-500 truncate">
+                              {o.domain} · {o.candidateEmail}
+                            </p>
+                          </div>
+                        </div>
+                        {checked && (
+                          <button
+                            type="button"
+                            onClick={(ev) => {
+                              ev.preventDefault();
+                              setTeamLeadEmail(o.candidateEmail);
+                            }}
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                              teamLeadEmail === o.candidateEmail
+                                ? "bg-indigo-600 text-white"
+                                : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                            }`}
+                          >
+                            {teamLeadEmail === o.candidateEmail ? "Team Lead" : "Make Lead"}
+                          </button>
+                        )}
+                      </label>
+                    );
+                  })}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-neutral-100">
+              <button
+                type="button"
+                onClick={() => setShowTeamModal(false)}
+                className="rounded-lg border border-neutral-200 px-3.5 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingTeam}
+                className="rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                {savingTeam
+                  ? "Saving..."
+                  : editingTeamId
+                  ? "Save Team Changes"
+                  : "Create Team"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL: FULL APPROVED INTERN DETAILS */}
+      {selectedOffer && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <div className="w-full max-w-2xl rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-4 border-b border-neutral-100 pb-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                {selectedOffer.acceptedInternSnapshot?.avatarUrl ? (
+                  <img
+                    src={selectedOffer.acceptedInternSnapshot.avatarUrl}
+                    alt={selectedOffer.candidateName}
+                    className="h-14 w-14 rounded-2xl object-cover border border-neutral-200 shrink-0"
+                  />
+                ) : (
+                  <div className="grid h-14 w-14 place-items-center rounded-2xl bg-neutral-900 text-white text-base font-bold font-mono shrink-0">
+                    {(selectedOffer.candidateName || "IN")
+                      .split(" ")
+                      .filter(Boolean)
+                      .map((n) => n[0])
+                      .join("")
+                      .slice(0, 2)
+                      .toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-neutral-900 truncate">
+                    {selectedOffer.candidateName}
+                  </h3>
+                  <p className="text-xs text-neutral-500 truncate">
+                    {selectedOffer.acceptedInternSnapshot?.headline || selectedOffer.roleTitle}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
+                    <span className="font-mono text-[10px] rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-indigo-700">
+                      {selectedOffer.id}
+                    </span>
+                    {selectedOffer.internId && (
+                      <span className="font-mono text-[10px] rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600">
+                        #{selectedOffer.internId}
+                      </span>
+                    )}
+                    <span className="text-[11px] text-emerald-700 font-semibold">
+                      Accepted {selectedOffer.acceptedAt ? formatLocalDateTime(selectedOffer.acceptedAt) : ""}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOffer(null)}
+                className="text-neutral-400 hover:text-neutral-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {selectedOffer.acceptedInternSnapshot?.bio && (
+              <div className="rounded-xl bg-neutral-50 border border-neutral-200/70 p-3">
+                <span className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                  Professional Bio
+                </span>
+                <p className="text-xs text-neutral-700 leading-relaxed">
+                  {selectedOffer.acceptedInternSnapshot.bio}
+                </p>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              {[
+                ["Official Email", selectedOffer.candidateEmail],
+                ["Phone", selectedOffer.acceptedInternSnapshot?.phone || selectedOffer.candidatePhone],
+                ["Date of Birth", selectedOffer.acceptedInternSnapshot?.dateOfBirth],
+                ["Gender", selectedOffer.acceptedInternSnapshot?.gender],
+                ["Languages", selectedOffer.acceptedInternSnapshot?.languages],
+                [
+                  "Location",
+                  [
+                    selectedOffer.acceptedInternSnapshot?.city,
+                    selectedOffer.acceptedInternSnapshot?.state,
+                    selectedOffer.acceptedInternSnapshot?.country,
+                  ]
+                    .filter(Boolean)
+                    .join(", "),
+                ],
+                ["Address", selectedOffer.acceptedInternSnapshot?.address],
+                [
+                  "Emergency Contact",
+                  [
+                    selectedOffer.acceptedInternSnapshot?.emergencyContactName,
+                    selectedOffer.acceptedInternSnapshot?.emergencyRelation
+                      ? `(${selectedOffer.acceptedInternSnapshot.emergencyRelation})`
+                      : "",
+                    selectedOffer.acceptedInternSnapshot?.emergencyContact,
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
+                ],
+                [
+                  "College / University",
+                  selectedOffer.acceptedInternSnapshot?.college || selectedOffer.collegeName,
+                ],
+                ["Degree", selectedOffer.acceptedInternSnapshot?.degree],
+                ["Specialization", selectedOffer.acceptedInternSnapshot?.specialization],
+                ["Academic Year", selectedOffer.acceptedInternSnapshot?.academicYear],
+                ["Graduation Year", selectedOffer.acceptedInternSnapshot?.graduationYear],
+                ["CGPA / %", selectedOffer.acceptedInternSnapshot?.cgpa],
+                ["Work Mode", selectedOffer.acceptedInternSnapshot?.workModePreference || selectedOffer.workMode],
+                ["Daily Availability", selectedOffer.acceptedInternSnapshot?.availabilityHours],
+                ["Device & OS", selectedOffer.acceptedInternSnapshot?.deviceSpec],
+                ["Internet", selectedOffer.acceptedInternSnapshot?.internetStatus],
+                ["T-Shirt Size", selectedOffer.acceptedInternSnapshot?.tshirtSize],
+                ["Tools & Software", selectedOffer.acceptedInternSnapshot?.tools],
+                ["Certifications", selectedOffer.acceptedInternSnapshot?.certifications],
+              ]
+                .filter(([, val]) => Boolean(val && String(val).trim() && String(val).trim() !== "—"))
+                .map(([label, val]) => (
+                  <div key={label} className="rounded-lg bg-neutral-50 border border-neutral-200/60 p-2.5">
+                    <span className="text-[10px] font-mono uppercase text-neutral-400 block">
+                      {label}
+                    </span>
+                    <span className="font-semibold text-neutral-800 break-words">{val}</span>
+                  </div>
+                ))}
+            </div>
+
+            {selectedOffer.acceptedInternSnapshot?.skills?.length ? (
+              <div>
+                <span className="text-[10px] font-mono uppercase text-neutral-400 block mb-1.5">
+                  Technical Skills
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedOffer.acceptedInternSnapshot.skills.map((s) => (
+                    <span
+                      key={s}
+                      className="rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[11px] font-medium text-neutral-700"
+                    >
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {selectedOffer.acceptedInternSnapshot?.featuredProjectTitle && (
+              <div className="rounded-xl border border-neutral-200 p-3 space-y-1">
+                <span className="text-[10px] font-mono uppercase text-neutral-400 block">
+                  Featured Project
+                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-neutral-900">
+                    {selectedOffer.acceptedInternSnapshot.featuredProjectTitle}
+                  </p>
+                  {selectedOffer.acceptedInternSnapshot.featuredProjectUrl && (
+                    <a
+                      href={selectedOffer.acceptedInternSnapshot.featuredProjectUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] font-semibold text-blue-600 underline"
+                    >
+                      Open Link
+                    </a>
+                  )}
+                </div>
+                {selectedOffer.acceptedInternSnapshot.featuredProjectDesc && (
+                  <p className="text-xs text-neutral-600">
+                    {selectedOffer.acceptedInternSnapshot.featuredProjectDesc}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-neutral-100">
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                {selectedOffer.acceptedInternSnapshot?.githubUrl && (
+                  <a
+                    href={selectedOffer.acceptedInternSnapshot.githubUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-neutral-800 underline"
+                  >
+                    GitHub
+                  </a>
+                )}
+                {selectedOffer.acceptedInternSnapshot?.linkedinUrl && (
+                  <a
+                    href={selectedOffer.acceptedInternSnapshot.linkedinUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-blue-700 underline"
+                  >
+                    LinkedIn
+                  </a>
+                )}
+                {selectedOffer.acceptedInternSnapshot?.portfolioUrl && (
+                  <a
+                    href={selectedOffer.acceptedInternSnapshot.portfolioUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-emerald-700 underline"
+                  >
+                    Portfolio
+                  </a>
+                )}
+                {selectedOffer.acceptedInternSnapshot?.resumeUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openOrDownloadResume(
+                        selectedOffer.acceptedInternSnapshot!.resumeUrl!,
+                        selectedOffer.acceptedInternSnapshot!.resumeFilename ||
+                          `${selectedOffer.candidateName}-Resume.pdf`
+                      ).catch((err) => {
+                        toast.error(err instanceof Error ? err.message : "Could not open resume.");
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-neutral-100 hover:bg-neutral-200 px-2.5 py-1 text-xs font-semibold text-neutral-800 cursor-pointer"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    View Resume
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedOffer(null)}
+                className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

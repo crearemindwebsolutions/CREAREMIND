@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { motion, useAnimate, useReducedMotion } from "motion/react";
 import {
@@ -15,7 +15,8 @@ import {
   Flag,
   X,
 } from "lucide-react";
-import type { InternProfile } from "@/lib/intern-data";
+import { computeProfileCompletion, type InternProfile } from "@/lib/intern-data";
+import { fetchOfferLettersForIntern, getStoredOfferLetters } from "@/lib/offer-letters";
 import { FY_E_INOUT, FY_E_OUT } from "./fernly-theme";
 
 export type InternNavTab =
@@ -54,7 +55,9 @@ export function InternSidebar({
   onSelectTab,
   isOpenMobile,
   onCloseMobile,
+  profile,
   searchPageQuery,
+  onSearchPageChange: _onSearchPageChange,
   disabledTabs = [],
   openTasksCount = 0,
   completionPct = 0,
@@ -64,6 +67,43 @@ export function InternSidebar({
   const [railScope, runRail] = useAnimate<HTMLSpanElement>();
   const btnRefs = useRef<Partial<Record<InternNavTab, HTMLButtonElement | null>>>({});
   const lastY = useRef<number | null>(null);
+
+  const { completionPct: profileStrengthPct, hasAvatar } = computeProfileCompletion(profile);
+  const [hasAcceptedOffer, setHasAcceptedOffer] = useState<boolean>(() => {
+    const emailLower = (profile?.email || "").trim().toLowerCase();
+    return getStoredOfferLetters().some(
+      (o) =>
+        !o.isDeleted &&
+        o.status !== "revoked" &&
+        Boolean(o.acceptedByIntern) &&
+        (!emailLower || (o.candidateEmail || "").trim().toLowerCase() === emailLower)
+    );
+  });
+
+  useEffect(() => {
+    let active = true;
+    const syncOfferAcceptance = () => {
+      if (!profile?.email) return;
+      fetchOfferLettersForIntern(profile.email, profile.id)
+        .then((list) => {
+          if (!active) return;
+          setHasAcceptedOffer(list.some((o) => Boolean(o.acceptedByIntern)));
+        })
+        .catch(() => {});
+    };
+    syncOfferAcceptance();
+    window.addEventListener("creare:offer-status-changed", syncOfferAcceptance);
+    return () => {
+      active = false;
+      window.removeEventListener("creare:offer-status-changed", syncOfferAcceptance);
+    };
+  }, [profile?.email, profile?.id]);
+
+  const highlightProfileAction = !(
+    profileStrengthPct === 100 &&
+    hasAvatar &&
+    hasAcceptedOffer
+  );
 
   const disabledSet = new Set(disabledTabs);
   const q = searchPageQuery.trim().toLowerCase();
@@ -174,6 +214,7 @@ export function InternSidebar({
               {g.items.map((n) => {
                 const on = n.id === currentTab;
                 const Icon = n.icon;
+                const showProfileYellowBorder = n.id === "profile" && highlightProfileAction;
                 return (
                   <li key={n.id}>
                     <button
@@ -190,7 +231,11 @@ export function InternSidebar({
                         onSelectTab(n.id);
                         onCloseMobile();
                       }}
-                      className={`fy-focus-in relative flex w-full items-center gap-3.5 px-7 py-2.5 text-left text-[15px] transition-colors duration-200 cursor-pointer ${
+                      className={`fy-focus-in relative flex items-center gap-3.5 text-left text-[15px] transition-colors duration-200 cursor-pointer ${
+                        showProfileYellowBorder
+                          ? "mx-3 w-[calc(100%-1.5rem)] rounded-xl border-2 border-amber-400 bg-amber-50/70 px-4 py-2"
+                          : "w-full px-7 py-2.5"
+                      } ${
                         on
                           ? "font-semibold text-[var(--foreground)]"
                           : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
@@ -203,6 +248,11 @@ export function InternSidebar({
                         strokeWidth={1.75}
                       />
                       <span className="truncate">{n.label}</span>
+                      {showProfileYellowBorder && (
+                        <span className="ml-auto rounded-md bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold font-mono text-amber-900">
+                          {profileStrengthPct}%
+                        </span>
+                      )}
                       {n.id === "work" && openTasksCount > 0 && (
                         <motion.span
                           key={openTasksCount}

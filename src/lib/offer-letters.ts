@@ -56,6 +56,34 @@ export interface OfferLetterRecord {
     portfolioUrl?: string;
     resumeUrl?: string;
     resumeFilename?: string;
+    headline?: string;
+    dateOfBirth?: string;
+    gender?: string;
+    languages?: string;
+    bio?: string;
+    emergencyContactName?: string;
+    emergencyRelation?: string;
+    emergencyContact?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    address?: string;
+    degree?: string;
+    specialization?: string;
+    academicYear?: string;
+    graduationYear?: string;
+    cgpa?: string;
+    workModePreference?: string;
+    availabilityHours?: string;
+    deviceSpec?: string;
+    internetStatus?: string;
+    tshirtSize?: string;
+    skills?: string[];
+    tools?: string;
+    certifications?: string;
+    featuredProjectTitle?: string;
+    featuredProjectUrl?: string;
+    featuredProjectDesc?: string;
   };
   timestamp: number;
   isDeleted?: boolean;
@@ -628,6 +656,9 @@ export async function acceptOfferLetterByIntern(
   };
 
   await persistOfferLetterUpdate(updated);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("creare:offer-status-changed"));
+  }
   return updated;
 }
 
@@ -647,6 +678,9 @@ export async function undoOfferLetterAcceptance(
   };
 
   await persistOfferLetterUpdate(updated);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("creare:offer-status-changed"));
+  }
   return updated;
 }
 
