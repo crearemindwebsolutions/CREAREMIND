@@ -36,6 +36,7 @@ import {
   UserPlus,
   UserCheck,
   CalendarCheck2,
+  Award,
   Download,
   Key,
   Edit3,
@@ -149,6 +150,7 @@ import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView"
 import { AdminApprovedInternsView } from "@/components/admin/AdminApprovedInternsView";
 import { AdminInternTeamsView } from "@/components/admin/AdminInternTeamsView";
 import { AdminInternAttendanceView } from "@/components/admin/AdminInternAttendanceView";
+import { AdminRewardsView } from "@/components/admin/AdminRewardsView";
 import {
   fetchInternTeamsFromCloud,
   getStoredInternTeams,
@@ -229,6 +231,7 @@ type AdminTab =
   | "approvedInterns"
   | "internTeams"
   | "internAttendance"
+  | "internRewards"
   | "manageDomains"
   | "offerLetters"
   | "invoices"
@@ -1264,6 +1267,7 @@ function AdminPage() {
         { id: "interns", label: "Interns & Tasks", icon: Users, count: usersList.filter((u) => u.role === "Intern" && !isAdminEmail(u.email)).reduce((total, intern) => total + buildInternAccountsForUser({ email: intern.email, managedUser: intern, applications: applicationsList, offerLetters: offerLettersList }).length, 0) },
         { id: "internTeams", label: "Intern Teams", icon: Users, count: teamsList.length },
         { id: "internAttendance", label: "Intern Attendance", icon: CalendarCheck2 },
+        { id: "internRewards", label: "Intern Rewards", icon: Award },
         { id: "internAnnouncements", label: "Intern Announcements", icon: Megaphone },
         { id: "manageDomains", label: "Manage Domain", icon: Layers, count: managedDomainsList.length },
       ],
@@ -1700,6 +1704,15 @@ function AdminPage() {
             <AdminInternAttendanceView
               users={usersList}
               offerLetters={offerLettersList}
+            />
+          )}
+
+          {activeTab === "internRewards" && (
+            <AdminRewardsView
+              users={usersList}
+              offerLetters={offerLettersList}
+              adminName={user?.user_metadata?.full_name || "Gowthaman PR"}
+              adminEmail={user?.email || "admin@crearemind.in"}
             />
           )}
 

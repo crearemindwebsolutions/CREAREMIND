@@ -172,7 +172,7 @@ const STYLES = `
 .toc-layer[data-zoom="true"] .toc-cell[data-active="true"] .toc-slot{pointer-events:auto}
 .toc-sticky{position:absolute;inset:0;color:#3a2e05;border-radius:3px 3px 22px 3px/3px 3px 12px 3px;box-shadow:0 16px 22px -13px rgba(0,0,0,.6),0 2px 5px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.6)}
 .toc-sticky-curl{position:absolute;right:0;bottom:0;width:44px;height:30px;border-radius:0 0 22px 0/0 0 12px 0;background:linear-gradient(318deg,rgba(0,0,0,.17),rgba(0,0,0,0) 58%)}
-.toc-sticky textarea{position:absolute;left:15px;top:36px;width:132px;height:114px;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;background:transparent;color:inherit;font-family:var(--toc-note-font);font-weight:600;line-height:1.04;white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text;cursor:text;caret-color:#c2410c}
+.toc-sticky textarea{position:absolute;left:12px;top:34px;width:136px;height:112px;margin:0;padding:4px 6px !important;border:0 !important;border-radius:0 !important;box-shadow:none !important;outline:0 !important;resize:none;overflow:hidden;box-sizing:border-box !important;background:transparent !important;color:inherit;font-family:var(--toc-note-font);font-weight:600;line-height:1.12;white-space:pre-wrap;overflow-wrap:break-word;word-break:break-word;-webkit-user-select:text;user-select:text;cursor:text;caret-color:#c2410c}
 .toc-sticky textarea[readonly]{-webkit-user-select:none;user-select:none;cursor:inherit;pointer-events:none}
 .toc-sticky textarea::placeholder{color:rgba(58,46,5,.4)}
 .toc-pin{position:absolute;left:50%;top:-13px;width:44px;height:44px;margin-left:-22px;overflow:visible}
@@ -735,7 +735,7 @@ interface StickyProps {
 function Sticky({ note, tilt, editable, fresh, leaving, inputRef, onChange, onSave }: StickyProps) {
   const [from, to] = NOTE_COLORS[note.color ?? "yellow"] ?? NOTE_COLORS.yellow;
   const length = note.text.length;
-  const size = length <= 16 ? 33 : length <= 38 ? 28 : length <= 62 ? 24 : 21;
+  const size = length <= 16 ? 26 : length <= 38 ? 21 : length <= 62 ? 18 : 16;
   return (
     <div className="toc-slot" style={{ ["--r" as string]: `${tilt}deg` }}>
       <div className={cn("toc-sticky", fresh && "toc-fresh", leaving && "toc-leaving")} style={{ background: `linear-gradient(165deg, ${from}, ${to})` }}>
@@ -1234,12 +1234,19 @@ export function TearOffCalendar({
     setFresh(true);
   }, []);
   const onRemove = React.useCallback(() => {
-    if (!state.current.draft) return;
+    const { zoomKey: key, draft: current, notes: all } = state.current;
+    if (!current) return;
     setLeaving(true);
     setFresh(false);
     later(() => {
       setDraft(null);
       setLeaving(false);
+      if (key && all[key]) {
+        const next = { ...all };
+        delete next[key];
+        if (!outside.current.controlled) setInnerNotes(next);
+        outside.current.onNotesChange?.(next);
+      }
     }, 300);
   }, []);
   const onDraft = React.useCallback((note: CalendarNote) => setDraft(note), []);

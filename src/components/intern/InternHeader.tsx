@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Menu, Bell, Search, ArrowLeftRight } from "lucide-react";
+import { Menu, Bell, Search, Trophy } from "lucide-react";
 import type { InternAccountOption, InternProfile, AnnouncementItem } from "@/lib/intern-data";
 import type { InternNavTab } from "./InternSidebar";
 import { FY_E_OUT } from "./fernly-theme";
@@ -123,20 +123,19 @@ export function InternHeader({
       </form>
 
       <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
-        {activeAccount && onSwitchAccount && (
-          <button
-            type="button"
-            onClick={onSwitchAccount}
-            title="Switch Intern Account / Domain"
-            className="fy-focus inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs font-semibold text-[var(--foreground)] transition-colors hover:border-[#1951fc]/40 hover:bg-[#1951fc]/5 cursor-pointer"
-          >
-            <span className="max-w-[100px] sm:max-w-[160px] truncate">{activeAccount.domain}</span>
-            <span className="hidden md:inline text-[11px] font-mono text-[var(--muted-foreground)]">
-              #{activeAccount.internId}
-            </span>
-            <ArrowLeftRight className="h-3.5 w-3.5 text-[#1951fc] shrink-0" />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => onSelectTab("rewards")}
+          title="View My Rewards"
+          className={`fy-focus inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+            currentTab === "rewards"
+              ? "border-amber-400 bg-amber-50 text-amber-900"
+              : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-amber-300 hover:bg-amber-50/70"
+          }`}
+        >
+          <Trophy className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+          <span>My Rewards</span>
+        </button>
         <div className="sm:relative">
           <motion.button
             ref={bellRef}

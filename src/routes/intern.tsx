@@ -28,6 +28,7 @@ import {
 } from "@/lib/offer-letters";
 import { InternSidebar, type InternNavTab } from "@/components/intern/InternSidebar";
 import { InternHeader } from "@/components/intern/InternHeader";
+import { InternRewardsView } from "@/components/intern/InternRewardsView";
 import { InternOverviewView } from "@/components/intern/InternOverviewView";
 import { InternTasksView } from "@/components/intern/InternTasksView";
 import { InternProjectsView } from "@/components/intern/InternProjectsView";
@@ -798,6 +799,10 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               leaveRequests={store.leaveRequests}
               onSubmitLeaveRequest={store.submitLeaveRequest}
             />
+          )}
+
+          {currentTab === "rewards" && (
+            <InternRewardsView email={store.profile.email || user?.email || ""} />
           )}
 
           {(currentTab === "announcements" || currentTab === "community" || currentTab === "feed" || currentTab === "reels") && (

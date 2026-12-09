@@ -31,6 +31,7 @@ export type InternNavTab =
   | "projects"
   | "team"
   | "attendance"
+  | "rewards"
   | "leave"
   | "offer-letter"
   | "announcements"
