@@ -99,14 +99,24 @@ function ProfilePage() {
       setRoleLoading(false);
       return;
     }
+    let active = true;
     setRoleLoading(true);
+    const roleTimer = window.setTimeout(() => {
+      if (active) setRoleLoading(false);
+    }, 3500);
     getUserRoleAsync(user.email)
       .then((role) => {
-        setCurrentUserRole(role);
+        if (active) setCurrentUserRole(role);
       })
+      .catch(() => {})
       .finally(() => {
-        setRoleLoading(false);
+        window.clearTimeout(roleTimer);
+        if (active) setRoleLoading(false);
       });
+    return () => {
+      active = false;
+      window.clearTimeout(roleTimer);
+    };
   }, [user?.email]);
 
   const isIntern = currentUserRole === "Intern";
@@ -151,15 +161,30 @@ function ProfilePage() {
 
   // Load profile from Supabase
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setProfileLoading(false);
+      return;
+    }
 
+    let active = true;
     setProfileLoading(true);
-    supabase
-      .from("profiles")
-      .select("full_name")
-      .eq("id", user.id)
-      .maybeSingle()
+    const profTimer = window.setTimeout(() => {
+      if (!active) return;
+      setFullName((prev) => prev || user.user_metadata?.full_name || "");
+      setPhone((prev) => prev || user.user_metadata?.phone || user.phone || "");
+      setProfileLoading(false);
+    }, 3500);
+
+    Promise.resolve(
+      supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", user.id)
+        .maybeSingle()
+    )
       .then(({ data, error }) => {
+        if (!active) return;
+        window.clearTimeout(profTimer);
         if (!error && data) {
           setFullName(data.full_name ?? user.user_metadata?.full_name ?? "");
         } else {
@@ -167,7 +192,19 @@ function ProfilePage() {
         }
         setPhone(user.user_metadata?.phone ?? user.phone ?? "");
         setProfileLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        window.clearTimeout(profTimer);
+        setFullName(user.user_metadata?.full_name ?? "");
+        setPhone(user.user_metadata?.phone ?? user.phone ?? "");
+        setProfileLoading(false);
       });
+
+    return () => {
+      active = false;
+      window.clearTimeout(profTimer);
+    };
   }, [user]);
 
   const handleCopyId = () => {

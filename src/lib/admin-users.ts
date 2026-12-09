@@ -379,16 +379,21 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
 
   // Authoritative check against Supabase cloud using the newest record for this email
   let hasCloudRecord = false;
+  let cloudCheckSucceeded = false;
   try {
     const pubId = getEmailStorageKey(email);
-    const { data } = await supabasePublic
+    const { data, error: cloudLookupError } = await supabasePublic
       .from("media")
       .select("url, original_filename, created_at")
       .eq("resource_type", "user_account")
       .or(`public_id.eq.${pubId},original_filename.ilike.%${email}%`)
       .order("created_at", { ascending: false });
 
-    if (data && data.length > 0) {
+    if (!cloudLookupError) {
+      cloudCheckSucceeded = true;
+    }
+
+    if (!cloudLookupError && data && data.length > 0) {
       for (const row of data) {
         try {
           const parsed = JSON.parse(row.url || "{}") as ManagedUser & { isDeleted?: boolean; isPurged?: boolean };
@@ -463,12 +468,13 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
     ])
   );
 
-  // Only upload to cloud if user is brand new or if phone/role updated
+  // Only upload to cloud if cloud lookup succeeded and user is brand new or phone/elevated role updated
   const shouldSave =
-    !hasCloudRecord ||
-    !existingUser ||
-    (existingUser.role !== realRole && realRole !== "Customer") ||
-    (realPhone && realPhone !== "—" && existingUser.phone !== realPhone);
+    cloudCheckSucceeded &&
+    (!hasCloudRecord ||
+      !existingUser ||
+      (existingUser.role !== realRole && realRole !== "Customer") ||
+      (realPhone && realPhone !== "—" && existingUser.phone !== realPhone));
 
   if (shouldSave) {
     try {
