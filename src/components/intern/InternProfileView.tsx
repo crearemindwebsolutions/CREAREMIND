@@ -183,6 +183,9 @@ export function InternProfileView({
     if (!profile.email) return;
     let active = true;
     setLoadingOffer(true);
+    const offerTimer = window.setTimeout(() => {
+      if (active) setLoadingOffer(false);
+    }, 4000);
     fetchOfferLettersForIntern(profile.email, profile.id)
       .then((list) => {
         if (!active) return;
@@ -194,10 +197,12 @@ export function InternProfileView({
       })
       .catch(() => {})
       .finally(() => {
+        window.clearTimeout(offerTimer);
         if (active) setLoadingOffer(false);
       });
     return () => {
       active = false;
+      window.clearTimeout(offerTimer);
     };
   }, [profile.email, profile.id, profile.department]);
 

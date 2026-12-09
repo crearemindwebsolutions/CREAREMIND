@@ -497,6 +497,9 @@ export async function getUserRoleAsync(email: string): Promise<"Super Admin" | "
     return "Super Admin";
   }
 
+  let isExplicitlyPurgedOrDeleted = false;
+  let resolvedRole: "Super Admin" | "Admin" | "Intern" | "Customer" | null = null;
+
   try {
     const pubId = getEmailStorageKey(safeEmail);
     const { data } = await supabasePublic
@@ -527,15 +530,19 @@ export async function getUserRoleAsync(email: string): Promise<"Super Admin" | "
             row.original_filename?.startsWith("PURGED_") ||
             row.original_filename?.startsWith("DELETED_")
           ) {
+            isExplicitlyPurgedOrDeleted = true;
             return "Customer";
           }
           if (
             parsed?.role === "Super Admin" ||
             parsed?.role === "Admin" ||
-            parsed?.role === "Intern" ||
-            parsed?.role === "Customer"
+            parsed?.role === "Intern"
           ) {
             return parsed.role;
+          }
+          if (parsed?.role === "Customer") {
+            resolvedRole = "Customer";
+            break;
           }
         } catch {}
       }
@@ -544,8 +551,41 @@ export async function getUserRoleAsync(email: string): Promise<"Super Admin" | "
     console.warn("Error getting user role async:", err);
   }
 
+  // Fallback safeguard: if user_account is missing, failed, or mistakenly Customer
+  // (and not purged/deleted), verify against active offer letters or approved applications.
+  if (!isExplicitlyPurgedOrDeleted) {
+    try {
+      const { data: approvalRows } = await supabasePublic
+        .from("media")
+        .select("resource_type, url, public_id")
+        .in("resource_type", ["intern_offer_letter", "internship_application"])
+        .ilike("original_filename", safeEmail);
+
+      if (approvalRows && approvalRows.length > 0) {
+        for (const row of approvalRows) {
+          if (row.public_id?.startsWith("DELETED_") || row.public_id?.startsWith("DELETED:")) continue;
+          try {
+            const parsed = JSON.parse(row.url || "{}") as any;
+            if (parsed?.isDeleted) continue;
+            const rowEmail = String(parsed?.internEmail || parsed?.email || safeEmail).trim().toLowerCase();
+            if (rowEmail !== safeEmail) continue;
+
+            if (row.resource_type === "intern_offer_letter" && String(parsed?.status || "").toLowerCase() !== "revoked") {
+              return "Intern";
+            }
+            if (row.resource_type === "internship_application" && parsed?.status === "Approved as Intern") {
+              return "Intern";
+            }
+          } catch {}
+        }
+      }
+    } catch (err) {
+      console.warn("Error checking intern approval fallback:", err);
+    }
+  }
+
   const local = getStoredUsers().find((u) => u.email.toLowerCase() === safeEmail);
-  return local?.role || "Customer";
+  return local?.role || resolvedRole || "Customer";
 }
 
 /**

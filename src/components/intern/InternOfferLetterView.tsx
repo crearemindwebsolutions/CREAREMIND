@@ -33,6 +33,9 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
   useEffect(() => {
     let active = true;
     const load = () => {
+      const safetyTimer = window.setTimeout(() => {
+        if (active) setLoading(false);
+      }, 4000);
       fetchOfferLettersForIntern(profile.email, profile.id)
         .then((list) => {
           if (!active) return;
@@ -43,7 +46,9 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
             list[0];
           if (preferred) setSelectedId((prev) => (prev && list.some((o) => o.id === prev) ? prev : preferred.id));
         })
+        .catch(() => {})
         .finally(() => {
+          window.clearTimeout(safetyTimer);
           if (active) setLoading(false);
         });
     };
@@ -51,14 +56,18 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
     setLoading(true);
     load();
 
+    const cleanEmail = (profile.email || "").trim().toLowerCase();
     const channel = supabasePublic
       .channel(`intern_offer_sync_${(profile.email || "guest").replace(/[^a-z0-9]/g, "_")}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "media" },
         (payload) => {
-          const rec = payload.new as { resource_type?: string } | undefined;
-          if (rec?.resource_type === "intern_offer_letter") {
+          const rec = payload.new as { resource_type?: string; original_filename?: string } | undefined;
+          if (
+            rec?.resource_type === "intern_offer_letter" &&
+            (!cleanEmail || !rec.original_filename || rec.original_filename.trim().toLowerCase() === cleanEmail)
+          ) {
             load();
           }
         }
