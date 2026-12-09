@@ -239,16 +239,37 @@ function dedupeById<T extends { id: string; isDeleted?: boolean }>(rows: T[]): T
   return result;
 }
 
+export interface SnapshotFetchOptions {
+  force?: boolean;
+  includeProfiles?: boolean;
+  includeActivities?: boolean;
+}
+
 /**
- * Fetch the entire intern workspace cloud snapshot in a single query.
+ * Fetch the intern workspace cloud snapshot.
  * Ordered newest-first so latest updates/tombstones always win.
  */
-export async function fetchInternWorkspaceSnapshot(force = false): Promise<InternWorkspaceSnapshot> {
+export async function fetchInternWorkspaceSnapshot(
+  forceOrOptions: boolean | SnapshotFetchOptions = false
+): Promise<InternWorkspaceSnapshot> {
+  const opts: SnapshotFetchOptions =
+    typeof forceOrOptions === "boolean" ? { force: forceOrOptions } : forceOrOptions;
+  const force = Boolean(opts.force);
+  const includeProfiles = opts.includeProfiles !== false;
+  const includeActivities = opts.includeActivities !== false;
+
   const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
-  if (!isTestEnv && !force && cachedSnapshotResult && Date.now() - cachedSnapshotResult.at < SNAPSHOT_CACHE_TTL_MS) {
+  if (
+    !isTestEnv &&
+    !force &&
+    includeProfiles &&
+    includeActivities &&
+    cachedSnapshotResult &&
+    Date.now() - cachedSnapshotResult.at < SNAPSHOT_CACHE_TTL_MS
+  ) {
     return cachedSnapshotResult.data;
   }
-  if (!force && inFlightSnapshot) {
+  if (!force && includeProfiles && includeActivities && inFlightSnapshot) {
     return inFlightSnapshot;
   }
 
@@ -268,34 +289,42 @@ export async function fetchInternWorkspaceSnapshot(force = false): Promise<Inter
     };
 
     try {
+      const coreTypes = includeProfiles
+        ? [...INTERN_CORE_RESOURCE_TYPES]
+        : INTERN_CORE_RESOURCE_TYPES.filter((t) => t !== "intern_profile");
+
       const { data: coreData, error } = await supabasePublic
         .from("media")
         .select("resource_type, url, created_at")
-        .in("resource_type", [...INTERN_CORE_RESOURCE_TYPES])
+        .in("resource_type", coreTypes)
         .order("created_at", { ascending: false });
 
       if (error || !Array.isArray(coreData)) {
-        cachedSnapshotResult = { data: snapshot, at: Date.now() };
+        if (includeProfiles && includeActivities) {
+          cachedSnapshotResult = { data: snapshot, at: Date.now() };
+        }
         return snapshot;
       }
 
-      // Fetch only the 100 most recent activity rows separately so 7,500+ historical
-      // activity logs don't bloat egress or crowd out core workspace records.
+      // Fetch only the 100 most recent activity rows separately (and skip entirely for
+      // per-intern store loads) so 7,500+ historical activity logs don't bloat egress.
       let activityRows: typeof coreData = [];
-      try {
-        const actQuery = supabasePublic
-          .from("media")
-          .select("resource_type, url, created_at")
-          .eq("resource_type", "intern_activity")
-          .order("created_at", { ascending: false });
-        const actRes = typeof (actQuery as any).limit === "function"
-          ? await (actQuery as any).limit(100)
-          : await actQuery;
-        if (!actRes?.error && Array.isArray(actRes?.data)) {
-          activityRows = actRes.data;
+      if (includeActivities) {
+        try {
+          const actQuery = supabasePublic
+            .from("media")
+            .select("resource_type, url, created_at")
+            .eq("resource_type", "intern_activity")
+            .order("created_at", { ascending: false });
+          const actRes = typeof (actQuery as any).limit === "function"
+            ? await (actQuery as any).limit(100)
+            : await actQuery;
+          if (!actRes?.error && Array.isArray(actRes?.data)) {
+            activityRows = actRes.data;
+          }
+        } catch {
+          // Ignore if minimal mock doesn't support separate activity query
         }
-      } catch {
-        // Ignore if minimal mock doesn't support separate activity query
       }
 
       const data = [...coreData, ...activityRows];

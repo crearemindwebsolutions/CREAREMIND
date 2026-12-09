@@ -248,7 +248,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     setIsCloudSyncing(true);
     try {
       const [snap, directCloudProf] = await Promise.all([
-        fetchInternWorkspaceSnapshot(),
+        fetchInternWorkspaceSnapshot({ includeProfiles: false, includeActivities: false }),
         fetchCloudInternProfile(currentEmail, activeDomainLabel).catch(() => null),
       ]);
       setResourcesState(snap.resources);

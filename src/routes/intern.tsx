@@ -102,15 +102,11 @@ function InternWorkspaceGate() {
       if (isMounted) setIsVerifying(false);
     }, 4000);
 
-    Promise.all([
-      getUserRoleAsync(user.email),
-      fetchUsersFromCloud(),
-    ])
-      .then(([role, users]) => {
+    getUserRoleAsync(user.email)
+      .then((role) => {
         if (isMounted) {
           window.clearTimeout(verifyTimer);
           setCloudRole(role);
-          setCachedUsers(users);
           setIsVerifying(false);
         }
       })

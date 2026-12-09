@@ -259,7 +259,7 @@ describe("Offer Letter Acceptance & Admin Approved Interns", () => {
 
     await waitFor(() => {
       expect(saveTeamSpy).toHaveBeenCalledTimes(1);
-      expect(screen.getByText(/Assigned Intern Teams \(1\)/i)).toBeTruthy();
+      expect(screen.queryByText(/Assigned Intern Teams/i)).toBeNull();
     });
   });
 

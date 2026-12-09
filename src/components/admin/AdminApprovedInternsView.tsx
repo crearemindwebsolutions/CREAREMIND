@@ -34,7 +34,12 @@ import {
   deleteInternTeamFromCloud,
   type InternTeam,
 } from "@/lib/intern-teams";
-import { openOrDownloadResume } from "@/lib/intern-applications";
+import {
+  fetchApplicationsFromCloud,
+  getStoredApplications,
+  openOrDownloadResume,
+  type InternshipApplication,
+} from "@/lib/intern-applications";
 import {
   fetchCloudInternProfile,
   fetchInternWorkspaceSnapshot,
@@ -60,6 +65,13 @@ export function AdminApprovedInternsView({
 }: AdminApprovedInternsViewProps) {
   const [search, setSearch] = useState("");
   const [domainFilter, setDomainFilter] = useState("ALL");
+  const [collegeFilter, setCollegeFilter] = useState("ALL");
+  const [referralFilter, setReferralFilter] = useState("ALL");
+  const [genderFilter, setGenderFilter] = useState("ALL");
+  const [countryFilter, setCountryFilter] = useState("ALL");
+  const [applicationsList, setApplicationsList] = useState<InternshipApplication[]>(() =>
+    getStoredApplications()
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<OfferLetterRecord | null>(null);
@@ -90,6 +102,9 @@ export function AdminApprovedInternsView({
   useEffect(() => {
     fetchInternWorkspaceSnapshot()
       .then((snap) => setCloudProfiles(snap.profiles || {}))
+      .catch(() => {});
+    fetchApplicationsFromCloud()
+      .then((apps) => setApplicationsList(apps))
       .catch(() => {});
   }, []);
 
@@ -275,27 +290,118 @@ export function AdminApprovedInternsView({
     [offerLetters]
   );
 
+  const appLookup = useMemo(() => {
+    const byId = new Map<string, InternshipApplication>();
+    const byEmail = new Map<string, InternshipApplication>();
+    for (const app of applicationsList) {
+      if (!app || app.isDeleted) continue;
+      if (app.id && !byId.has(app.id)) byId.set(app.id, app);
+      const em = (app.email || "").trim().toLowerCase();
+      if (em && !byEmail.has(em)) byEmail.set(em, app);
+    }
+    return { byId, byEmail };
+  }, [applicationsList]);
+
+  const getInternFilterMeta = (o: OfferLetterRecord) => {
+    const merged = getMergedInternDetails(o) as Record<string, any>;
+    const emailLower = (o.candidateEmail || "").trim().toLowerCase();
+    const matchedApp =
+      (o.applicationId ? appLookup.byId.get(o.applicationId) : undefined) ||
+      appLookup.byEmail.get(emailLower);
+    return {
+      domain: (o.domain || "").trim(),
+      college: String(merged?.college || o.collegeName || matchedApp?.college || "").trim(),
+      referralSource: String(merged?.referralSource || matchedApp?.referralSource || "").trim(),
+      gender: String(merged?.gender || matchedApp?.gender || "").trim(),
+      country: String(merged?.country || matchedApp?.country || "").trim(),
+    };
+  };
+
   const domains = useMemo(
     () => Array.from(new Set(acceptedInterns.map((o) => o.domain).filter(Boolean))).sort(),
     [acceptedInterns]
   );
 
+  const collegeOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(acceptedInterns.map((o) => getInternFilterMeta(o).college).filter(Boolean))
+      ).sort(),
+    [acceptedInterns, cloudProfiles, appLookup]
+  );
+
+  const referralOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(acceptedInterns.map((o) => getInternFilterMeta(o).referralSource).filter(Boolean))
+      ).sort(),
+    [acceptedInterns, cloudProfiles, appLookup]
+  );
+
+  const genderOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(acceptedInterns.map((o) => getInternFilterMeta(o).gender).filter(Boolean))
+      ).sort(),
+    [acceptedInterns, cloudProfiles, appLookup]
+  );
+
+  const countryOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(acceptedInterns.map((o) => getInternFilterMeta(o).country).filter(Boolean))
+      ).sort(),
+    [acceptedInterns, cloudProfiles, appLookup]
+  );
+
+  const hasActiveFilters =
+    domainFilter !== "ALL" ||
+    collegeFilter !== "ALL" ||
+    referralFilter !== "ALL" ||
+    genderFilter !== "ALL" ||
+    countryFilter !== "ALL" ||
+    search.trim() !== "";
+
+  const resetFilters = () => {
+    setSearch("");
+    setDomainFilter("ALL");
+    setCollegeFilter("ALL");
+    setReferralFilter("ALL");
+    setGenderFilter("ALL");
+    setCountryFilter("ALL");
+  };
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return acceptedInterns.filter((o) => {
+      const meta = getInternFilterMeta(o);
       if (domainFilter !== "ALL" && o.domain !== domainFilter) return false;
+      if (collegeFilter !== "ALL" && meta.college !== collegeFilter) return false;
+      if (referralFilter !== "ALL" && meta.referralSource !== referralFilter) return false;
+      if (genderFilter !== "ALL" && meta.gender !== genderFilter) return false;
+      if (countryFilter !== "ALL" && meta.country !== countryFilter) return false;
       if (!q) return true;
-      const college = o.acceptedInternSnapshot?.college || o.collegeName || "";
       return (
         o.candidateName.toLowerCase().includes(q) ||
         o.candidateEmail.toLowerCase().includes(q) ||
         o.id.toLowerCase().includes(q) ||
         (o.internId || "").toLowerCase().includes(q) ||
         o.domain.toLowerCase().includes(q) ||
-        college.toLowerCase().includes(q)
+        meta.college.toLowerCase().includes(q) ||
+        meta.country.toLowerCase().includes(q)
       );
     });
-  }, [acceptedInterns, domainFilter, search]);
+  }, [
+    acceptedInterns,
+    domainFilter,
+    collegeFilter,
+    referralFilter,
+    genderFilter,
+    countryFilter,
+    search,
+    cloudProfiles,
+    appLookup,
+  ]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -444,116 +550,102 @@ export function AdminApprovedInternsView({
         </div>
       </div>
 
-      {/* Assigned Teams Overview */}
-      {teams.length > 0 && (
-        <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/25 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-900 flex items-center gap-1.5">
-                <Users className="h-3.5 w-3.5 text-indigo-600" />
-                Assigned Intern Teams ({teams.length})
-              </h3>
-              <p className="text-[11px] text-neutral-500">
-                Teams formed from approved &amp; offer-accepted interns.
-              </p>
-            </div>
+      {/* Search & Filters */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by intern name, email, offer ID, domain, college, or country..."
+              className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+            />
+          </div>
+          {hasActiveFilters && (
             <button
               type="button"
-              onClick={() => openCreateTeamModal([])}
-              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+              onClick={resetFilters}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-600 hover:bg-neutral-50 cursor-pointer shrink-0"
             >
-              <Plus className="h-3 w-3" />
-              New Team
+              <X className="h-3.5 w-3.5" />
+              Reset Filters
             </button>
-          </div>
+          )}
+        </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {teams.map((team) => (
-              <div
-                key={team.id}
-                className="rounded-xl border border-neutral-200 bg-white p-3.5 space-y-2 shadow-2xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-bold text-neutral-900 truncate">{team.name}</h4>
-                    {team.projectTitle && (
-                      <p className="text-[11px] text-neutral-500 truncate">{team.projectTitle}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEditTeamModal(team)}
-                      title="Edit team"
-                      className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 cursor-pointer"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTeam(team)}
-                      title="Delete team"
-                      className="rounded p-1 text-neutral-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {team.members.map((m) => (
-                    <span
-                      key={m.offerId}
-                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium ${
-                        team.leadEmail === m.email
-                          ? "border-indigo-200 bg-indigo-50 text-indigo-800"
-                          : "border-neutral-200 bg-neutral-50 text-neutral-700"
-                      }`}
-                    >
-                      <span>{m.name}</span>
-                      {team.leadEmail === m.email && (
-                        <span className="text-[9px] font-bold uppercase text-indigo-600">Lead</span>
-                      )}
-                    </span>
-                  ))}
-                </div>
-
-                {team.mentorName && (
-                  <p className="text-[10.5px] text-neutral-400">
-                    Mentor: <span className="text-neutral-600 font-medium">{team.mentorName}</span>
-                  </p>
-                )}
-              </div>
+        <div className="flex flex-wrap gap-2">
+          <select
+            aria-label="Filter approved interns by domain"
+            value={domainFilter}
+            onChange={(e) => setDomainFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+          >
+            <option value="ALL">All Domains ({acceptedInterns.length})</option>
+            {domains.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
             ))}
-          </div>
-        </div>
-      )}
+          </select>
 
-      {/* Search & Domain Filter */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by intern name, email, offer ID, domain, or college..."
-            className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
-          />
+          <select
+            aria-label="Filter approved interns by college"
+            value={collegeFilter}
+            onChange={(e) => setCollegeFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700 max-w-[260px]"
+          >
+            <option value="ALL">All Colleges / Universities ({collegeOptions.length})</option>
+            {collegeOptions.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter approved interns by referral source"
+            value={referralFilter}
+            onChange={(e) => setReferralFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+          >
+            <option value="ALL">All Referral Sources ({referralOptions.length})</option>
+            {referralOptions.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter approved interns by gender"
+            value={genderFilter}
+            onChange={(e) => setGenderFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+          >
+            <option value="ALL">All Genders ({genderOptions.length})</option>
+            {genderOptions.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter approved interns by country"
+            value={countryFilter}
+            onChange={(e) => setCountryFilter(e.target.value)}
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+          >
+            <option value="ALL">All Countries ({countryOptions.length})</option>
+            {countryOptions.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </div>
-        <select
-          aria-label="Filter approved interns by domain"
-          value={domainFilter}
-          onChange={(e) => setDomainFilter(e.target.value)}
-          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
-        >
-          <option value="ALL">All Domains ({acceptedInterns.length})</option>
-          {domains.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
       </div>
 
       {/* List */}
