@@ -291,7 +291,7 @@ export function InternProfileView({
               reject(new Error(check.reason || "No human face detected in image."));
               return;
             }
-            const size = 256;
+            const size = 144;
             const canvas = document.createElement("canvas");
             canvas.width = size;
             canvas.height = size;
@@ -304,7 +304,13 @@ export function InternProfileView({
             const sx = (img.width - minSide) / 2;
             const sy = (img.height - minSide) / 2;
             ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-            resolve({ compressedUrl: canvas.toDataURL("image/jpeg", 0.85) });
+            const webp = canvas.toDataURL("image/webp", 0.5);
+            const jpeg = canvas.toDataURL("image/jpeg", 0.52);
+            const compressed =
+              webp.startsWith("data:image/webp") && webp.length < jpeg.length
+                ? webp
+                : jpeg;
+            resolve({ compressedUrl: compressed });
           } catch (err) {
             reject(
               err instanceof Error

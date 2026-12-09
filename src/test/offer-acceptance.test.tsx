@@ -152,13 +152,14 @@ describe("Offer Letter Acceptance & Admin Approved Interns", () => {
     });
   });
 
-  it("opens full filled profile details modal in AdminApprovedInternsView", () => {
+  it("opens full filled profile details modal in AdminApprovedInternsView and enlarges profile image on click", () => {
     const offers: offerLettersLib.OfferLetterRecord[] = [
       {
         ...MOCK_OFFER,
         acceptedByIntern: true,
         acceptedAt: 1796755000000,
         acceptedInternSnapshot: {
+          avatarUrl: "data:image/jpeg;base64,abc",
           degree: "B.E.",
           specialization: "CSE",
           city: "Chennai",
@@ -171,6 +172,10 @@ describe("Offer Letter Acceptance & Admin Approved Interns", () => {
     render(
       <AdminApprovedInternsView offerLetters={offers} onOfferLettersChange={vi.fn()} />
     );
+
+    fireEvent.click(screen.getByRole("button", { name: /Enlarge profile image of Gowthaman PR/i }));
+    expect(screen.getByRole("dialog", { name: /Profile photo of Gowthaman PR/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Close enlarged photo/i }));
 
     fireEvent.click(screen.getByRole("button", { name: /View Details/i }));
     expect(screen.getByText("B.E.")).toBeTruthy();

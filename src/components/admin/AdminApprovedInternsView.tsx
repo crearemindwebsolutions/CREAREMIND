@@ -54,6 +54,11 @@ export function AdminApprovedInternsView({
   const [refreshing, setRefreshing] = useState(false);
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<OfferLetterRecord | null>(null);
+  const [previewAvatar, setPreviewAvatar] = useState<{
+    url: string;
+    name: string;
+    role?: string;
+  } | null>(null);
   const [teams, setTeams] = useState<InternTeam[]>(() => getStoredInternTeams());
   const [selectedOfferIds, setSelectedOfferIds] = useState<string[]>([]);
   const [showTeamModal, setShowTeamModal] = useState(false);
@@ -530,11 +535,25 @@ export function AdminApprovedInternsView({
                     className="mt-1.5 h-4 w-4 rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
                   />
                   {snap?.avatarUrl ? (
-                    <img
-                      src={snap.avatarUrl}
-                      alt={offer.candidateName}
-                      className="h-12 w-12 rounded-xl object-cover border border-neutral-200 shrink-0"
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewAvatar({
+                          url: snap.avatarUrl!,
+                          name: offer.candidateName,
+                          role: offer.roleTitle,
+                        })
+                      }
+                      title="Click to enlarge photo"
+                      aria-label={`Enlarge profile image of ${offer.candidateName}`}
+                      className="shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-zoom-in"
+                    >
+                      <img
+                        src={snap.avatarUrl}
+                        alt={offer.candidateName}
+                        className="h-12 w-12 rounded-xl object-cover border border-neutral-200 hover:opacity-90 transition-opacity"
+                      />
+                    </button>
                   ) : (
                     <div className="grid h-12 w-12 place-items-center rounded-xl bg-neutral-900 text-white text-sm font-bold font-mono shrink-0">
                       {initials}
@@ -869,11 +888,24 @@ export function AdminApprovedInternsView({
             <div className="flex items-start justify-between gap-4 border-b border-neutral-100 pb-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 {selectedOffer.acceptedInternSnapshot?.avatarUrl ? (
-                  <img
-                    src={selectedOffer.acceptedInternSnapshot.avatarUrl}
-                    alt={selectedOffer.candidateName}
-                    className="h-14 w-14 rounded-2xl object-cover border border-neutral-200 shrink-0"
-                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewAvatar({
+                        url: selectedOffer.acceptedInternSnapshot!.avatarUrl!,
+                        name: selectedOffer.candidateName,
+                        role: selectedOffer.roleTitle,
+                      })
+                    }
+                    title="Click to enlarge photo"
+                    className="shrink-0 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-zoom-in"
+                  >
+                    <img
+                      src={selectedOffer.acceptedInternSnapshot.avatarUrl}
+                      alt={selectedOffer.candidateName}
+                      className="h-14 w-14 rounded-2xl object-cover border border-neutral-200 hover:opacity-90 transition-opacity"
+                    />
+                  </button>
                 ) : (
                   <div className="grid h-14 w-14 place-items-center rounded-2xl bg-neutral-900 text-white text-base font-bold font-mono shrink-0">
                     {(selectedOffer.candidateName || "IN")
@@ -1092,6 +1124,48 @@ export function AdminApprovedInternsView({
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* LIGHTBOX: ENLARGED PROFILE IMAGE */}
+      {previewAvatar && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Profile photo of ${previewAvatar.name}`}
+          onClick={() => setPreviewAvatar(null)}
+          className="fixed inset-0 z-[60] bg-neutral-950/75 backdrop-blur-xs grid place-items-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-sm rounded-2xl bg-white p-4 shadow-2xl border border-neutral-200 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-neutral-900 truncate">
+                  {previewAvatar.name}
+                </h4>
+                {previewAvatar.role && (
+                  <p className="text-[11px] text-neutral-500 truncate">
+                    {previewAvatar.role}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Close enlarged photo"
+                onClick={() => setPreviewAvatar(null)}
+                className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <img
+              src={previewAvatar.url}
+              alt={previewAvatar.name}
+              className="w-full aspect-square rounded-xl object-cover border border-neutral-200"
+            />
           </div>
         </div>
       )}
