@@ -85,41 +85,6 @@ interface AdminInternsViewProps {
   onUpdateUser: (updated: ManagedUser) => void;
 }
 
-const TASK_TEMPLATES = [
-  {
-    label: "Frontend UI Feature",
-    title: "Build Responsive UI Component",
-    project: "Creare Mind Web Platform",
-    priority: "High" as const,
-    description: "Implement the assigned UI section with responsive Tailwind CSS, accessible controls, and clean state handling.",
-    deliverables: ["Responsive desktop & mobile layout", "TypeScript types with zero warnings", "PR or preview link"],
-  },
-  {
-    label: "API & Cloud Sync",
-    title: "Integrate Supabase Data Endpoint",
-    project: "Core Backend Services",
-    priority: "High" as const,
-    description: "Connect frontend state with Supabase table queries, error handling, and optimistic UI updates.",
-    deliverables: ["Working CRUD operations", "Error fallback handling", "Verified live sync"],
-  },
-  {
-    label: "Bug Triage & QA",
-    title: "Resolve UI & Functional Bug List",
-    project: "Production QA Sprint",
-    priority: "Medium" as const,
-    description: "Reproduce, isolate, and fix reported edge-case bugs across desktop and mobile viewports.",
-    deliverables: ["Root cause summary", "Verified fix", "Regression check"],
-  },
-  {
-    label: "Weekly Demo Prep",
-    title: "Prepare Weekly Sprint Walkthrough",
-    project: "Engineering Review",
-    priority: "Low" as const,
-    description: "Document completed work, blockers, and key metrics for Friday's mentor demo.",
-    deliverables: ["Short demo recording or live link", "Changelog summary"],
-  },
-];
-
 const PANEL_TAB_OPTIONS = [
   { id: "work", label: "My Work (Tasks)" },
   { id: "projects", label: "My Projects" },
@@ -884,38 +849,6 @@ export function AdminInternsView({
       {/* SUBTAB 1: TASKS & REVIEWS */}
       {subTab === "tasks" && (
         <div className="space-y-4">
-          {/* Quick 1-Click Templates */}
-          <div className="rounded-xl border border-neutral-200 bg-white p-4">
-            <div className="flex items-center justify-between mb-2.5">
-              <p className="text-xs font-semibold text-neutral-900 flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-                Quick 1-Click Task Templates
-              </p>
-              <span className="text-[11px] text-neutral-400">Prefills task modal</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {TASK_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.label}
-                  type="button"
-                  onClick={() => {
-                    setTaskTargets(rosterProfiles.map((p) => p.key));
-                    setTaskTitle(tpl.title);
-                    setTaskProject(tpl.project);
-                    setTaskPriority(tpl.priority);
-                    setTaskDesc(tpl.description);
-                    setTaskDeliverables(tpl.deliverables.join("\n"));
-                    setShowTaskModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-100 hover:border-neutral-300 transition-colors cursor-pointer"
-                >
-                  <Plus className="h-3 w-3" />
-                  {tpl.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Search & Filters */}
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[200px]">

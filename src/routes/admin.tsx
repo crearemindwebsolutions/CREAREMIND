@@ -1711,6 +1711,7 @@ function AdminPage() {
             <AdminRewardsView
               users={usersList}
               offerLetters={offerLettersList}
+              teams={teamsList}
               adminName={user?.user_metadata?.full_name || "Gowthaman PR"}
               adminEmail={user?.email || "admin@crearemind.in"}
             />

@@ -14,6 +14,8 @@ export type NoteColor = "yellow" | "pink" | "mint" | "sky";
 export interface CalendarNote {
   text: string;
   color?: NoteColor;
+  /** Read-only / non-deletable admin-pushed note */
+  locked?: boolean;
 }
 
 /** Notes by day, keyed "YYYY-MM-DD" */
@@ -949,11 +951,11 @@ const SheetFace = React.memo(function SheetFace(props: FaceProps) {
                   <Sticky
                     note={note}
                     tilt={tilt}
-                    editable={active && editing}
+                    editable={active && editing && !note.locked}
                     fresh={active && fresh}
                     leaving={active && leaving}
                     inputRef={active ? input : undefined}
-                    onChange={active ? (text) => onDraft({ ...note, text }) : undefined}
+                    onChange={active && !note.locked ? (text) => onDraft({ ...note, text }) : undefined}
                     onSave={active ? onSave : undefined}
                   />
                 )}
@@ -986,32 +988,43 @@ const SheetFace = React.memo(function SheetFace(props: FaceProps) {
         <div className="absolute inset-x-0 bottom-3.5 flex justify-center">
           <div className="toc-bar flex items-center gap-1 rounded-full border border-border bg-background/[0.78] p-1.5 text-foreground shadow-[0_14px_30px_-14px_rgba(0,0,0,.45)] backdrop-blur-xl">
             {draft ? (
-              <>
-                <div className="flex items-center gap-1.5 px-1.5" role="group" aria-label="Note color">
-                  {COLOR_NAMES.map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      className="toc-swatch"
-                      aria-label={name}
-                      aria-pressed={(draft.color ?? "yellow") === name}
-                      tabIndex={editing ? 0 : -1}
-                      style={{ background: `linear-gradient(165deg, ${NOTE_COLORS[name][0]}, ${NOTE_COLORS[name][1]})` }}
-                      onClick={() => onDraft({ ...draft, color: name })}
-                    />
-                  ))}
-                </div>
-                <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
-                <button type="button" className="toc-tool" aria-label="Remove note" title="Remove note" tabIndex={editing ? 0 : -1} onClick={onRemove}>
-                  <Trash />
-                </button>
-                <button type="button" className="toc-tool" aria-label="Cancel" title="Cancel (Esc)" tabIndex={editing ? 0 : -1} onClick={onCancel}>
-                  <X />
-                </button>
-                <button type="button" className="toc-tool toc-primary" tabIndex={editing ? 0 : -1} onClick={onSave}>
-                  <Check weight="bold" /> Save
-                </button>
-              </>
+              draft.locked ? (
+                <>
+                  <span className="px-3 text-[12px] font-semibold text-muted-foreground">
+                    Admin Schedule (Locked)
+                  </span>
+                  <button type="button" className="toc-tool toc-primary" tabIndex={editing ? 0 : -1} onClick={onCancel}>
+                    Close
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-1.5 px-1.5" role="group" aria-label="Note color">
+                    {COLOR_NAMES.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className="toc-swatch"
+                        aria-label={name}
+                        aria-pressed={(draft.color ?? "yellow") === name}
+                        tabIndex={editing ? 0 : -1}
+                        style={{ background: `linear-gradient(165deg, ${NOTE_COLORS[name][0]}, ${NOTE_COLORS[name][1]})` }}
+                        onClick={() => onDraft({ ...draft, color: name })}
+                      />
+                    ))}
+                  </div>
+                  <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+                  <button type="button" className="toc-tool" aria-label="Remove note" title="Remove note" tabIndex={editing ? 0 : -1} onClick={onRemove}>
+                    <Trash />
+                  </button>
+                  <button type="button" className="toc-tool" aria-label="Cancel" title="Cancel (Esc)" tabIndex={editing ? 0 : -1} onClick={onCancel}>
+                    <X />
+                  </button>
+                  <button type="button" className="toc-tool toc-primary" tabIndex={editing ? 0 : -1} onClick={onSave}>
+                    <Check weight="bold" /> Save
+                  </button>
+                </>
+              )
             ) : (
               <>
                 <button type="button" className="toc-tool px-3.5 text-[14px] font-medium" tabIndex={editing ? 0 : -1} onClick={onCancel}>
@@ -1205,15 +1218,19 @@ export function TearOffCalendar({
     const { zoomKey: key, zoomOpen: open, draft: current, notes: all } = state.current;
     if (!key || !open) return;
     if (save) {
-      const next = { ...all };
-      if (current) next[key] = { text: current.text.trim(), color: current.color ?? "yellow" };
-      else delete next[key];
-      const changed = JSON.stringify(next[key] ?? null) !== JSON.stringify(all[key] ?? null);
-      if (changed) {
-        if (!outside.current.controlled) setInnerNotes(next);
-        outside.current.onNotesChange?.(next);
+      if (current?.locked) {
+        // Locked admin notes cannot be modified or removed
+      } else {
+        const next = { ...all };
+        if (current) next[key] = { text: current.text.trim(), color: current.color ?? "yellow" };
+        else delete next[key];
+        const changed = JSON.stringify(next[key] ?? null) !== JSON.stringify(all[key] ?? null);
+        if (changed) {
+          if (!outside.current.controlled) setInnerNotes(next);
+          outside.current.onNotesChange?.(next);
+        }
+        if (current) setDraft(next[key]);
       }
-      if (current) setDraft(next[key]);
     } else {
       setDraft(all[key] ? { ...all[key] } : null);
     }
@@ -1235,7 +1252,7 @@ export function TearOffCalendar({
   }, []);
   const onRemove = React.useCallback(() => {
     const { zoomKey: key, draft: current, notes: all } = state.current;
-    if (!current) return;
+    if (!current || current.locked) return;
     setLeaving(true);
     setFresh(false);
     later(() => {
@@ -1329,7 +1346,9 @@ export function TearOffCalendar({
             className="toc-side-btn relative mt-3 flex items-center justify-between rounded-none border-b border-white/70 pb-2 pt-1 text-left text-[13.5px] italic text-white min-[760px]:mt-4"
             style={{ background: "transparent" }}
           >
-            {notes[selectedKey] ? "Edit the note" : "Pin a note"} on the {selectedDay}
+            {notes[selectedKey]?.locked
+              ? `View schedule on the ${selectedDay}`
+              : `${notes[selectedKey] ? "Edit the note" : "Pin a note"} on the ${selectedDay}`}
             <span className="grid h-6 w-6 place-items-center rounded-full border border-white/90 text-[12px] not-italic">
               <Plus weight="bold" />
             </span>
