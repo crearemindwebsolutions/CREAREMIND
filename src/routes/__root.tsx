@@ -20,6 +20,7 @@ import { CurrencyProvider } from "../hooks/use-currency";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "../components/ui/sonner";
 import { SitePreloader } from "../components/site/SitePreloader";
+import { SiteMaintenancePage } from "../components/site/SiteMaintenancePage";
 import { RootPendingSkeleton } from "../components/ui/SiteSkeletons";
 import { SCHEMA_ORGANIZATION, SITE_URL, DEFAULT_OG_IMAGE } from "../lib/seo";
 import { useSession } from "../hooks/use-session";
@@ -261,6 +262,8 @@ function RootComponent() {
   );
 }
 
+const SITE_UNDER_MAINTENANCE = true;
+
 function RootThemedShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isRouting = useRouterState({ select: (s) => s.isLoading || s.status === "pending" });
@@ -271,13 +274,22 @@ function RootThemedShell() {
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    if (isStandaloneApp) return;
+    if (!SITE_UNDER_MAINTENANCE && isStandaloneApp) return;
 
     document.documentElement.classList.add("dark");
     document.documentElement.style.setProperty("background-color", "#07080a", "important");
     document.body.style.setProperty("background-color", "#07080a", "important");
     document.body.style.setProperty("color", "#ffffff", "important");
   }, [isStandaloneApp]);
+
+  if (SITE_UNDER_MAINTENANCE) {
+    return (
+      <>
+        <SiteMaintenancePage />
+        <Toaster position="top-center" richColors closeButton />
+      </>
+    );
+  }
 
   return (
     <>
