@@ -187,6 +187,54 @@ describe("Offer Letter Acceptance & Admin Approved Interns", () => {
     expect(screen.getByText("Chennai, India")).toBeTruthy();
   });
 
+  it("merges live cloud intern profile details into AdminApprovedInternsView View Details modal", async () => {
+    vi.spyOn(internCloudLib, "fetchInternWorkspaceSnapshot").mockResolvedValue({
+      tasks: [],
+      projects: [],
+      schedule: [],
+      announcements: [],
+      announcementViews: {},
+      attendance: [],
+      resources: [],
+      leaveRequests: [],
+      activities: [],
+      profiles: {},
+      panelConfig: { ...internCloudLib.DEFAULT_INTERN_PANEL_CONFIG },
+    });
+    vi.spyOn(internCloudLib, "fetchCloudInternProfile").mockResolvedValue({
+      ...COMPLETE_PROFILE,
+      email: "gowthaman@crearemind.in",
+      domain: "Frontend Development",
+      deviceSpec: "MacBook Pro M3 · 16GB RAM",
+      tools: "VS Code, Docker, Linear",
+      featuredProjectDesc: "Built real-time analytics engine",
+    });
+
+    const offers: offerLettersLib.OfferLetterRecord[] = [
+      {
+        ...MOCK_OFFER,
+        acceptedByIntern: true,
+        acceptedAt: 1796755000000,
+        acceptedInternSnapshot: {
+          phone: "+91 9876543210",
+          college: "Anna University",
+        },
+      },
+    ];
+
+    render(
+      <AdminApprovedInternsView offerLetters={offers} onOfferLettersChange={vi.fn()} />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /View Details/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("MacBook Pro M3 · 16GB RAM")).toBeTruthy();
+      expect(screen.getByText("VS Code, Docker, Linear")).toBeTruthy();
+      expect(screen.getByText("Built real-time analytics engine")).toBeTruthy();
+    });
+  });
+
   it("allows Admin to assign a team from Approved Interns", async () => {
     const offers: offerLettersLib.OfferLetterRecord[] = [
       { ...MOCK_OFFER, acceptedByIntern: true, acceptedAt: 1796755000000 },

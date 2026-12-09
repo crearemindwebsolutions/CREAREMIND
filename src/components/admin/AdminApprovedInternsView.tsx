@@ -35,6 +35,11 @@ import {
   type InternTeam,
 } from "@/lib/intern-teams";
 import { openOrDownloadResume } from "@/lib/intern-applications";
+import {
+  fetchCloudInternProfile,
+  fetchInternWorkspaceSnapshot,
+  type CloudInternProfile,
+} from "@/lib/intern-cloud";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
 import { recordAdminLog } from "@/lib/admin-logs";
 
@@ -58,6 +63,8 @@ export function AdminApprovedInternsView({
   const [refreshing, setRefreshing] = useState(false);
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<OfferLetterRecord | null>(null);
+  const [cloudProfiles, setCloudProfiles] = useState<Record<string, CloudInternProfile>>({});
+  const [selectedLiveProfile, setSelectedLiveProfile] = useState<CloudInternProfile | null>(null);
   const [previewAvatar, setPreviewAvatar] = useState<{
     url: string;
     name: string;
@@ -79,6 +86,53 @@ export function AdminApprovedInternsView({
   const [teamMemberIds, setTeamMemberIds] = useState<string[]>([]);
   const [memberSearch, setMemberSearch] = useState("");
   const [savingTeam, setSavingTeam] = useState(false);
+
+  useEffect(() => {
+    fetchInternWorkspaceSnapshot()
+      .then((snap) => setCloudProfiles(snap.profiles || {}))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!selectedOffer) {
+      setSelectedLiveProfile(null);
+      return;
+    }
+    let active = true;
+    fetchCloudInternProfile(selectedOffer.candidateEmail, selectedOffer.domain)
+      .then((prof) => {
+        if (active) setSelectedLiveProfile(prof);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [selectedOffer?.id, selectedOffer?.candidateEmail, selectedOffer?.domain]);
+
+  const getMergedInternDetails = (
+    offer: OfferLetterRecord,
+    extraCloud?: CloudInternProfile | null
+  ) => {
+    const emailLower = (offer.candidateEmail || "").trim().toLowerCase();
+    const domLower = (offer.domain || "").trim().toLowerCase();
+    const profKey = domLower ? `${emailLower}__${domLower}` : emailLower;
+    const liveFromSnap = cloudProfiles[profKey] || cloudProfiles[emailLower];
+    const snap = offer.acceptedInternSnapshot;
+    const merged: Record<string, any> = { ...(snap || {}) };
+    for (const source of [liveFromSnap, extraCloud]) {
+      if (!source) continue;
+      for (const [k, v] of Object.entries(source)) {
+        if (v === undefined || v === null) continue;
+        if (typeof v === "string" && (!v.trim() || v.trim() === "—")) continue;
+        if (Array.isArray(v) && v.length === 0) continue;
+        merged[k] = v;
+      }
+    }
+    if (!merged.college && (liveFromSnap?.institutionName || extraCloud?.institutionName)) {
+      merged.college = extraCloud?.institutionName || liveFromSnap?.institutionName;
+    }
+    return merged as NonNullable<OfferLetterRecord["acceptedInternSnapshot"]>;
+  };
 
   useEffect(() => {
     if (externalTeams !== undefined) return;
@@ -246,8 +300,12 @@ export function AdminApprovedInternsView({
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      const live = await fetchOfferLettersFromCloud();
+      const [live, snap] = await Promise.all([
+        fetchOfferLettersFromCloud(),
+        fetchInternWorkspaceSnapshot().catch(() => null),
+      ]);
       onOfferLettersChange(live);
+      if (snap?.profiles) setCloudProfiles(snap.profiles);
       const count = live.filter((o) => !o.isDeleted && o.acceptedByIntern).length;
       toast.success(`Synced ${count} approved intern acceptance record(s)`);
     } catch {
@@ -511,7 +569,7 @@ export function AdminApprovedInternsView({
       ) : (
         <div className="space-y-3">
           {filtered.map((offer) => {
-            const snap = offer.acceptedInternSnapshot;
+            const snap = getMergedInternDetails(offer);
             const phone = snap?.phone || offer.candidatePhone;
             const college = snap?.college || offer.collegeName;
             const initials = (offer.candidateName || "IN")
@@ -892,26 +950,31 @@ export function AdminApprovedInternsView({
       )}
 
       {/* MODAL: FULL APPROVED INTERN DETAILS */}
-      {selectedOffer && (
+      {selectedOffer && (() => {
+        const detailSnap = getMergedInternDetails(selectedOffer, selectedLiveProfile);
+        const termText = [selectedOffer.startDate, selectedOffer.endDate]
+          .filter((v) => Boolean(v && v.trim() && v.trim() !== "—"))
+          .join(" – ");
+        return (
         <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
           <div className="w-full max-w-2xl rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 border-b border-neutral-100 pb-4">
               <div className="flex items-center gap-3.5 min-w-0">
-                {selectedOffer.acceptedInternSnapshot?.avatarUrl ? (
+                {detailSnap.avatarUrl ? (
                   <button
                     type="button"
                     onClick={() =>
                       setPreviewAvatar({
-                        url: selectedOffer.acceptedInternSnapshot!.avatarUrl!,
+                        url: detailSnap.avatarUrl!,
                         name: selectedOffer.candidateName,
-                        role: selectedOffer.roleTitle,
+                        role: detailSnap.headline || selectedOffer.roleTitle,
                       })
                     }
                     title="Click to enlarge photo"
                     className="shrink-0 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-zoom-in"
                   >
                     <img
-                      src={selectedOffer.acceptedInternSnapshot.avatarUrl}
+                      src={detailSnap.avatarUrl}
                       alt={selectedOffer.candidateName}
                       className="h-14 w-14 rounded-2xl object-cover border border-neutral-200 hover:opacity-90 transition-opacity"
                     />
@@ -932,7 +995,7 @@ export function AdminApprovedInternsView({
                     {selectedOffer.candidateName}
                   </h3>
                   <p className="text-xs text-neutral-500 truncate">
-                    {selectedOffer.acceptedInternSnapshot?.headline || selectedOffer.roleTitle}
+                    {detailSnap.headline || selectedOffer.roleTitle}
                   </p>
                   <div className="flex flex-wrap items-center gap-2 mt-1">
                     <span className="font-mono text-[10px] rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-indigo-700">
@@ -958,13 +1021,65 @@ export function AdminApprovedInternsView({
               </button>
             </div>
 
-            {selectedOffer.acceptedInternSnapshot?.bio && (
+            {(detailSnap.githubUrl || detailSnap.linkedinUrl || detailSnap.portfolioUrl || detailSnap.resumeUrl) && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {detailSnap.githubUrl && (
+                  <a
+                    href={detailSnap.githubUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 px-2.5 py-1 font-semibold text-neutral-800"
+                  >
+                    GitHub
+                  </a>
+                )}
+                {detailSnap.linkedinUrl && (
+                  <a
+                    href={detailSnap.linkedinUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 font-semibold text-blue-700"
+                  >
+                    LinkedIn
+                  </a>
+                )}
+                {detailSnap.portfolioUrl && (
+                  <a
+                    href={detailSnap.portfolioUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 font-semibold text-emerald-700"
+                  >
+                    Portfolio
+                  </a>
+                )}
+                {detailSnap.resumeUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      openOrDownloadResume(
+                        detailSnap.resumeUrl!,
+                        detailSnap.resumeFilename || `${selectedOffer.candidateName}-Resume.pdf`
+                      ).catch((err) => {
+                        toast.error(err instanceof Error ? err.message : "Could not open resume.");
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-900 hover:bg-neutral-800 px-2.5 py-1 font-semibold text-white cursor-pointer"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    {detailSnap.resumeFilename ? `Resume: ${detailSnap.resumeFilename}` : "View Resume"}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {detailSnap.bio && (
               <div className="rounded-xl bg-neutral-50 border border-neutral-200/70 p-3">
                 <span className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
                   Professional Bio
                 </span>
                 <p className="text-xs text-neutral-700 leading-relaxed">
-                  {selectedOffer.acceptedInternSnapshot.bio}
+                  {detailSnap.bio}
                 </p>
               </div>
             )}
@@ -972,50 +1087,47 @@ export function AdminApprovedInternsView({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
               {[
                 ["Official Email", selectedOffer.candidateEmail],
-                ["Phone", selectedOffer.acceptedInternSnapshot?.phone || selectedOffer.candidatePhone],
-                ["Date of Birth", selectedOffer.acceptedInternSnapshot?.dateOfBirth],
-                ["Gender", selectedOffer.acceptedInternSnapshot?.gender],
-                ["Languages", selectedOffer.acceptedInternSnapshot?.languages],
+                ["Phone", detailSnap.phone || selectedOffer.candidatePhone],
+                ["Profile Headline", detailSnap.headline],
+                ["Date of Birth", detailSnap.dateOfBirth],
+                ["Gender", detailSnap.gender],
+                ["Languages", detailSnap.languages],
                 [
                   "Location",
-                  [
-                    selectedOffer.acceptedInternSnapshot?.city,
-                    selectedOffer.acceptedInternSnapshot?.state,
-                    selectedOffer.acceptedInternSnapshot?.country,
-                  ]
+                  [detailSnap.city, detailSnap.state, detailSnap.country]
                     .filter(Boolean)
                     .join(", "),
                 ],
-                ["PIN / Postal Code", selectedOffer.acceptedInternSnapshot?.pincode],
-                ["Address", selectedOffer.acceptedInternSnapshot?.address],
+                ["PIN / Postal Code", detailSnap.pincode],
+                ["Address", detailSnap.address],
                 [
                   "Emergency Contact",
                   [
-                    selectedOffer.acceptedInternSnapshot?.emergencyContactName,
-                    selectedOffer.acceptedInternSnapshot?.emergencyRelation
-                      ? `(${selectedOffer.acceptedInternSnapshot.emergencyRelation})`
-                      : "",
-                    selectedOffer.acceptedInternSnapshot?.emergencyContact,
+                    detailSnap.emergencyContactName,
+                    detailSnap.emergencyRelation ? `(${detailSnap.emergencyRelation})` : "",
+                    detailSnap.emergencyContact,
                   ]
-                    .filter(Boolean)
+                    .filter((v) => Boolean(v && String(v).trim() && String(v).trim() !== "—"))
                     .join(" "),
                 ],
-                [
-                  "College / University",
-                  selectedOffer.acceptedInternSnapshot?.college || selectedOffer.collegeName,
-                ],
-                ["Degree", selectedOffer.acceptedInternSnapshot?.degree],
-                ["Specialization", selectedOffer.acceptedInternSnapshot?.specialization],
-                ["Academic Year", selectedOffer.acceptedInternSnapshot?.academicYear],
-                ["Graduation Year", selectedOffer.acceptedInternSnapshot?.graduationYear],
-                ["CGPA / %", selectedOffer.acceptedInternSnapshot?.cgpa],
-                ["Work Mode", selectedOffer.acceptedInternSnapshot?.workModePreference || selectedOffer.workMode],
-                ["Daily Availability", selectedOffer.acceptedInternSnapshot?.availabilityHours],
-                ["Device & OS", selectedOffer.acceptedInternSnapshot?.deviceSpec],
-                ["Internet", selectedOffer.acceptedInternSnapshot?.internetStatus],
-                ["T-Shirt Size", selectedOffer.acceptedInternSnapshot?.tshirtSize],
-                ["Tools & Software", selectedOffer.acceptedInternSnapshot?.tools],
-                ["Certifications", selectedOffer.acceptedInternSnapshot?.certifications],
+                ["College / University", detailSnap.college || selectedOffer.collegeName],
+                ["Degree", detailSnap.degree],
+                ["Specialization", detailSnap.specialization],
+                ["Academic Year", detailSnap.academicYear],
+                ["Graduation Year", detailSnap.graduationYear],
+                ["CGPA / %", detailSnap.cgpa],
+                ["Domain", selectedOffer.domain],
+                ["Role Title", selectedOffer.roleTitle],
+                ["Assigned Mentor", selectedOffer.mentorName],
+                ["Internship Term", termText],
+                ["Work Mode", detailSnap.workModePreference || selectedOffer.workMode],
+                ["Daily Availability", detailSnap.availabilityHours],
+                ["Stipend", selectedOffer.stipend],
+                ["Device & OS", detailSnap.deviceSpec],
+                ["Internet", detailSnap.internetStatus],
+                ["T-Shirt Size", detailSnap.tshirtSize],
+                ["Tools & Software", detailSnap.tools],
+                ["Certifications", detailSnap.certifications],
               ]
                 .filter(([, val]) => Boolean(val && String(val).trim() && String(val).trim() !== "—"))
                 .map(([label, val]) => (
@@ -1028,13 +1140,13 @@ export function AdminApprovedInternsView({
                 ))}
             </div>
 
-            {selectedOffer.acceptedInternSnapshot?.skills?.length ? (
+            {detailSnap.skills?.length ? (
               <div>
                 <span className="text-[10px] font-mono uppercase text-neutral-400 block mb-1.5">
                   Technical Skills
                 </span>
                 <div className="flex flex-wrap gap-1.5">
-                  {selectedOffer.acceptedInternSnapshot.skills.map((s) => (
+                  {detailSnap.skills.map((s) => (
                     <span
                       key={s}
                       className="rounded-md border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[11px] font-medium text-neutral-700"
@@ -1046,18 +1158,20 @@ export function AdminApprovedInternsView({
               </div>
             ) : null}
 
-            {selectedOffer.acceptedInternSnapshot?.featuredProjectTitle && (
+            {(detailSnap.featuredProjectTitle ||
+              detailSnap.featuredProjectUrl ||
+              detailSnap.featuredProjectDesc) && (
               <div className="rounded-xl border border-neutral-200 p-3 space-y-1">
                 <span className="text-[10px] font-mono uppercase text-neutral-400 block">
                   Featured Project
                 </span>
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-bold text-neutral-900">
-                    {selectedOffer.acceptedInternSnapshot.featuredProjectTitle}
+                    {detailSnap.featuredProjectTitle || "Project Showcase"}
                   </p>
-                  {selectedOffer.acceptedInternSnapshot.featuredProjectUrl && (
+                  {detailSnap.featuredProjectUrl && (
                     <a
-                      href={selectedOffer.acceptedInternSnapshot.featuredProjectUrl}
+                      href={detailSnap.featuredProjectUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="text-[11px] font-semibold text-blue-600 underline"
@@ -1066,9 +1180,9 @@ export function AdminApprovedInternsView({
                     </a>
                   )}
                 </div>
-                {selectedOffer.acceptedInternSnapshot.featuredProjectDesc && (
+                {detailSnap.featuredProjectDesc && (
                   <p className="text-xs text-neutral-600">
-                    {selectedOffer.acceptedInternSnapshot.featuredProjectDesc}
+                    {detailSnap.featuredProjectDesc}
                   </p>
                 )}
               </div>
@@ -1076,9 +1190,9 @@ export function AdminApprovedInternsView({
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-neutral-100">
               <div className="flex flex-wrap items-center gap-3 text-xs">
-                {selectedOffer.acceptedInternSnapshot?.githubUrl && (
+                {detailSnap.githubUrl && (
                   <a
-                    href={selectedOffer.acceptedInternSnapshot.githubUrl}
+                    href={detailSnap.githubUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="font-semibold text-neutral-800 underline"
@@ -1086,9 +1200,9 @@ export function AdminApprovedInternsView({
                     GitHub
                   </a>
                 )}
-                {selectedOffer.acceptedInternSnapshot?.linkedinUrl && (
+                {detailSnap.linkedinUrl && (
                   <a
-                    href={selectedOffer.acceptedInternSnapshot.linkedinUrl}
+                    href={detailSnap.linkedinUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="font-semibold text-blue-700 underline"
@@ -1096,9 +1210,9 @@ export function AdminApprovedInternsView({
                     LinkedIn
                   </a>
                 )}
-                {selectedOffer.acceptedInternSnapshot?.portfolioUrl && (
+                {detailSnap.portfolioUrl && (
                   <a
-                    href={selectedOffer.acceptedInternSnapshot.portfolioUrl}
+                    href={detailSnap.portfolioUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="font-semibold text-emerald-700 underline"
@@ -1106,13 +1220,13 @@ export function AdminApprovedInternsView({
                     Portfolio
                   </a>
                 )}
-                {selectedOffer.acceptedInternSnapshot?.resumeUrl && (
+                {detailSnap.resumeUrl && (
                   <button
                     type="button"
                     onClick={() => {
                       openOrDownloadResume(
-                        selectedOffer.acceptedInternSnapshot!.resumeUrl!,
-                        selectedOffer.acceptedInternSnapshot!.resumeFilename ||
+                        detailSnap.resumeUrl!,
+                        detailSnap.resumeFilename ||
                           `${selectedOffer.candidateName}-Resume.pdf`
                       ).catch((err) => {
                         toast.error(err instanceof Error ? err.message : "Could not open resume.");
@@ -1136,7 +1250,8 @@ export function AdminApprovedInternsView({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* LIGHTBOX: ENLARGED PROFILE IMAGE */}
       {previewAvatar && (
