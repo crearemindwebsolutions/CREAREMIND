@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, act, waitFor } from "@testing-library/react";
+import { render, screen, act, waitFor, fireEvent } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: Record<string, unknown>) => ({
@@ -32,12 +32,16 @@ vi.mock("@/lib/supabase-public", () => ({
 
 import {
   getDomainAvailability,
+  getStoredApplicationPortalOpen,
   MANAGED_DOMAINS_EVENT,
+  saveStoredApplicationPortalOpen,
   saveStoredManagedDomains,
   type ManagedInternDomain,
 } from "@/lib/intern-domains";
 import { CareersPage } from "@/routes/careers";
 import { InstructionsPage } from "@/routes/instructions";
+import { InternshipApplyPage } from "@/routes/internship-apply";
+import { AdminManageDomainsView } from "@/components/admin/AdminManageDomainsView";
 
 describe("Manage Domain sync to Career & Application pages", () => {
   const store = new Map<string, string>();
@@ -159,5 +163,50 @@ describe("Manage Domain sync to Career & Application pages", () => {
     expect(listener).toHaveBeenCalledTimes(1);
 
     window.removeEventListener(MANAGED_DOMAINS_EVENT, listener);
+  });
+
+  it("disables applications on CareersPage & InternshipApplyPage with Application Closed text when Admin disables the application form", async () => {
+    saveStoredManagedDomains([
+      {
+        id: "dom-1",
+        name: "Frontend Development",
+        maxApplications: 10,
+        isOpen: true,
+        updatedAt: Date.now(),
+      },
+    ]);
+
+    render(
+      <AdminManageDomainsView
+        domains={[
+          {
+            id: "dom-1",
+            name: "Frontend Development",
+            maxApplications: 10,
+            isOpen: true,
+            updatedAt: Date.now(),
+          },
+        ]}
+        applications={[]}
+        onDomainsChange={vi.fn()}
+        adminEmail="admin@crearemind.in"
+      />
+    );
+
+    const disableBtn = screen.getByRole("button", { name: /Disable Application Form/i });
+    fireEvent.click(disableBtn);
+
+    await waitFor(() => {
+      expect(getStoredApplicationPortalOpen()).toBe(false);
+      expect(screen.getByRole("button", { name: /Enable Application Form/i })).toBeTruthy();
+    });
+
+    const { unmount } = render(<CareersPage />);
+    expect(screen.getAllByText(/Application Closed/i).length).toBeGreaterThanOrEqual(3);
+    unmount();
+
+    saveStoredApplicationPortalOpen(false);
+    render(<InternshipApplyPage />);
+    expect(screen.getAllByText(/Application Closed/i).length).toBeGreaterThanOrEqual(2);
   });
 });

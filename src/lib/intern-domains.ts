@@ -94,6 +94,72 @@ export async function saveManagedDomainsToCloud(domains: ManagedInternDomain[]):
   }
 }
 
+const PORTAL_STORAGE_KEY = "creare_application_portal_open_v1";
+const PORTAL_RESOURCE_TYPE = "internship_portal_config";
+const PORTAL_PUBLIC_ID = "CREARE_INTERN_PORTAL_CONFIG_V1";
+export const APPLICATION_PORTAL_EVENT = "creare:application-portal-updated";
+
+export function getStoredApplicationPortalOpen(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const raw = localStorage.getItem(PORTAL_STORAGE_KEY);
+    if (raw === null) return true;
+    const parsed = JSON.parse(raw) as { isOpen?: boolean } | boolean;
+    if (typeof parsed === "boolean") return parsed;
+    if (parsed && typeof parsed.isOpen === "boolean") return parsed.isOpen;
+  } catch {}
+  return true;
+}
+
+export function saveStoredApplicationPortalOpen(isOpen: boolean, emitEvent = true): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify({ isOpen, updatedAt: Date.now() }));
+    if (emitEvent) {
+      window.dispatchEvent(new CustomEvent(APPLICATION_PORTAL_EVENT, { detail: isOpen }));
+    }
+  } catch {}
+}
+
+export async function fetchApplicationPortalOpenFromCloud(): Promise<boolean> {
+  try {
+    const { data, error } = await supabasePublic
+      .from("media")
+      .select("url, created_at")
+      .eq("resource_type", PORTAL_RESOURCE_TYPE)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (!error && Array.isArray(data) && data[0]?.url) {
+      const parsed = JSON.parse(data[0].url) as { isOpen?: boolean };
+      if (typeof parsed?.isOpen === "boolean") {
+        saveStoredApplicationPortalOpen(parsed.isOpen, false);
+        return parsed.isOpen;
+      }
+    }
+  } catch (err) {
+    console.warn("Could not fetch application portal config from cloud:", err);
+  }
+  return getStoredApplicationPortalOpen();
+}
+
+export async function saveApplicationPortalOpenToCloud(isOpen: boolean): Promise<boolean> {
+  saveStoredApplicationPortalOpen(isOpen);
+  try {
+    await supabasePublic.from("media").delete().eq("public_id", PORTAL_PUBLIC_ID);
+    const { error } = await supabasePublic.from("media").insert({
+      public_id: PORTAL_PUBLIC_ID,
+      resource_type: PORTAL_RESOURCE_TYPE,
+      url: JSON.stringify({ isOpen, updatedAt: Date.now() }),
+      original_filename: "internship_portal_config",
+    });
+    return !error;
+  } catch (err) {
+    console.warn("Could not save application portal config to cloud:", err);
+    return false;
+  }
+}
+
 export function countApplicationsByDomain(
   applications: Array<Pick<InternshipApplication, "domain" | "isDeleted">>
 ): Map<string, number> {

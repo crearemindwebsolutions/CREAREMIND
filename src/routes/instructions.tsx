@@ -15,11 +15,15 @@ import {
   Phone,
   ShieldCheck,
   Sparkles,
+  Lock,
 } from "lucide-react";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 import {
+  APPLICATION_PORTAL_EVENT,
+  fetchApplicationPortalOpenFromCloud,
   fetchManagedDomainsFromCloud,
+  getStoredApplicationPortalOpen,
   getStoredManagedDomains,
   MANAGED_DOMAINS_EVENT,
   type ManagedInternDomain,
@@ -87,23 +91,34 @@ export function InstructionsPage() {
   const [managedDomains, setManagedDomains] = useState<ManagedInternDomain[]>(() =>
     getStoredManagedDomains()
   );
+  const [portalOpen, setPortalOpen] = useState<boolean>(() => getStoredApplicationPortalOpen());
 
   useEffect(() => {
     let active = true;
     const sync = () => {
-      fetchManagedDomainsFromCloud()
-        .then((doms) => {
-          if (active) setManagedDomains(doms);
+      Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationPortalOpenFromCloud()])
+        .then(([doms, isOpen]) => {
+          if (!active) return;
+          setManagedDomains(doms);
+          setPortalOpen(isOpen);
         })
         .catch(() => {});
+    };
+    const onPortalEvent = (e: Event) => {
+      if (e instanceof CustomEvent && typeof e.detail === "boolean") {
+        setPortalOpen(e.detail);
+      }
+      sync();
     };
     sync();
     window.addEventListener("focus", sync);
     window.addEventListener(MANAGED_DOMAINS_EVENT, sync);
+    window.addEventListener(APPLICATION_PORTAL_EVENT, onPortalEvent);
     return () => {
       active = false;
       window.removeEventListener("focus", sync);
       window.removeEventListener(MANAGED_DOMAINS_EVENT, sync);
+      window.removeEventListener(APPLICATION_PORTAL_EVENT, onPortalEvent);
     };
   }, []);
 
@@ -329,13 +344,20 @@ export function InstructionsPage() {
                 Terms &amp; Conditions
               </Link>
             </div>
-            <Link
-              to="/internship-apply"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 px-4 py-2 font-semibold text-white transition-colors"
-            >
-              <span>Proceed to Application</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            {portalOpen ? (
+              <Link
+                to="/internship-apply"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 px-4 py-2 font-semibold text-white transition-colors"
+              >
+                <span>Proceed to Application</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-200 px-4 py-2 font-semibold text-neutral-600 cursor-not-allowed">
+                <Lock className="h-3.5 w-3.5" />
+                <span>Application Closed</span>
+              </span>
+            )}
           </div>
         </section>
       </div>

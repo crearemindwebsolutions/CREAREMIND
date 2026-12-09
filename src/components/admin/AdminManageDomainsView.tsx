@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Layers,
   Plus,
@@ -22,6 +22,10 @@ import {
   countApplicationsByDomain,
   fetchManagedDomainsFromCloud,
   saveManagedDomainsToCloud,
+  getStoredApplicationPortalOpen,
+  fetchApplicationPortalOpenFromCloud,
+  saveApplicationPortalOpenToCloud,
+  APPLICATION_PORTAL_EVENT,
 } from "@/lib/intern-domains";
 import { normalizeDomain, type InternshipApplication } from "@/lib/intern-applications";
 import { recordAdminLog } from "@/lib/admin-logs";
@@ -43,6 +47,27 @@ export function AdminManageDomainsView({
   const [statusFilter, setStatusFilter] = useState<"ALL" | "OPEN" | "FULL" | "PAUSED">("ALL");
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [portalOpen, setPortalOpen] = useState<boolean>(() => getStoredApplicationPortalOpen());
+  const [togglingPortal, setTogglingPortal] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchApplicationPortalOpenFromCloud()
+      .then((open) => {
+        if (active) setPortalOpen(open);
+      })
+      .catch(() => {});
+    const onPortalEvent = (e: Event) => {
+      if (e instanceof CustomEvent && typeof e.detail === "boolean") {
+        setPortalOpen(e.detail);
+      }
+    };
+    window.addEventListener(APPLICATION_PORTAL_EVENT, onPortalEvent);
+    return () => {
+      active = false;
+      window.removeEventListener(APPLICATION_PORTAL_EVENT, onPortalEvent);
+    };
+  }, []);
 
   // Add / Edit Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -96,14 +121,43 @@ export function AdminManageDomainsView({
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      const live = await fetchManagedDomainsFromCloud();
+      const [live, livePortalOpen] = await Promise.all([
+        fetchManagedDomainsFromCloud(),
+        fetchApplicationPortalOpenFromCloud(),
+      ]);
       onDomainsChange(live);
+      setPortalOpen(livePortalOpen);
       toast.success(`Synced ${live.length} domain(s)`);
     } catch {
       toast.error("Failed to sync domains");
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const handleTogglePortal = async () => {
+    const nextOpen = !portalOpen;
+    setPortalOpen(nextOpen);
+    setTogglingPortal(true);
+    const ok = await saveApplicationPortalOpenToCloud(nextOpen);
+    setTogglingPortal(false);
+    recordAdminLog(
+      adminEmail,
+      nextOpen ? "Enabled Application Form" : "Disabled Application Form",
+      "Users",
+      nextOpen
+        ? "Re-opened internship applications on Careers & Application pages"
+        : "Closed all internship applications on Careers & Application pages"
+    );
+    if (!ok) {
+      toast.warning("Saved locally, but cloud sync failed.");
+      return;
+    }
+    toast.success(
+      nextOpen
+        ? "Application form enabled on Careers & Application pages."
+        : "Application form disabled — all applications now show Application Closed."
+    );
   };
 
   const openAddModal = () => {
@@ -325,6 +379,19 @@ export function AdminManageDomainsView({
           </button>
           <button
             type="button"
+            onClick={handleTogglePortal}
+            disabled={togglingPortal}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-60 ${
+              portalOpen
+                ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                : "border-emerald-200 bg-emerald-600 text-white hover:bg-emerald-700"
+            }`}
+          >
+            {portalOpen ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+            {portalOpen ? "Disable Application Form" : "Enable Application Form"}
+          </button>
+          <button
+            type="button"
             onClick={openAddModal}
             className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 cursor-pointer"
           >
@@ -333,6 +400,26 @@ export function AdminManageDomainsView({
           </button>
         </div>
       </div>
+
+      {!portalOpen && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-rose-800">
+            <Lock className="h-4 w-4 text-rose-600 shrink-0" />
+            <span>
+              <strong>Application Closed Mode Active:</strong> The internship application form and all Career page applications are currently closed and displaying <strong>&ldquo;Application Closed&rdquo;</strong>.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleTogglePortal}
+            disabled={togglingPortal}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 cursor-pointer shrink-0"
+          >
+            <Unlock className="h-3.5 w-3.5" />
+            Enable Applications
+          </button>
+        </div>
+      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

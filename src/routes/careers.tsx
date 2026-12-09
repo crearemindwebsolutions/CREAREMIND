@@ -26,8 +26,11 @@ import {
   type InternshipApplication,
 } from "@/lib/intern-applications";
 import {
+  APPLICATION_PORTAL_EVENT,
+  fetchApplicationPortalOpenFromCloud,
   fetchManagedDomainsFromCloud,
   getDomainAvailability,
+  getStoredApplicationPortalOpen,
   getStoredManagedDomains,
   inferDomainRoleMeta,
   MANAGED_DOMAINS_EVENT,
@@ -120,22 +123,33 @@ export function CareersPage() {
   const [allApplications, setAllApplications] = useState<InternshipApplication[]>(() =>
     getStoredApplications()
   );
+  const [portalOpen, setPortalOpen] = useState<boolean>(() => getStoredApplicationPortalOpen());
 
   useEffect(() => {
     let active = true;
     const syncData = () => {
-      Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()])
-        .then(([doms, apps]) => {
+      Promise.all([
+        fetchManagedDomainsFromCloud(),
+        fetchApplicationsFromCloud(),
+        fetchApplicationPortalOpenFromCloud(),
+      ])
+        .then(([doms, apps, isPortalOpen]) => {
           if (!active) return;
           setManagedDomains(doms);
           setAllApplications(apps);
+          setPortalOpen(isPortalOpen);
         })
         .catch(() => {});
     };
 
     syncData();
     const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key.includes("managed_intern_domains") || e.key.includes("intern")) {
+      if (
+        !e.key ||
+        e.key.includes("managed_intern_domains") ||
+        e.key.includes("application_portal_open") ||
+        e.key.includes("intern")
+      ) {
         syncData();
       }
     };
@@ -145,14 +159,22 @@ export function CareersPage() {
       }
       syncData();
     };
+    const handlePortalEvent = (e: Event) => {
+      if (e instanceof CustomEvent && typeof e.detail === "boolean") {
+        setPortalOpen(e.detail);
+      }
+      syncData();
+    };
     window.addEventListener("focus", syncData);
     window.addEventListener("storage", handleStorage);
     window.addEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
+    window.addEventListener(APPLICATION_PORTAL_EVENT, handlePortalEvent);
     return () => {
       active = false;
       window.removeEventListener("focus", syncData);
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
+      window.removeEventListener(APPLICATION_PORTAL_EVENT, handlePortalEvent);
     };
   }, []);
 
@@ -243,10 +265,17 @@ export function CareersPage() {
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-2.5 max-w-2xl">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-700">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  Applications Open · Batch: 10 Dec 2026 – 10 Jan 2027
-                </span>
+                {portalOpen ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-700">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    Applications Open · Batch: 10 Dec 2026 – 10 Jan 2027
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-3 py-1 text-[11px] font-semibold text-rose-700">
+                    <Lock className="h-3.5 w-3.5" />
+                    Application Closed
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-[11px] font-semibold text-neutral-700">
                   Virtual / Remote
                 </span>
@@ -262,13 +291,20 @@ export function CareersPage() {
               </p>
             </div>
 
-            <Link
-              to="/internship-apply"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F2744] hover:bg-[#16365e] px-6 py-3.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors shrink-0"
-            >
-              <span>Apply Now</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            {portalOpen ? (
+              <Link
+                to="/internship-apply"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F2744] hover:bg-[#16365e] px-6 py-3.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors shrink-0"
+              >
+                <span>Apply Now</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <span className="inline-flex items-center justify-center gap-2 rounded-xl bg-neutral-200 px-6 py-3.5 text-xs sm:text-sm font-semibold text-neutral-600 cursor-not-allowed shrink-0">
+                <Lock className="h-4 w-4" />
+                <span>Application Closed</span>
+              </span>
+            )}
           </div>
         </section>
 
@@ -311,9 +347,18 @@ export function CareersPage() {
             </div>
           </div>
 
+          {!portalOpen && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 flex items-center gap-3 text-xs sm:text-sm text-rose-800">
+              <Lock className="h-4 w-4 text-rose-600 shrink-0" />
+              <span>
+                <strong>Application Closed:</strong> All internship applications are currently closed. Please check back later when the next intake opens.
+              </span>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {filteredRoles.map((role) => {
-              const disabled = !role.isOpen || role.isFull;
+              const disabled = !portalOpen || !role.isOpen || role.isFull;
               return (
                 <div
                   key={role.id}
@@ -336,7 +381,11 @@ export function CareersPage() {
                           {role.badge}
                         </span>
                       )}
-                      {!role.isOpen ? (
+                      {!portalOpen ? (
+                        <span className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 font-semibold text-rose-700">
+                          Application Closed
+                        </span>
+                      ) : !role.isOpen ? (
                         <span className="rounded-full bg-neutral-200 px-2.5 py-0.5 font-semibold text-neutral-700">
                           Paused
                         </span>
@@ -378,7 +427,13 @@ export function CareersPage() {
                     {disabled ? (
                       <span className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-200 px-4 py-2 text-xs font-semibold text-neutral-600 cursor-not-allowed">
                         <Lock className="h-3.5 w-3.5" />
-                        <span>{!role.isOpen ? "Applications Paused" : "Slots Filled"}</span>
+                        <span>
+                          {!portalOpen
+                            ? "Application Closed"
+                            : !role.isOpen
+                              ? "Applications Paused"
+                              : "Slots Filled"}
+                        </span>
                       </span>
                     ) : (
                       <Link
@@ -451,13 +506,20 @@ export function CareersPage() {
             </div>
 
             <div className="flex flex-wrap gap-3 shrink-0">
-              <Link
-                to="/internship-apply"
-                className="inline-flex items-center gap-2 rounded-xl bg-white hover:bg-neutral-100 px-5 py-3 text-xs sm:text-sm font-semibold text-neutral-900 transition-colors"
-              >
-                <span>Apply for Internship</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
+              {portalOpen ? (
+                <Link
+                  to="/internship-apply"
+                  className="inline-flex items-center gap-2 rounded-xl bg-white hover:bg-neutral-100 px-5 py-3 text-xs sm:text-sm font-semibold text-neutral-900 transition-colors"
+                >
+                  <span>Apply for Internship</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-2 rounded-xl bg-white/15 border border-white/20 px-5 py-3 text-xs sm:text-sm font-semibold text-white/80 cursor-not-allowed">
+                  <Lock className="h-4 w-4" />
+                  <span>Application Closed</span>
+                </span>
+              )}
               <a
                 href="mailto:career@crearemind.in"
                 className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 hover:bg-white/15 px-5 py-3 text-xs sm:text-sm font-semibold text-white transition-colors"
