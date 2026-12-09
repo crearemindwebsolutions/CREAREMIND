@@ -545,15 +545,46 @@ function AuthPage() {
     setBusy(true);
     setMsg(null);
     sessionStorage.setItem("postAuth", redirect);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth`,
-      },
-    });
-    if (error) {
+    const resetTimer = window.setTimeout(() => {
       setBusy(false);
-      setMsg({ ok: false, t: error.message ?? "Google sign-in failed" });
+      setMsg({
+        ok: false,
+        t: "Google sign-in is taking longer than expected. The authentication server may be busy — please try again.",
+      });
+    }, 10000);
+    try {
+      const { error } = await Promise.race([
+        supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: {
+            redirectTo: `${window.location.origin}/auth`,
+          },
+        }),
+        new Promise<{ error: { message: string } }>((resolve) =>
+          window.setTimeout(
+            () =>
+              resolve({
+                error: {
+                  message:
+                    "Authentication server timed out. Please try again in a moment.",
+                },
+              }),
+            9000,
+          ),
+        ),
+      ]);
+      if (error) {
+        window.clearTimeout(resetTimer);
+        setBusy(false);
+        setMsg({ ok: false, t: error.message ?? "Google sign-in failed" });
+      }
+    } catch (err: any) {
+      window.clearTimeout(resetTimer);
+      setBusy(false);
+      setMsg({
+        ok: false,
+        t: err?.message ?? "Google sign-in failed. Please try again.",
+      });
     }
   };
 
