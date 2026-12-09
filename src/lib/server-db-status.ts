@@ -275,7 +275,7 @@ export async function handleDbStatusRequest(
   const projectId =
     readEnvValue(env, "SUPABASE_PROJECT_ID") ||
     readEnvValue(env, "VITE_SUPABASE_PROJECT_ID") ||
-    "efgpjbprgwojatmrklzm";
+    "nlmzvgnaghqbfacjviyf";
 
   if (!token) {
     return Response.json(
@@ -445,7 +445,7 @@ export async function handleUploadResumeRequest(
   const projectId =
     readEnvValue(env, "SUPABASE_PROJECT_ID") ||
     readEnvValue(env, "VITE_SUPABASE_PROJECT_ID") ||
-    "efgpjbprgwojatmrklzm";
+    "nlmzvgnaghqbfacjviyf";
   const supabaseUrl =
     readEnvValue(env, "SUPABASE_URL") ||
     readEnvValue(env, "VITE_SUPABASE_URL") ||

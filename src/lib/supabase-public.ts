@@ -4,12 +4,12 @@ import type { Database } from "@/integrations/supabase/types";
 const SUPABASE_URL =
   import.meta.env["VITE_SUPABASE_URL"] ||
   process.env["SUPABASE_URL"] ||
-  "https://efgpjbprgwojatmrklzm.supabase.co";
+  "https://nlmzvgnaghqbfacjviyf.supabase.co";
 
 const SUPABASE_PUBLISHABLE_KEY =
   import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
   process.env["SUPABASE_PUBLISHABLE_KEY"] ||
-  "sb_publishable_ZmMlJ_8pgLPd6Z98kaqSzA_3BgAglY5";
+  "sb_publishable_WRtxVxpsaL2ubSXPACevbg_cMrCYFjA";
 
 /**
  * Public, unauthenticated Supabase client.
