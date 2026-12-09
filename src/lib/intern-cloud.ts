@@ -210,6 +210,7 @@ async function upsertMediaRecord(
       return false;
     }
     inFlightSnapshot = null;
+    cachedSnapshotResult = null;
     return true;
   } catch (err) {
     console.warn(`Exception saving ${resourceType}:`, err);
@@ -217,7 +218,9 @@ async function upsertMediaRecord(
   }
 }
 
+const SNAPSHOT_CACHE_TTL_MS = 20_000;
 let inFlightSnapshot: Promise<InternWorkspaceSnapshot> | null = null;
+let cachedSnapshotResult: { data: InternWorkspaceSnapshot; at: number } | null = null;
 
 function dedupeById<T extends { id: string; isDeleted?: boolean }>(rows: T[]): T[] {
   const seen = new Set<string>();
@@ -236,8 +239,12 @@ function dedupeById<T extends { id: string; isDeleted?: boolean }>(rows: T[]): T
  * Fetch the entire intern workspace cloud snapshot in a single query.
  * Ordered newest-first so latest updates/tombstones always win.
  */
-export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSnapshot> {
-  if (inFlightSnapshot) {
+export async function fetchInternWorkspaceSnapshot(force = false): Promise<InternWorkspaceSnapshot> {
+  const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
+  if (!isTestEnv && !force && cachedSnapshotResult && Date.now() - cachedSnapshotResult.at < SNAPSHOT_CACHE_TTL_MS) {
+    return cachedSnapshotResult.data;
+  }
+  if (!force && inFlightSnapshot) {
     return inFlightSnapshot;
   }
 
@@ -264,6 +271,7 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
         .order("created_at", { ascending: false });
 
     if (error || !Array.isArray(data)) {
+      cachedSnapshotResult = { data: snapshot, at: Date.now() };
       return snapshot;
     }
 
@@ -402,9 +410,11 @@ export async function fetchInternWorkspaceSnapshot(): Promise<InternWorkspaceSna
       snapshot.resources = mergedRes;
     }
 
+      cachedSnapshotResult = { data: snapshot, at: Date.now() };
       return snapshot;
     } catch (err) {
       console.warn("Failed to fetch intern workspace snapshot:", err);
+      cachedSnapshotResult = { data: snapshot, at: Date.now() };
       return snapshot;
     } finally {
       inFlightSnapshot = null;

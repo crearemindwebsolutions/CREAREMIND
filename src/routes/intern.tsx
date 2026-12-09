@@ -17,7 +17,7 @@ import {
   type InternProject,
 } from "@/lib/intern-data";
 import {
-  fetchApplicationsFromCloud,
+  fetchApplicationsForEmailFromCloud,
   getStoredApplications,
   type InternshipApplication,
 } from "@/lib/intern-applications";
@@ -334,7 +334,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     if (!email) return;
     let active = true;
     Promise.all([
-      fetchApplicationsFromCloud(),
+      fetchApplicationsForEmailFromCloud(email),
       fetchOfferLettersForIntern(email, managedUser?.id),
     ])
       .then(([apps, offers]) => {

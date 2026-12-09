@@ -188,13 +188,19 @@ export function saveUsersToLocalStorage(users: ManagedUser[]): void {
   }
 }
 
+const USERS_CACHE_TTL_MS = 30_000;
 let inFlightUsersFetch: Promise<ManagedUser[]> | null = null;
+let cachedUsersResult: { data: ManagedUser[]; at: number } | null = null;
 
 /**
  * Fetches ALL live registered users from Supabase cloud database
  */
-export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
-  if (inFlightUsersFetch) {
+export async function fetchUsersFromCloud(force = false): Promise<ManagedUser[]> {
+  const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
+  if (!isTestEnv && !force && cachedUsersResult && Date.now() - cachedUsersResult.at < USERS_CACHE_TTL_MS) {
+    return cachedUsersResult.data;
+  }
+  if (!force && inFlightUsersFetch) {
     return inFlightUsersFetch;
   }
 
@@ -269,6 +275,7 @@ export async function fetchUsersFromCloud(): Promise<ManagedUser[]> {
     );
 
       saveUsersToLocalStorage(combined);
+      cachedUsersResult = { data: combined, at: Date.now() };
       return combined;
     } catch (err) {
       console.warn("Could not fetch users from Supabase cloud:", err);

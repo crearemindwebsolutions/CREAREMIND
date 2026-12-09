@@ -132,43 +132,62 @@ export function saveStoredOfferLetters(list: OfferLetterRecord[]): void {
   }
 }
 
-export async function fetchOfferLettersFromCloud(): Promise<OfferLetterRecord[]> {
-  try {
-    const { data, error } = await supabasePublic
-      .from("media")
-      .select("url, created_at")
-      .eq("resource_type", "intern_offer_letter")
-      .order("created_at", { ascending: false });
+const OFFERS_CACHE_TTL_MS = 30_000;
+let inFlightOffersFetch: Promise<OfferLetterRecord[]> | null = null;
+let cachedOffersResult: { data: OfferLetterRecord[]; at: number } | null = null;
 
-    const seen = new Set<string>();
-    const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_OFFERS_KEY));
-    const list: OfferLetterRecord[] = [];
-
-    if (!error && Array.isArray(data)) {
-      for (const row of data) {
-        if (!row.url) continue;
-        try {
-          const parsed = JSON.parse(row.url) as OfferLetterRecord;
-          if (parsed?.id && !seen.has(parsed.id)) {
-            seen.add(parsed.id);
-            if (parsed.isDeleted) {
-              deletedIds.add(parsed.id);
-              continue;
-            }
-            if (!deletedIds.has(parsed.id)) {
-              list.push(parsed);
-            }
-          }
-        } catch {}
-      }
-    }
-
-    const sorted = list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    saveStoredOfferLetters(sorted);
-    return sorted;
-  } catch {
-    return getStoredOfferLetters();
+export async function fetchOfferLettersFromCloud(force = false): Promise<OfferLetterRecord[]> {
+  const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
+  if (!isTestEnv && !force && cachedOffersResult && Date.now() - cachedOffersResult.at < OFFERS_CACHE_TTL_MS) {
+    return cachedOffersResult.data;
   }
+  if (!force && inFlightOffersFetch) {
+    return inFlightOffersFetch;
+  }
+
+  inFlightOffersFetch = (async () => {
+    try {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("url, created_at")
+        .eq("resource_type", "intern_offer_letter")
+        .order("created_at", { ascending: false });
+
+      const seen = new Set<string>();
+      const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_OFFERS_KEY));
+      const list: OfferLetterRecord[] = [];
+
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          if (!row.url) continue;
+          try {
+            const parsed = JSON.parse(row.url) as OfferLetterRecord;
+            if (parsed?.id && !seen.has(parsed.id)) {
+              seen.add(parsed.id);
+              if (parsed.isDeleted) {
+                deletedIds.add(parsed.id);
+                continue;
+              }
+              if (!deletedIds.has(parsed.id)) {
+                list.push(parsed);
+              }
+            }
+          } catch {}
+        }
+      }
+
+      const sorted = list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      saveStoredOfferLetters(sorted);
+      cachedOffersResult = { data: sorted, at: Date.now() };
+      return sorted;
+    } catch {
+      return getStoredOfferLetters();
+    } finally {
+      inFlightOffersFetch = null;
+    }
+  })();
+
+  return inFlightOffersFetch;
 }
 
 export async function fetchOfferLetterById(id: string): Promise<OfferLetterRecord | null> {
@@ -722,6 +741,43 @@ export async function fetchOfferLettersForIntern(
 ): Promise<OfferLetterRecord[]> {
   const cleanEmail = email.trim().toLowerCase();
   const cleanInternId = internId?.trim().replace(/^#/, "");
+
+  if (cleanEmail) {
+    try {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("url, created_at")
+        .eq("resource_type", "intern_offer_letter")
+        .eq("original_filename", cleanEmail)
+        .order("created_at", { ascending: false })
+        .limit(20);
+
+      if (!error && Array.isArray(data)) {
+        const seen = new Set<string>();
+        const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_OFFERS_KEY));
+        const direct: OfferLetterRecord[] = [];
+        for (const row of data) {
+          if (!row.url) continue;
+          try {
+            const parsed = JSON.parse(row.url) as OfferLetterRecord;
+            if (parsed?.id && !seen.has(parsed.id)) {
+              seen.add(parsed.id);
+              if (parsed.isDeleted || deletedIds.has(parsed.id)) continue;
+              if ((parsed.status || "issued") === "issued") {
+                direct.push(parsed);
+              }
+            }
+          } catch {}
+        }
+        if (direct.length > 0 || !cleanInternId) {
+          return direct.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        }
+      }
+    } catch {
+      // Fallback to cached full list below
+    }
+  }
+
   const all = await fetchOfferLettersFromCloud();
   return all.filter((rec) => {
     const lifecycle = rec.status || "issued";

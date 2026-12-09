@@ -264,51 +264,125 @@ export async function submitInternshipApplication(
   return { success: true, application };
 }
 
+const APPS_CACHE_TTL_MS = 30_000;
+let inFlightAppsFetch: Promise<InternshipApplication[]> | null = null;
+let cachedAppsResult: { data: InternshipApplication[]; at: number } | null = null;
+
+export function invalidateApplicationsCache(): void {
+  cachedAppsResult = null;
+  inFlightAppsFetch = null;
+}
+
 export async function fetchApplicationsFromCloud(options?: {
   strict?: boolean;
+  force?: boolean;
 }): Promise<InternshipApplication[]> {
+  const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
+  if (
+    !isTestEnv &&
+    !options?.strict &&
+    !options?.force &&
+    cachedAppsResult &&
+    Date.now() - cachedAppsResult.at < APPS_CACHE_TTL_MS
+  ) {
+    return cachedAppsResult.data;
+  }
+  if (!options?.strict && !options?.force && inFlightAppsFetch) {
+    return inFlightAppsFetch;
+  }
+
+  const run = (async () => {
+    try {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("url, created_at")
+        .eq("resource_type", "internship_application")
+        .order("created_at", { ascending: false });
+
+      if (error && options?.strict) {
+        throw new Error(error.message || "Cloud fetch failed");
+      }
+
+      const seen = new Set<string>();
+      const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_APPS_KEY));
+      const cloudApps: InternshipApplication[] = [];
+
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          if (!row.url) continue;
+          try {
+            const parsed = JSON.parse(row.url) as InternshipApplication;
+            if (parsed?.id && !seen.has(parsed.id)) {
+              seen.add(parsed.id);
+              if (parsed.isDeleted) {
+                deletedIds.add(parsed.id);
+                continue;
+              }
+              if (!deletedIds.has(parsed.id)) {
+                cloudApps.push(parsed);
+              }
+            }
+          } catch {}
+        }
+      }
+
+      const sorted = cloudApps.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      saveStoredApplications(sorted);
+      cachedAppsResult = { data: sorted, at: Date.now() };
+      return sorted;
+    } catch (err) {
+      if (options?.strict) throw err;
+      console.warn("Failed to fetch internship applications:", err);
+      return getStoredApplications();
+    } finally {
+      inFlightAppsFetch = null;
+    }
+  })();
+
+  if (!options?.strict) {
+    inFlightAppsFetch = run;
+  }
+  return run;
+}
+
+/** Lightweight per-user fetch: downloads only this email's applications instead of all 400+ rows. */
+export async function fetchApplicationsForEmailFromCloud(
+  email: string
+): Promise<InternshipApplication[]> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return [];
   try {
     const { data, error } = await supabasePublic
       .from("media")
       .select("url, created_at")
       .eq("resource_type", "internship_application")
-      .order("created_at", { ascending: false });
-
-    if (error && options?.strict) {
-      throw new Error(error.message || "Cloud fetch failed");
-    }
-
-    const seen = new Set<string>();
-    const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_APPS_KEY));
-    const cloudApps: InternshipApplication[] = [];
+      .eq("original_filename", cleanEmail)
+      .order("created_at", { ascending: false })
+      .limit(20);
 
     if (!error && Array.isArray(data)) {
+      const seen = new Set<string>();
+      const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_APPS_KEY));
+      const list: InternshipApplication[] = [];
       for (const row of data) {
         if (!row.url) continue;
         try {
           const parsed = JSON.parse(row.url) as InternshipApplication;
           if (parsed?.id && !seen.has(parsed.id)) {
             seen.add(parsed.id);
-            if (parsed.isDeleted) {
-              deletedIds.add(parsed.id);
-              continue;
-            }
-            if (!deletedIds.has(parsed.id)) {
-              cloudApps.push(parsed);
+            if (!parsed.isDeleted && !deletedIds.has(parsed.id)) {
+              list.push(parsed);
             }
           }
         } catch {}
       }
+      return list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     }
-
-    const sorted = cloudApps.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    saveStoredApplications(sorted);
-    return sorted;
-  } catch (err) {
-    if (options?.strict) throw err;
-    console.warn("Failed to fetch internship applications:", err);
-    return getStoredApplications();
+  } catch {
+    // Fallback to full cached fetch below
   }
+  const all = await fetchApplicationsFromCloud();
+  return all.filter((a) => (a.email || "").trim().toLowerCase() === cleanEmail);
 }
 
 export async function updateApplicationInCloud(app: InternshipApplication): Promise<boolean> {
