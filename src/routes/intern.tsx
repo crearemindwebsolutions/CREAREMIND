@@ -97,10 +97,17 @@ function InternWorkspaceGate() {
       return;
     }
 
+    // If user is already confirmed locally (Super Admin or cached Intern/Admin),
+    // render immediately and verify cloud role in the background.
+    const quickCheck = isInternOrAdmin(user, cachedUsers);
+    if (quickCheck.allowed) {
+      setIsVerifying(false);
+    }
+
     let isMounted = true;
     const verifyTimer = window.setTimeout(() => {
       if (isMounted) setIsVerifying(false);
-    }, 4000);
+    }, 2500);
 
     getUserRoleAsync(user.email)
       .then((role) => {
@@ -123,9 +130,18 @@ function InternWorkspaceGate() {
     };
   }, [user?.email, ready]);
 
-  // Clean backdrop while auth session or cloud directory resolves (no skeleton)
+  // Visible loading state while auth session or cloud role resolves (never a blank screen)
   if (!ready || isVerifying) {
-    return <div className="min-h-screen w-full bg-[#eef2f9]" />;
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#eef2f9] px-4">
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-neutral-200/80 bg-white px-7 py-6 shadow-xs text-center">
+          <div className="h-7 w-7 animate-spin rounded-full border-2 border-neutral-200 border-t-[#1951fc]" />
+          <p className="text-xs font-semibold text-neutral-700">
+            Loading Intern Workspace...
+          </p>
+        </div>
+      </div>
+    );
   }
 
   // 1. Not Authenticated: Show friendly authentication required card
