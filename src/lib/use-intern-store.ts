@@ -396,11 +396,21 @@ export function useInternStore(options?: UseInternStoreOptions) {
         "postgres_changes",
         { event: "*", schema: "public", table: "media" },
         (payload) => {
-          const rec = payload.new as { resource_type?: string } | undefined;
-          if (rec?.resource_type?.startsWith("intern_")) {
-            if (realtimeTimer) window.clearTimeout(realtimeTimer);
-            realtimeTimer = window.setTimeout(() => refreshFromCloud(), 1500);
-          }
+          const rec = payload.new as { resource_type?: string; original_filename?: string } | undefined;
+          if (!rec?.resource_type?.startsWith("intern_")) return;
+          const fn = (rec.original_filename || "").trim().toLowerCase();
+          const isGlobalType =
+            rec.resource_type === "intern_announcement" ||
+            rec.resource_type === "intern_resource" ||
+            rec.resource_type === "intern_panel_config";
+          const isForMe =
+            isGlobalType ||
+            fn === currentEmail ||
+            fn === "all" ||
+            fn === "global";
+          if (!isForMe) return;
+          if (realtimeTimer) window.clearTimeout(realtimeTimer);
+          realtimeTimer = window.setTimeout(() => refreshFromCloud(), 2500);
         }
       )
       .subscribe();

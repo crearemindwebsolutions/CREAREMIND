@@ -55,30 +55,50 @@ export function saveStoredManagedDomains(domains: ManagedInternDomain[], emitEve
   } catch {}
 }
 
-export async function fetchManagedDomainsFromCloud(): Promise<ManagedInternDomain[]> {
-  try {
-    const { data, error } = await supabasePublic
-      .from("media")
-      .select("url, created_at")
-      .eq("resource_type", CLOUD_RESOURCE_TYPE)
-      .order("created_at", { ascending: false })
-      .limit(1);
+const DOMAINS_CACHE_TTL_MS = 60_000;
+let inFlightDomainsFetch: Promise<ManagedInternDomain[]> | null = null;
+let cachedDomainsResult: { data: ManagedInternDomain[]; at: number } | null = null;
 
-    if (!error && Array.isArray(data) && data[0]?.url) {
-      const parsed = JSON.parse(data[0].url) as ManagedInternDomain[];
-      if (Array.isArray(parsed)) {
-        saveStoredManagedDomains(parsed, false);
-        return parsed;
-      }
-    }
-  } catch (err) {
-    console.warn("Could not fetch managed domains from cloud:", err);
+export async function fetchManagedDomainsFromCloud(force = false): Promise<ManagedInternDomain[]> {
+  const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
+  if (!isTestEnv && !force && cachedDomainsResult && Date.now() - cachedDomainsResult.at < DOMAINS_CACHE_TTL_MS) {
+    return cachedDomainsResult.data;
   }
-  return getStoredManagedDomains();
+  if (!force && inFlightDomainsFetch) {
+    return inFlightDomainsFetch;
+  }
+
+  inFlightDomainsFetch = (async () => {
+    try {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("url, created_at")
+        .eq("resource_type", CLOUD_RESOURCE_TYPE)
+        .order("created_at", { ascending: false })
+        .limit(1);
+
+      if (!error && Array.isArray(data) && data[0]?.url) {
+        const parsed = JSON.parse(data[0].url) as ManagedInternDomain[];
+        if (Array.isArray(parsed)) {
+          saveStoredManagedDomains(parsed, false);
+          cachedDomainsResult = { data: parsed, at: Date.now() };
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.warn("Could not fetch managed domains from cloud:", err);
+    } finally {
+      inFlightDomainsFetch = null;
+    }
+    return getStoredManagedDomains();
+  })();
+
+  return inFlightDomainsFetch;
 }
 
 export async function saveManagedDomainsToCloud(domains: ManagedInternDomain[]): Promise<boolean> {
   saveStoredManagedDomains(domains);
+  cachedDomainsResult = { data: domains, at: Date.now() };
   try {
     await supabasePublic.from("media").delete().eq("public_id", CLOUD_PUBLIC_ID);
     const { error } = await supabasePublic.from("media").insert({
@@ -121,30 +141,49 @@ export function saveStoredApplicationPortalOpen(isOpen: boolean, emitEvent = tru
   } catch {}
 }
 
-export async function fetchApplicationPortalOpenFromCloud(): Promise<boolean> {
-  try {
-    const { data, error } = await supabasePublic
-      .from("media")
-      .select("url, created_at")
-      .eq("resource_type", PORTAL_RESOURCE_TYPE)
-      .order("created_at", { ascending: false })
-      .limit(1);
+let cachedPortalOpenResult: { data: boolean; at: number } | null = null;
+let inFlightPortalOpenFetch: Promise<boolean> | null = null;
 
-    if (!error && Array.isArray(data) && data[0]?.url) {
-      const parsed = JSON.parse(data[0].url) as { isOpen?: boolean };
-      if (typeof parsed?.isOpen === "boolean") {
-        saveStoredApplicationPortalOpen(parsed.isOpen, false);
-        return parsed.isOpen;
-      }
-    }
-  } catch (err) {
-    console.warn("Could not fetch application portal config from cloud:", err);
+export async function fetchApplicationPortalOpenFromCloud(force = false): Promise<boolean> {
+  const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
+  if (!isTestEnv && !force && cachedPortalOpenResult && Date.now() - cachedPortalOpenResult.at < DOMAINS_CACHE_TTL_MS) {
+    return cachedPortalOpenResult.data;
   }
-  return getStoredApplicationPortalOpen();
+  if (!force && inFlightPortalOpenFetch) {
+    return inFlightPortalOpenFetch;
+  }
+
+  inFlightPortalOpenFetch = (async () => {
+    try {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("url, created_at")
+        .eq("resource_type", PORTAL_RESOURCE_TYPE)
+        .order("created_at", { ascending: false })
+        .limit(1);
+
+      if (!error && Array.isArray(data) && data[0]?.url) {
+        const parsed = JSON.parse(data[0].url) as { isOpen?: boolean };
+        if (typeof parsed?.isOpen === "boolean") {
+          saveStoredApplicationPortalOpen(parsed.isOpen, false);
+          cachedPortalOpenResult = { data: parsed.isOpen, at: Date.now() };
+          return parsed.isOpen;
+        }
+      }
+    } catch (err) {
+      console.warn("Could not fetch application portal config from cloud:", err);
+    } finally {
+      inFlightPortalOpenFetch = null;
+    }
+    return getStoredApplicationPortalOpen();
+  })();
+
+  return inFlightPortalOpenFetch;
 }
 
 export async function saveApplicationPortalOpenToCloud(isOpen: boolean): Promise<boolean> {
   saveStoredApplicationPortalOpen(isOpen);
+  cachedPortalOpenResult = { data: isOpen, at: Date.now() };
   try {
     await supabasePublic.from("media").delete().eq("public_id", PORTAL_PUBLIC_ID);
     const { error } = await supabasePublic.from("media").insert({
@@ -189,30 +228,49 @@ export function saveStoredMultiDomainHold(isHeld: boolean, emitEvent = true): vo
   } catch {}
 }
 
-export async function fetchMultiDomainHoldFromCloud(): Promise<boolean> {
-  try {
-    const { data, error } = await supabasePublic
-      .from("media")
-      .select("url, created_at")
-      .eq("resource_type", MULTI_DOMAIN_HOLD_RESOURCE_TYPE)
-      .order("created_at", { ascending: false })
-      .limit(1);
+let cachedMultiHoldResult: { data: boolean; at: number } | null = null;
+let inFlightMultiHoldFetch: Promise<boolean> | null = null;
 
-    if (!error && Array.isArray(data) && data[0]?.url) {
-      const parsed = JSON.parse(data[0].url) as { isHeld?: boolean };
-      if (typeof parsed?.isHeld === "boolean") {
-        saveStoredMultiDomainHold(parsed.isHeld, false);
-        return parsed.isHeld;
-      }
-    }
-  } catch (err) {
-    console.warn("Could not fetch multi-domain hold config from cloud:", err);
+export async function fetchMultiDomainHoldFromCloud(force = false): Promise<boolean> {
+  const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
+  if (!isTestEnv && !force && cachedMultiHoldResult && Date.now() - cachedMultiHoldResult.at < DOMAINS_CACHE_TTL_MS) {
+    return cachedMultiHoldResult.data;
   }
-  return getStoredMultiDomainHold();
+  if (!force && inFlightMultiHoldFetch) {
+    return inFlightMultiHoldFetch;
+  }
+
+  inFlightMultiHoldFetch = (async () => {
+    try {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("url, created_at")
+        .eq("resource_type", MULTI_DOMAIN_HOLD_RESOURCE_TYPE)
+        .order("created_at", { ascending: false })
+        .limit(1);
+
+      if (!error && Array.isArray(data) && data[0]?.url) {
+        const parsed = JSON.parse(data[0].url) as { isHeld?: boolean };
+        if (typeof parsed?.isHeld === "boolean") {
+          saveStoredMultiDomainHold(parsed.isHeld, false);
+          cachedMultiHoldResult = { data: parsed.isHeld, at: Date.now() };
+          return parsed.isHeld;
+        }
+      }
+    } catch (err) {
+      console.warn("Could not fetch multi-domain hold config from cloud:", err);
+    } finally {
+      inFlightMultiHoldFetch = null;
+    }
+    return getStoredMultiDomainHold();
+  })();
+
+  return inFlightMultiHoldFetch;
 }
 
 export async function saveMultiDomainHoldToCloud(isHeld: boolean): Promise<boolean> {
   saveStoredMultiDomainHold(isHeld);
+  cachedMultiHoldResult = { data: isHeld, at: Date.now() };
   try {
     await supabasePublic.from("media").delete().eq("public_id", MULTI_DOMAIN_HOLD_PUBLIC_ID);
     const { error } = await supabasePublic.from("media").insert({

@@ -54,48 +54,68 @@ export function saveStoredInternTeams(teams: InternTeam[]): void {
   }
 }
 
-export async function fetchInternTeamsFromCloud(): Promise<InternTeam[]> {
-  try {
-    const { data, error } = await supabasePublic
-      .from("media")
-      .select("url, created_at")
-      .eq("resource_type", "intern_team")
-      .order("created_at", { ascending: false });
+const TEAMS_CACHE_TTL_MS = 30_000;
+let inFlightTeamsFetch: Promise<InternTeam[]> | null = null;
+let cachedTeamsResult: { data: InternTeam[]; at: number } | null = null;
 
-    const seen = new Set<string>();
-    const deleted = new Set(getLocalDeletedIds(DELETED_TEAMS_KEY));
-    const list: InternTeam[] = [];
+export async function fetchInternTeamsFromCloud(force = false): Promise<InternTeam[]> {
+  const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
+  if (!isTestEnv && !force && cachedTeamsResult && Date.now() - cachedTeamsResult.at < TEAMS_CACHE_TTL_MS) {
+    return cachedTeamsResult.data;
+  }
+  if (!force && inFlightTeamsFetch) {
+    return inFlightTeamsFetch;
+  }
 
-    if (!error && Array.isArray(data)) {
-      for (const row of data) {
-        if (!row.url) continue;
-        try {
-          const parsed = JSON.parse(row.url) as InternTeam;
-          if (parsed?.id && !seen.has(parsed.id)) {
-            seen.add(parsed.id);
-            if (parsed.isDeleted) {
-              deleted.add(parsed.id);
-              continue;
+  inFlightTeamsFetch = (async () => {
+    try {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("url, created_at")
+        .eq("resource_type", "intern_team")
+        .order("created_at", { ascending: false });
+
+      const seen = new Set<string>();
+      const deleted = new Set(getLocalDeletedIds(DELETED_TEAMS_KEY));
+      const list: InternTeam[] = [];
+
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          if (!row.url) continue;
+          try {
+            const parsed = JSON.parse(row.url) as InternTeam;
+            if (parsed?.id && !seen.has(parsed.id)) {
+              seen.add(parsed.id);
+              if (parsed.isDeleted) {
+                deleted.add(parsed.id);
+                continue;
+              }
+              if (!deleted.has(parsed.id)) {
+                list.push(parsed);
+              }
             }
-            if (!deleted.has(parsed.id)) {
-              list.push(parsed);
-            }
+          } catch {
+            // Ignore malformed team JSON
           }
-        } catch {
-          // Ignore malformed team JSON
         }
       }
-    }
 
-    const sorted = list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
-    saveStoredInternTeams(sorted);
-    return sorted;
-  } catch {
-    return getStoredInternTeams();
-  }
+      const sorted = list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+      saveStoredInternTeams(sorted);
+      cachedTeamsResult = { data: sorted, at: Date.now() };
+      return sorted;
+    } catch {
+      return getStoredInternTeams();
+    } finally {
+      inFlightTeamsFetch = null;
+    }
+  })();
+
+  return inFlightTeamsFetch;
 }
 
 export async function saveInternTeamToCloud(team: InternTeam): Promise<InternTeam> {
+  cachedTeamsResult = null;
   const updated: InternTeam = {
     ...team,
     name: team.name.trim(),
@@ -127,6 +147,7 @@ export async function saveInternTeamToCloud(team: InternTeam): Promise<InternTea
 }
 
 export async function deleteInternTeamFromCloud(teamId: string): Promise<void> {
+  cachedTeamsResult = null;
   addLocalDeletedId(DELETED_TEAMS_KEY, teamId);
   const current = getStoredInternTeams().filter((t) => t.id !== teamId);
   saveStoredInternTeams(current);
