@@ -595,6 +595,41 @@ export async function recordCloudAnnouncementViews(
   return upsertMediaRecord("intern_announcement_view", key, cleanEmail, payload);
 }
 
+export const ATTENDANCE_TRACKING_START_DATE = "2026-12-10";
+
+/**
+ * Returns YYYY-MM-DD dates from tracking start (default 2026-12-10) up to yesterday (< todayIso)
+ * where no attendance record exists yet.
+ */
+export function getMissedAttendanceDates(
+  existingDates: Set<string>,
+  todayIso: string,
+  internStartIso?: string
+): string[] {
+  const effectiveStart =
+    internStartIso && /^\d{4}-\d{2}-\d{2}$/.test(internStartIso) && internStartIso > ATTENDANCE_TRACKING_START_DATE
+      ? internStartIso
+      : ATTENDANCE_TRACKING_START_DATE;
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(todayIso) || effectiveStart >= todayIso) {
+    return [];
+  }
+
+  const missed: string[] = [];
+  const [sy, sm, sd] = effectiveStart.split("-").map(Number);
+  const cursor = new Date(Date.UTC(sy, sm - 1, sd));
+
+  for (let i = 0; i < 365; i++) {
+    const iso = cursor.toISOString().slice(0, 10);
+    if (iso >= todayIso) break;
+    if (!existingDates.has(iso)) {
+      missed.push(iso);
+    }
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return missed;
+}
+
 export async function saveCloudAttendance(day: CloudAttendanceDay): Promise<boolean> {
   const cleanEmail = day.email.trim().toLowerCase();
   const key = `CREARE_INTERN_ATT_${cleanEmail.replace(/[^a-z0-9]/g, "_")}_${day.date}`;

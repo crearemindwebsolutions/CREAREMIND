@@ -5,13 +5,17 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Users,
   Clock,
+  AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import { supabasePublic } from "@/lib/supabase-public";
-import type { CloudAttendanceDay } from "@/lib/intern-cloud";
+import {
+  getMissedAttendanceDates,
+  saveCloudAttendance,
+  type CloudAttendanceDay,
+} from "@/lib/intern-cloud";
 import type { ManagedUser } from "@/lib/admin-users";
 import type { OfferLetterRecord } from "@/lib/offer-letters";
 import { getLocalIsoDate } from "@/lib/date-time";
@@ -49,9 +53,11 @@ export function AdminInternAttendanceView({
   const [records, setRecords] = useState<CloudAttendanceDay[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [syncingAbsences, setSyncingAbsences] = useState(false);
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<string>(todayIso);
   const [domainFilter, setDomainFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "present" | "absent">("ALL");
 
   const nameLookup = useMemo(() => {
     const map = new Map<string, string>();
@@ -69,6 +75,22 @@ export function AdminInternAttendanceView({
     }
     return map;
   }, [users, offerLetters]);
+
+  const activeInternOffers = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { email: string; domain: string }[] = [];
+    for (const o of offerLetters) {
+      if (!o || o.isDeleted || o.status === "revoked") continue;
+      const email = (o.candidateEmail || "").trim().toLowerCase();
+      const domain = (o.domain || "").trim();
+      if (!email) continue;
+      const key = `${email}__${domain.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ email, domain });
+    }
+    return out;
+  }, [offerLetters]);
 
   const fetchAttendance = useCallback(async (showToast = false) => {
     try {
@@ -133,31 +155,102 @@ export function AdminInternAttendanceView({
     };
   }, [fetchAttendance]);
 
+  // Compute virtual + DB-recorded absent rows for missed past days (< todayIso)
+  const { combinedRecords, missingDbAbsences } = useMemo(() => {
+    const byKey = new Set(
+      records.map((r) => `${r.email}__${(r.domain || "").trim().toLowerCase()}__${r.date}`)
+    );
+    const virtualAbsences: CloudAttendanceDay[] = [];
+
+    for (const intern of activeInternOffers) {
+      const internDates = new Set(
+        records
+          .filter(
+            (r) =>
+              r.email === intern.email &&
+              (r.domain || "").trim().toLowerCase() === intern.domain.toLowerCase()
+          )
+          .map((r) => r.date)
+      );
+      const missed = getMissedAttendanceDates(internDates, todayIso);
+      for (const date of missed) {
+        const key = `${intern.email}__${intern.domain.toLowerCase()}__${date}`;
+        if (!byKey.has(key)) {
+          byKey.add(key);
+          virtualAbsences.push({
+            email: intern.email,
+            domain: intern.domain,
+            date,
+            status: "absent",
+            checkIn: "—",
+            checkOut: "Missed",
+            totalHours: "Absent",
+          });
+        }
+      }
+    }
+
+    return {
+      combinedRecords: dedupeAttendance([...records, ...virtualAbsences]),
+      missingDbAbsences: virtualAbsences,
+    };
+  }, [records, activeInternOffers, todayIso]);
+
+  const handleSyncMissedAbsences = async () => {
+    if (missingDbAbsences.length === 0) {
+      toast.info("All missed past days are already recorded as Absent in the database.");
+      return;
+    }
+    setSyncingAbsences(true);
+    let savedCount = 0;
+    try {
+      for (const abs of missingDbAbsences) {
+        const ok = await saveCloudAttendance(abs);
+        if (ok) savedCount++;
+      }
+      toast.success(`Recorded ${savedCount} missed check-in(s) as Absent in database.`);
+      await fetchAttendance(false);
+    } catch {
+      toast.error("Failed to sync some missed absences");
+    } finally {
+      setSyncingAbsences(false);
+    }
+  };
+
   const presentTodayCount = useMemo(
-    () => records.filter((r) => r.date === todayIso && r.status === "present").length,
-    [records, todayIso]
+    () => combinedRecords.filter((r) => r.date === todayIso && r.status === "present").length,
+    [combinedRecords, todayIso]
+  );
+
+  const absentCount = useMemo(
+    () => combinedRecords.filter((r) => r.status === "absent").length,
+    [combinedRecords]
   );
 
   const domains = useMemo(
-    () => Array.from(new Set(records.map((r) => r.domain).filter(Boolean) as string[])).sort(),
-    [records]
+    () => Array.from(new Set(combinedRecords.map((r) => r.domain).filter(Boolean) as string[])).sort(),
+    [combinedRecords]
   );
 
   const dates = useMemo(
-    () => Array.from(new Set([todayIso, ...records.map((r) => r.date).filter(Boolean)])).sort((a, b) => b.localeCompare(a)),
-    [records, todayIso]
+    () =>
+      Array.from(new Set([todayIso, ...combinedRecords.map((r) => r.date).filter(Boolean)])).sort(
+        (a, b) => b.localeCompare(a)
+      ),
+    [combinedRecords, todayIso]
   );
 
   const uniqueInternCount = useMemo(
-    () => new Set(records.map((r) => r.email)).size,
-    [records]
+    () => new Set(combinedRecords.map((r) => r.email)).size,
+    [combinedRecords]
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return records.filter((r) => {
+    return combinedRecords.filter((r) => {
       if (dateFilter !== "ALL" && r.date !== dateFilter) return false;
       if (domainFilter !== "ALL" && (r.domain || "") !== domainFilter) return false;
+      if (statusFilter !== "ALL" && r.status !== statusFilter) return false;
       if (!q) return true;
       const internName = nameLookup.get(r.email) || "";
       return (
@@ -166,7 +259,7 @@ export function AdminInternAttendanceView({
         (r.domain || "").toLowerCase().includes(q)
       );
     });
-  }, [records, dateFilter, domainFilter, search, nameLookup]);
+  }, [combinedRecords, dateFilter, domainFilter, statusFilter, search, nameLookup]);
 
   const handleExportCsv = () => {
     if (filtered.length === 0) return;
@@ -177,8 +270,8 @@ export function AdminInternAttendanceView({
         r.email,
         r.domain || "General",
         r.date,
-        r.checkIn || "",
-        r.status === "present" ? "Present" : r.status,
+        r.checkIn || "—",
+        r.status === "present" ? "Present" : r.status === "absent" ? "Absent" : r.status,
       ]
         .map((v) => `"${String(v || "").replace(/"/g, '""')}"`)
         .join(",")
@@ -206,11 +299,22 @@ export function AdminInternAttendanceView({
             <FernlyRiseTitle text="Intern Attendance" />
           </div>
           <p className="text-xs text-neutral-500 mt-0.5">
-            Live daily attendance marked by interns via single check-in.
+            Daily check-ins recorded live. Any missed past day is automatically marked Absent.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {missingDbAbsences.length > 0 && (
+            <button
+              type="button"
+              disabled={syncingAbsences}
+              onClick={handleSyncMissedAbsences}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+            >
+              <AlertCircle className="h-3.5 w-3.5" />
+              {syncingAbsences ? "Syncing..." : `Mark ${missingDbAbsences.length} Missed Absent`}
+            </button>
+          )}
           <button
             type="button"
             disabled={refreshing}
@@ -243,11 +347,11 @@ export function AdminInternAttendanceView({
           </p>
           <p className="text-2xl font-bold text-emerald-700 mt-1">{presentTodayCount}</p>
         </div>
-        <div className="rounded-xl border border-neutral-200 bg-white p-4">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
-            Total Check-Ins
+        <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-rose-700">
+            Absent Logs
           </p>
-          <p className="text-2xl font-bold text-neutral-900 mt-1">{records.length}</p>
+          <p className="text-2xl font-bold text-rose-700 mt-1">{absentCount}</p>
         </div>
         <div className="rounded-xl border border-neutral-200 bg-white p-4">
           <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
@@ -257,7 +361,7 @@ export function AdminInternAttendanceView({
         </div>
         <div className="rounded-xl border border-neutral-200 bg-white p-4">
           <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
-            Unique Interns
+            Tracked Interns
           </p>
           <p className="text-2xl font-bold text-neutral-900 mt-1">{uniqueInternCount}</p>
         </div>
@@ -282,7 +386,7 @@ export function AdminInternAttendanceView({
           className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
         >
           <option value={todayIso}>Today ({todayIso})</option>
-          <option value="ALL">All Dates ({records.length})</option>
+          <option value="ALL">All Dates ({combinedRecords.length})</option>
           {dates
             .filter((d) => d !== todayIso)
             .map((d) => (
@@ -290,6 +394,16 @@ export function AdminInternAttendanceView({
                 {d}
               </option>
             ))}
+        </select>
+        <select
+          aria-label="Filter attendance by status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as "ALL" | "present" | "absent")}
+          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="present">Present</option>
+          <option value="absent">Absent</option>
         </select>
         <select
           aria-label="Filter attendance by domain"
@@ -315,9 +429,9 @@ export function AdminInternAttendanceView({
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center">
             <CalendarCheck2 className="h-9 w-9 text-neutral-300 mx-auto mb-2.5" />
-            <p className="text-sm font-semibold text-neutral-800">No attendance check-ins yet</p>
+            <p className="text-sm font-semibold text-neutral-800">No attendance records match</p>
             <p className="text-xs text-neutral-500 mt-1">
-              When an intern clicks Check In Now, their Present record will appear here live.
+              When an intern clicks Check In Now, their Present record appears here live. Missed past days are marked Absent.
             </p>
           </div>
         ) : (
@@ -336,6 +450,7 @@ export function AdminInternAttendanceView({
               <tbody className="divide-y divide-neutral-100">
                 {filtered.map((row, idx) => {
                   const name = nameLookup.get(row.email) || row.email.split("@")[0];
+                  const isAbsent = row.status === "absent";
                   return (
                     <tr key={`${row.email}-${row.domain || ""}-${row.date}-${idx}`} className="hover:bg-neutral-50">
                       <td className="py-3 px-4">
@@ -355,16 +470,29 @@ export function AdminInternAttendanceView({
                         </span>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700 border border-emerald-200">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          Present
-                        </span>
+                        {isAbsent ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-rose-700 border border-rose-200">
+                            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                            Absent
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700 border border-emerald-200">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            Present
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
-                          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                          Verified
-                        </span>
+                        {isAbsent ? (
+                          <span className="text-[11px] font-medium text-rose-600">
+                            Missed Check-In
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                            Verified
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );

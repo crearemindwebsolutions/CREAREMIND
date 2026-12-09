@@ -199,6 +199,11 @@ export function InternAttendanceView({
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                             Present
                           </span>
+                        ) : row.status === "absent" ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 border border-rose-200">
+                            <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                            Absent
+                          </span>
                         ) : (
                           <span className="rounded bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-500">
                             Weekend
@@ -209,7 +214,7 @@ export function InternAttendanceView({
                         {row.checkIn || "—"}
                       </td>
                       <td className="py-3 px-4 text-neutral-600">
-                        Single Check-In
+                        {row.status === "absent" ? "Missed Check-In" : "Single Check-In"}
                       </td>
                       <td className="py-3 px-4 text-right">
                         {row.status === "present" ? (
@@ -217,6 +222,8 @@ export function InternAttendanceView({
                             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
                             Verified
                           </span>
+                        ) : row.status === "absent" ? (
+                          <span className="text-rose-600 text-[11px] font-medium">Marked Absent</span>
                         ) : (
                           <span className="text-neutral-400 text-[11px]">&mdash;</span>
                         )}

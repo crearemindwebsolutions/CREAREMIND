@@ -1,4 +1,5 @@
 import { supabasePublic } from "@/lib/supabase-public";
+import { generateUniqueId } from "@/lib/user-id";
 import {
   addLocalDeletedId,
   deleteCloudMediaRecord,
@@ -186,7 +187,7 @@ export async function submitInternshipApplication(
     );
   }
 
-  const id = `CM-INT-${Math.floor(10000 + Math.random() * 90000)}`;
+  const id = generateUniqueId("CM-INT-", getStoredApplications().map((a) => a.id), 6);
   const now = new Date();
   const createdAt =
     now.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) +

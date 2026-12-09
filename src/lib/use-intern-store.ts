@@ -35,6 +35,7 @@ import {
   saveCloudInternActivity,
   saveCloudInternProfile,
   fetchCloudInternProfile,
+  getMissedAttendanceDates,
   getTodayIstIsoDate,
   DEFAULT_INTERN_PANEL_CONFIG,
   type InternPanelConfig,
@@ -358,10 +359,33 @@ export function useInternStore(options?: UseInternStoreOptions) {
         return merged;
       });
 
-      // Attendance: strictly isolated per (email, domain)
-      const myAttendance = snap.attendance
+      // Attendance: strictly isolated per (email, domain); auto-mark missed past days as Absent
+      const baseAttendance = snap.attendance
         .filter((a) => a.email === currentEmail && matchesDomain(a.domain))
         .sort((a, b) => b.date.localeCompare(a.date));
+
+      const todayStr = getTodayIstIsoDate();
+      const recordedDates = new Set(baseAttendance.map((a) => a.date));
+      const missedDates = getMissedAttendanceDates(recordedDates, todayStr);
+      const absentRows: AttendanceDay[] = missedDates.map((d) => ({
+        date: d,
+        status: "absent",
+        checkIn: "—",
+        checkOut: "Missed",
+        totalHours: "Absent",
+      }));
+
+      for (const absRow of absentRows) {
+        saveCloudAttendance({
+          ...absRow,
+          email: currentEmail,
+          domain: activeDomainLabel,
+        }).catch(() => {});
+      }
+
+      const myAttendance = [...baseAttendance, ...absentRows].sort((a, b) =>
+        b.date.localeCompare(a.date)
+      );
       setAttendanceState(myAttendance);
       saveToStorage("attendance", myAttendance);
 

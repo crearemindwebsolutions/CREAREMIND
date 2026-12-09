@@ -46,6 +46,7 @@ import {
   type CloudInternProfile,
 } from "@/lib/intern-cloud";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
+import { generateUniqueId } from "@/lib/user-id";
 import { recordAdminLog } from "@/lib/admin-logs";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
 
@@ -212,7 +213,7 @@ export function AdminApprovedInternsView({
 
       const existing = editingTeamId ? teams.find((t) => t.id === editingTeamId) : null;
       const teamRecord: InternTeam = {
-        id: existing?.id || `TEAM-${Math.floor(1000 + Math.random() * 9000)}`,
+        id: existing?.id || generateUniqueId("TEAM-", teams.map((t) => t.id), 5),
         name: teamName.trim(),
         projectTitle: teamProject.trim() || undefined,
         mentorName: teamMentor.trim() || undefined,

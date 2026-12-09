@@ -41,3 +41,32 @@ export function resolveSingleInternId(
   }
   return "10000000";
 }
+
+/**
+ * Generates a collision-free prefixed ID (e.g. "TEAM-482913", "CM-INT-918273")
+ * that is guaranteed not to match any ID in `existingIds`.
+ */
+export function generateUniqueId(
+  prefix: string,
+  existingIds: Iterable<string> = [],
+  digits = 6
+): string {
+  const used = existingIds instanceof Set ? existingIds : new Set(existingIds);
+  const min = Math.pow(10, Math.max(3, digits - 1));
+  const span = min * 9;
+
+  for (let attempt = 0; attempt < 32; attempt++) {
+    let rand = Math.random();
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      rand = (buf[0] ?? 0) / 0x100000000;
+    }
+    const candidate = `${prefix}${Math.floor(min + rand * span)}`;
+    if (!used.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  return `${prefix}${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+}

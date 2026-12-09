@@ -29,6 +29,7 @@ import {
   fetchProjectsFromCloud,
 } from "@/lib/admin-projects";
 import { recordAdminLog } from "@/lib/admin-logs";
+import { generateUniqueId } from "@/lib/user-id";
 
 interface AdminProjectsViewProps {
   projects: AdminProject[];
@@ -153,7 +154,7 @@ export function AdminProjectsView({
       toast.success("Project updated successfully");
     } else {
       const newPrj: AdminProject = {
-        id: `CM-PRJ-${Math.floor(100 + Math.random() * 900)}`,
+        id: generateUniqueId("CM-PRJ-", projects.map((p) => p.id), 4),
         title: formTitle,
         clientName: formClientName,
         clientEmail: formClientEmail,

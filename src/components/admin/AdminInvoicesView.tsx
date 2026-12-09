@@ -37,6 +37,7 @@ import {
   deleteInvoiceFromCloud,
 } from "@/lib/admin-invoices";
 import { recordAdminLog } from "@/lib/admin-logs";
+import { generateUniqueId } from "@/lib/user-id";
 import { buildWhatsAppLink } from "@/lib/admin-comms";
 
 interface AdminInvoicesViewProps {
@@ -208,7 +209,7 @@ export function AdminInvoicesView({
       toast.success("Invoice updated successfully");
     } else {
       const newInv: AdminInvoice = {
-        id: `CM-INV-2026-${Math.floor(100 + Math.random() * 900)}`,
+        id: generateUniqueId("CM-INV-2026-", invoices.map((i) => i.id), 4),
         type: formType,
         invoiceNumber: formNumber,
         clientName: formClientName,

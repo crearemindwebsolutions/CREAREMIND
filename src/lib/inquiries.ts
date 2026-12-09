@@ -1,6 +1,6 @@
 import { supabasePublic } from "@/lib/supabase-public";
 import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
-import { format8DigitUserId } from "@/lib/user-id";
+import { format8DigitUserId, generateUniqueId } from "@/lib/user-id";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
 
 export interface ClientInquiry {
@@ -143,8 +143,7 @@ export async function submitContactInquiry(data: {
   service: string;
   brief?: string;
 }): Promise<{ success: boolean; id: string; emailSent: boolean }> {
-  const ticketNum = Math.floor(10000 + Math.random() * 90000);
-  const ticketId = `CM-REQ-${ticketNum}`;
+  const ticketId = generateUniqueId("CM-REQ-", getStoredInquiries().map((i) => i.id), 6);
   const now = new Date();
   const formattedTime = now.toLocaleDateString("en-GB", {
     day: "2-digit",

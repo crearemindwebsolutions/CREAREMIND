@@ -22,6 +22,7 @@ import {
   type InternTeam,
 } from "@/lib/intern-teams";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
+import { generateUniqueId } from "@/lib/user-id";
 import { recordAdminLog } from "@/lib/admin-logs";
 
 interface AdminInternTeamsViewProps {
@@ -177,7 +178,7 @@ export function AdminInternTeamsView({
       const members = [...fromAccepted, ...preservedExisting];
 
       const record: InternTeam = {
-        id: existing?.id || `TEAM-${Math.floor(1000 + Math.random() * 9000)}`,
+        id: existing?.id || generateUniqueId("TEAM-", teams.map((t) => t.id), 5),
         name: teamName.trim(),
         projectTitle: teamProject.trim() || undefined,
         mentorName: teamMentor.trim() || undefined,
