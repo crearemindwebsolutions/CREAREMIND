@@ -274,7 +274,14 @@ function RootThemedShell() {
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    if (!SITE_UNDER_MAINTENANCE && isStandaloneApp) return;
+    if (SITE_UNDER_MAINTENANCE) {
+      document.documentElement.classList.remove("dark");
+      document.documentElement.style.setProperty("background-color", "#FAF8F5", "important");
+      document.body.style.setProperty("background-color", "#FAF8F5", "important");
+      document.body.style.setProperty("color", "#171717", "important");
+      return;
+    }
+    if (isStandaloneApp) return;
 
     document.documentElement.classList.add("dark");
     document.documentElement.style.setProperty("background-color", "#07080a", "important");
