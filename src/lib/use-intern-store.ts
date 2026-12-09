@@ -298,7 +298,15 @@ export function useInternStore(options?: UseInternStoreOptions) {
           saveToStorage("announcements", merged);
           return merged;
         });
-        setAttendanceState([]);
+        const testAttendance = snap.attendance
+          .filter(
+            (a) =>
+              a.email === currentEmail &&
+              (!activeDomain || (a.domain || "").trim().toLowerCase() === activeDomain)
+          )
+          .sort((a, b) => b.date.localeCompare(a.date));
+        setAttendanceState(testAttendance);
+        saveToStorage("attendance", testAttendance);
         setLeaveRequests([]);
         setActivitiesState([]);
         return;
