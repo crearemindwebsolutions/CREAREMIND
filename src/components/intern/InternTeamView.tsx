@@ -1,0 +1,314 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Users,
+  Briefcase,
+  UserCheck,
+  Mail,
+  Phone,
+  GraduationCap,
+  Loader2,
+  ShieldCheck,
+} from "lucide-react";
+import type { InternProfile } from "@/lib/intern-data";
+import {
+  fetchInternTeamsFromCloud,
+  getStoredInternTeams,
+  type InternTeam,
+} from "@/lib/intern-teams";
+import {
+  fetchOfferLettersFromCloud,
+  getStoredOfferLetters,
+  type OfferLetterRecord,
+} from "@/lib/offer-letters";
+import { supabasePublic } from "@/lib/supabase-public";
+import { FernlyRiseTitle } from "./fernly-theme";
+
+interface InternTeamViewProps {
+  profile: InternProfile;
+}
+
+export function InternTeamView({ profile }: InternTeamViewProps) {
+  const [teams, setTeams] = useState<InternTeam[]>(() => getStoredInternTeams());
+  const [offers, setOffers] = useState<OfferLetterRecord[]>(() => getStoredOfferLetters());
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const sync = () => {
+      Promise.all([
+        fetchInternTeamsFromCloud().catch(() => getStoredInternTeams()),
+        fetchOfferLettersFromCloud().catch(() => getStoredOfferLetters()),
+      ])
+        .then(([cloudTeams, cloudOffers]) => {
+          if (!active) return;
+          setTeams(cloudTeams);
+          setOffers(cloudOffers);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+
+    sync();
+
+    const channel = supabasePublic
+      .channel(`intern_team_sync_${(profile.email || "guest").replace(/[^a-z0-9]/g, "_")}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "media" },
+        (payload) => {
+          const rec = payload.new as { resource_type?: string } | undefined;
+          if (rec?.resource_type === "intern_team") {
+            sync();
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabasePublic.removeChannel(channel);
+    };
+  }, [profile.email, profile.id]);
+
+  const myEmailLower = (profile.email || "").trim().toLowerCase();
+
+  const myTeams = useMemo(
+    () =>
+      teams.filter((t) =>
+        t.members.some(
+          (m) =>
+            (myEmailLower && m.email.trim().toLowerCase() === myEmailLower) ||
+            (profile.id && m.internId === profile.id)
+        )
+      ),
+    [teams, myEmailLower, profile.id]
+  );
+
+  const offerById = useMemo(() => {
+    const map = new Map<string, OfferLetterRecord>();
+    for (const o of offers) {
+      map.set(o.id, o);
+    }
+    return map;
+  }, [offers]);
+
+  if (loading && myTeams.length === 0) {
+    return (
+      <div className="rounded-2xl border border-neutral-200 bg-white p-12 text-center space-y-3">
+        <Loader2 className="h-6 w-6 animate-spin mx-auto text-neutral-500" />
+        <p className="text-xs text-neutral-500">Loading your assigned team...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 w-full">
+      <div className="mb-1">
+        <FernlyRiseTitle text="My Team" />
+        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+          View the squad you belong to, your assigned mentor, and your teammates&apos; contact details.
+        </p>
+      </div>
+
+      {myTeams.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-12 text-center space-y-2">
+          <Users className="h-9 w-9 text-neutral-300 mx-auto" />
+          <h3 className="text-sm font-bold text-neutral-900">No Team Assigned Yet</h3>
+          <p className="text-xs text-neutral-500 max-w-md mx-auto">
+            Once an administrator assigns you to a team from the Admin Panel, your team name,
+            project focus, and teammate info will appear here.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {myTeams.map((team) => {
+            const isLead = myEmailLower && team.leadEmail?.trim().toLowerCase() === myEmailLower;
+            return (
+              <div
+                key={team.id}
+                className="rounded-2xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-5"
+              >
+                {/* Team Banner Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-100 pb-4">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                        <Users className="h-3 w-3" />
+                        Assigned Team
+                      </span>
+                      <span className="font-mono text-[10px] rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600">
+                        {team.id}
+                      </span>
+                      {isLead && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          <UserCheck className="h-3 w-3" />
+                          You are Team Lead
+                        </span>
+                      )}
+                    </div>
+
+                    <h2 className="text-lg sm:text-xl font-bold text-neutral-900">
+                      {team.name}
+                    </h2>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
+                      {team.projectTitle && (
+                        <span className="inline-flex items-center gap-1.5 text-neutral-700 font-medium">
+                          <Briefcase className="h-3.5 w-3.5 text-neutral-400" />
+                          {team.projectTitle}
+                        </span>
+                      )}
+                      {team.mentorName && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                          Mentor: {team.mentorName}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-neutral-50 border border-neutral-200/70 px-4 py-2.5 text-center shrink-0">
+                    <span className="text-[10px] font-mono uppercase text-neutral-400 block">
+                      Squad Size
+                    </span>
+                    <span className="text-lg font-bold text-neutral-900">
+                      {team.members.length} {team.members.length === 1 ? "Member" : "Members"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Teammate Cards */}
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-3">
+                    Team Members ({team.members.length})
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {team.members.map((member) => {
+                      const offer = offerById.get(member.offerId);
+                      const snap = offer?.acceptedInternSnapshot;
+                      const isMe =
+                        myEmailLower && member.email.trim().toLowerCase() === myEmailLower;
+                      const isMemberLead =
+                        team.leadEmail?.trim().toLowerCase() === member.email.trim().toLowerCase();
+                      const avatarUrl = snap?.avatarUrl || (isMe ? profile.avatarUrl : undefined);
+                      const phone = snap?.phone || offer?.candidatePhone || (isMe ? profile.phone : undefined);
+                      const college = snap?.college || offer?.collegeName || (isMe ? profile.college : undefined);
+                      const initials = (member.name || "IN")
+                        .split(" ")
+                        .filter(Boolean)
+                        .map((n) => n[0])
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase();
+
+                      return (
+                        <div
+                          key={member.offerId}
+                          className={`rounded-xl border p-4 flex items-start gap-3.5 ${
+                            isMe
+                              ? "border-indigo-200 bg-indigo-50/25"
+                              : "border-neutral-200 bg-neutral-50/40"
+                          }`}
+                        >
+                          {avatarUrl ? (
+                            <img
+                              src={avatarUrl}
+                              alt={member.name}
+                              className="h-12 w-12 rounded-xl object-cover border border-neutral-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="grid h-12 w-12 place-items-center rounded-xl bg-neutral-900 text-white text-sm font-bold font-mono shrink-0">
+                              {initials}
+                            </div>
+                          )}
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-bold text-neutral-900 truncate">
+                                {member.name}
+                              </span>
+                              {isMe && (
+                                <span className="rounded-full bg-neutral-900 px-2 py-0.5 text-[9.5px] font-semibold text-white">
+                                  You
+                                </span>
+                              )}
+                              {isMemberLead && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 border border-indigo-200 px-2 py-0.5 text-[9.5px] font-bold text-indigo-800">
+                                  <UserCheck className="h-2.5 w-2.5" />
+                                  Team Lead
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-xs font-medium text-neutral-700 truncate">
+                              {member.roleTitle} · {member.domain}
+                            </p>
+
+                            <div className="space-y-0.5 text-[11px] text-neutral-500 pt-0.5">
+                              <p className="flex items-center gap-1.5 truncate">
+                                <Mail className="h-3 w-3 text-neutral-400 shrink-0" />
+                                <span className="truncate">{member.email}</span>
+                              </p>
+                              {phone && phone !== "—" && (
+                                <p className="flex items-center gap-1.5 truncate">
+                                  <Phone className="h-3 w-3 text-neutral-400 shrink-0" />
+                                  <span>{phone}</span>
+                                </p>
+                              )}
+                              {college && college !== "—" && (
+                                <p className="flex items-center gap-1.5 truncate">
+                                  <GraduationCap className="h-3 w-3 text-neutral-400 shrink-0" />
+                                  <span className="truncate">{college}</span>
+                                </p>
+                              )}
+                            </div>
+
+                            {(snap?.githubUrl || snap?.linkedinUrl || snap?.portfolioUrl) && (
+                              <div className="flex flex-wrap items-center gap-2.5 pt-1 text-[11px]">
+                                {snap.githubUrl && (
+                                  <a
+                                    href={snap.githubUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-neutral-700 underline hover:text-neutral-900"
+                                  >
+                                    GitHub
+                                  </a>
+                                )}
+                                {snap.linkedinUrl && (
+                                  <a
+                                    href={snap.linkedinUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-blue-700 underline hover:text-blue-900"
+                                  >
+                                    LinkedIn
+                                  </a>
+                                )}
+                                {snap.portfolioUrl && (
+                                  <a
+                                    href={snap.portfolioUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-emerald-700 underline hover:text-emerald-900"
+                                  >
+                                    Portfolio
+                                  </a>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

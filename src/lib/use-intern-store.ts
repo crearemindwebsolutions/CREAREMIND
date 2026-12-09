@@ -34,6 +34,7 @@ import {
   saveCloudLeaveRequest,
   saveCloudInternActivity,
   saveCloudInternProfile,
+  fetchCloudInternProfile,
   getTodayIstIsoDate,
   DEFAULT_INTERN_PANEL_CONFIG,
   type InternPanelConfig,
@@ -127,6 +128,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
         const merged = {
           ...prev,
           ...updated,
+          name: prev.name || updated.name,
+          phone: prev.phone && prev.phone !== "—" ? prev.phone : updated.phone,
+          college: prev.college && prev.college !== "—" ? prev.college : updated.college,
           bio: prev.bio || updated.bio,
           githubUrl: prev.githubUrl || updated.githubUrl,
           linkedinUrl: prev.linkedinUrl || updated.linkedinUrl,
@@ -198,6 +202,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
 
   // Reload workspace-scoped local storage whenever the user switches intern domain/account
   useEffect(() => {
+    setProfileState(getFromStorage("profile", initialProfile));
     if (isAdminTestMode) {
       setTasksState([]);
       setProjectsState([]);
@@ -242,11 +247,41 @@ export function useInternStore(options?: UseInternStoreOptions) {
     if (!currentEmail) return;
     setIsCloudSyncing(true);
     try {
-      const snap = await fetchInternWorkspaceSnapshot();
+      const [snap, directCloudProf] = await Promise.all([
+        fetchInternWorkspaceSnapshot(),
+        fetchCloudInternProfile(currentEmail, activeDomainLabel).catch(() => null),
+      ]);
       setResourcesState(snap.resources);
       saveToStorage("resources", snap.resources);
       setPanelConfig(snap.panelConfig);
       saveToStorage("panel_config", snap.panelConfig);
+
+      // Cloud profile overrides: strictly isolated per (email, domain) — synced for ALL accounts including Admin Test Mode
+      const profKey = activeDomain ? `${currentEmail}__${activeDomain}` : currentEmail;
+      const cloudProf =
+        directCloudProf ||
+        snap.profiles[profKey] ||
+        snap.profiles[currentEmail];
+      if (cloudProf) {
+        setProfileState((prev) => {
+          const merged: InternProfile = {
+            ...prev,
+            ...cloudProf,
+            name: cloudProf.name || prev.name,
+            phone: cloudProf.phone || prev.phone,
+            bio: cloudProf.bio ?? prev.bio,
+            githubUrl: cloudProf.githubUrl ?? prev.githubUrl,
+            linkedinUrl: cloudProf.linkedinUrl ?? prev.linkedinUrl,
+            portfolioUrl: cloudProf.portfolioUrl ?? prev.portfolioUrl,
+            emergencyContact: cloudProf.emergencyContact ?? prev.emergencyContact,
+            skills: cloudProf.skills?.length ? cloudProf.skills : prev.skills,
+            email: prev.email || cloudProf.email,
+            id: prev.id,
+          };
+          saveToStorage("profile", merged);
+          return merged;
+        });
+      }
 
       // Super Admins / Admins open a clean 0-data test workspace instead of real intern data
       // (Global announcements still show so admins can verify broadcasts in Test Workspace)
@@ -335,30 +370,6 @@ export function useInternStore(options?: UseInternStoreOptions) {
       );
       setLeaveRequests(myLeaves);
       saveToStorage("leave_requests", myLeaves);
-
-      // Cloud profile overrides: strictly isolated per (email, domain)
-      const profKey = activeDomain ? `${currentEmail}__${activeDomain}` : currentEmail;
-      const cloudProf = snap.profiles[profKey] || (!activeDomain ? snap.profiles[currentEmail] : undefined);
-      if (cloudProf) {
-        setProfileState((prev) => {
-          const merged: InternProfile = {
-            ...prev,
-            ...cloudProf,
-            name: cloudProf.name || prev.name,
-            phone: cloudProf.phone || prev.phone,
-            bio: cloudProf.bio ?? prev.bio,
-            githubUrl: cloudProf.githubUrl ?? prev.githubUrl,
-            linkedinUrl: cloudProf.linkedinUrl ?? prev.linkedinUrl,
-            portfolioUrl: cloudProf.portfolioUrl ?? prev.portfolioUrl,
-            emergencyContact: cloudProf.emergencyContact ?? prev.emergencyContact,
-            skills: cloudProf.skills?.length ? cloudProf.skills : prev.skills,
-            email: prev.email || cloudProf.email,
-            id: prev.id,
-          };
-          saveToStorage("profile", merged);
-          return merged;
-        });
-      }
 
       // Cloud activities: strictly isolated per (email, domain)
       const myActs = snap.activities.filter(

@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, renderHook, screen, fireEvent, waitFor } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, ...rest }: any) => (
@@ -11,10 +11,14 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 import { InternProfileView } from "@/components/intern/InternProfileView";
 import { AdminApprovedInternsView } from "@/components/admin/AdminApprovedInternsView";
+import { AdminInternTeamsView } from "@/components/admin/AdminInternTeamsView";
 import { InternSidebar } from "@/components/intern/InternSidebar";
+import { InternTeamView } from "@/components/intern/InternTeamView";
 import type { InternProfile } from "@/lib/intern-data";
 import * as offerLettersLib from "@/lib/offer-letters";
 import * as internTeamsLib from "@/lib/intern-teams";
+import * as internCloudLib from "@/lib/intern-cloud";
+import { useInternStore } from "@/lib/use-intern-store";
 
 const MOCK_OFFER: offerLettersLib.OfferLetterRecord = {
   id: "CM-OFR-123456",
@@ -252,6 +256,148 @@ describe("Offer Letter Acceptance & Admin Approved Interns", () => {
     await waitFor(() => {
       const profileBtnComplete = screen.getAllByRole("button", { name: /Profile/i })[0];
       expect(profileBtnComplete.className).not.toContain("border-amber-400");
+    });
+  });
+
+  it("displays and manages assigned teams in AdminInternTeamsView", () => {
+    const sampleTeams: internTeamsLib.InternTeam[] = [
+      {
+        id: "TEAM-1001",
+        name: "Alpha Backend Squad",
+        projectTitle: "API v2",
+        mentorName: "Gowthaman PR",
+        leadEmail: "gowthaman@crearemind.in",
+        members: [
+          {
+            offerId: "CM-OFR-123456",
+            internId: "89189497",
+            name: "Gowthaman PR",
+            email: "gowthaman@crearemind.in",
+            domain: "Frontend Development",
+            roleTitle: "Frontend Development Intern",
+          },
+        ],
+        createdAt: 1796755000000,
+        updatedAt: 1796755000000,
+      },
+    ];
+
+    render(
+      <AdminInternTeamsView
+        teams={sampleTeams}
+        onTeamsChange={vi.fn()}
+        offerLetters={[MOCK_OFFER]}
+      />
+    );
+
+    expect(screen.getByText("Alpha Backend Squad")).toBeTruthy();
+    expect(screen.getByText("API v2")).toBeTruthy();
+    expect(screen.getByText("Gowthaman PR")).toBeTruthy();
+  });
+
+  it("displays the intern's assigned team and teammates in InternTeamView", async () => {
+    const sampleTeams: internTeamsLib.InternTeam[] = [
+      {
+        id: "TEAM-2002",
+        name: "Phoenix Product Squad",
+        projectTitle: "Unified Intern Portal",
+        mentorName: "Mentor Priya",
+        leadEmail: "gowthaman@crearemind.in",
+        members: [
+          {
+            offerId: "CM-OFR-123456",
+            internId: "89189497",
+            name: "Gowthaman PR",
+            email: "gowthaman@crearemind.in",
+            domain: "Frontend Development",
+            roleTitle: "Frontend Development Intern",
+          },
+          {
+            offerId: "CM-OFR-999999",
+            internId: "55443322",
+            name: "Ananya Verma",
+            email: "ananya@crearemind.in",
+            domain: "UI/UX Design",
+            roleTitle: "UI/UX Design Intern",
+          },
+        ],
+        createdAt: 1796755000000,
+        updatedAt: 1796755000000,
+      },
+    ];
+
+    vi.spyOn(internTeamsLib, "getStoredInternTeams").mockReturnValue(sampleTeams);
+    vi.spyOn(internTeamsLib, "fetchInternTeamsFromCloud").mockResolvedValue(sampleTeams);
+    vi.spyOn(offerLettersLib, "getStoredOfferLetters").mockReturnValue([MOCK_OFFER]);
+    vi.spyOn(offerLettersLib, "fetchOfferLettersFromCloud").mockResolvedValue([MOCK_OFFER]);
+
+    render(<InternTeamView profile={BASE_PROFILE} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Phoenix Product Squad")).toBeTruthy();
+    });
+    expect(screen.getByText("Unified Intern Portal")).toBeTruthy();
+    expect(screen.getByText(/Mentor Priya/)).toBeTruthy();
+    expect(screen.getByText("Ananya Verma")).toBeTruthy();
+    expect(screen.getByText("You are Team Lead")).toBeTruthy();
+    expect(screen.getByText("You")).toBeTruthy();
+  });
+
+  it("syncs saved cloud profile in useInternStore across devices for Admin Test Mode and Intern accounts", async () => {
+    try {
+      window.localStorage?.clear?.();
+    } catch {}
+    const cloudProfile: internCloudLib.CloudInternProfile = {
+      ...COMPLETE_PROFILE,
+      email: "admin-test@crearemind.in",
+      domain: "Test Workspace",
+    };
+
+    vi.spyOn(internCloudLib, "fetchInternWorkspaceSnapshot").mockResolvedValue({
+      tasks: [],
+      projects: [],
+      schedule: [],
+      announcements: [],
+      announcementViews: {},
+      attendance: [],
+      resources: [],
+      leaveRequests: [],
+      activities: [],
+      profiles: {
+        "admin-test@crearemind.in__test workspace": cloudProfile,
+      },
+      panelConfig: { ...internCloudLib.DEFAULT_INTERN_PANEL_CONFIG },
+    });
+    vi.spyOn(internCloudLib, "fetchCloudInternProfile").mockResolvedValue(cloudProfile);
+
+    const { result } = renderHook(() =>
+      useInternStore({
+        user: { email: "admin-test@crearemind.in" } as any,
+        managedUser: {
+          id: "54360931",
+          name: "Gowthaman PR",
+          email: "admin-test@crearemind.in",
+          phone: "—",
+          provider: "Google OAuth",
+          role: "Super Admin",
+          joinedDate: "Recently",
+        },
+        activeAccount: {
+          accountId: "admin-test-0data",
+          internId: "54360931",
+          domain: "Test Workspace",
+          roleTitle: "Super Admin Test Mode",
+          department: "0-Data Sandbox",
+          mentorName: "—",
+          statusLabel: "0-Data Test Mode",
+        },
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.profile.avatarUrl).toBe(COMPLETE_PROFILE.avatarUrl);
+      expect(result.current.profile.pincode).toBe(COMPLETE_PROFILE.pincode);
+      expect(result.current.profile.resumeUrl).toBe(COMPLETE_PROFILE.resumeUrl);
     });
   });
 });

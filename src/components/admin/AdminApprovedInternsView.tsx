@@ -41,12 +41,16 @@ import { recordAdminLog } from "@/lib/admin-logs";
 interface AdminApprovedInternsViewProps {
   offerLetters: OfferLetterRecord[];
   onOfferLettersChange: (next: OfferLetterRecord[]) => void;
+  teams?: InternTeam[];
+  onTeamsChange?: (next: InternTeam[]) => void;
   adminEmail?: string;
 }
 
 export function AdminApprovedInternsView({
   offerLetters,
   onOfferLettersChange,
+  teams: externalTeams,
+  onTeamsChange,
   adminEmail = "admin@crearemind.in",
 }: AdminApprovedInternsViewProps) {
   const [search, setSearch] = useState("");
@@ -59,7 +63,12 @@ export function AdminApprovedInternsView({
     name: string;
     role?: string;
   } | null>(null);
-  const [teams, setTeams] = useState<InternTeam[]>(() => getStoredInternTeams());
+  const [internalTeams, setInternalTeams] = useState<InternTeam[]>(() => getStoredInternTeams());
+  const teams = externalTeams ?? internalTeams;
+  const updateTeams = (next: InternTeam[]) => {
+    setInternalTeams(next);
+    onTeamsChange?.(next);
+  };
   const [selectedOfferIds, setSelectedOfferIds] = useState<string[]>([]);
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
@@ -72,10 +81,11 @@ export function AdminApprovedInternsView({
   const [savingTeam, setSavingTeam] = useState(false);
 
   useEffect(() => {
+    if (externalTeams !== undefined) return;
     fetchInternTeamsFromCloud()
-      .then((list) => setTeams(list))
+      .then((list) => updateTeams(list))
       .catch(() => {});
-  }, []);
+  }, [externalTeams]);
 
   const toggleSelectOffer = (offerId: string) => {
     setSelectedOfferIds((prev) =>
@@ -145,7 +155,7 @@ export function AdminApprovedInternsView({
       };
 
       const saved = await saveInternTeamToCloud(teamRecord);
-      setTeams((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)]);
+      updateTeams([saved, ...teams.filter((t) => t.id !== saved.id)]);
       recordAdminLog(
         adminEmail,
         editingTeamId ? "Updated Intern Team" : "Assigned Intern Team",
@@ -166,7 +176,7 @@ export function AdminApprovedInternsView({
 
   const handleDeleteTeam = async (team: InternTeam) => {
     if (!confirm(`Delete team "${team.name}"?`)) return;
-    setTeams((prev) => prev.filter((t) => t.id !== team.id));
+    updateTeams(teams.filter((t) => t.id !== team.id));
     await deleteInternTeamFromCloud(team.id);
     recordAdminLog(adminEmail, "Deleted Intern Team", "Approved Interns", `Deleted ${team.name}`);
     toast.success(`Deleted team "${team.name}"`);

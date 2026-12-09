@@ -6,6 +6,7 @@ import {
   SquareCheckBig,
   CalendarDays,
   FolderKanban,
+  Users,
   Clock,
   FileCheck2,
   Megaphone,
@@ -28,6 +29,7 @@ export type InternNavTab =
   | "calendar"
   | "planner"
   | "projects"
+  | "team"
   | "attendance"
   | "leave"
   | "offer-letter"
@@ -115,6 +117,7 @@ export function InternSidebar({
     { id: "work" as const, label: "My Work", icon: SquareCheckBig },
     { id: "calendar" as const, label: "Calendar", icon: CalendarDays },
     { id: "projects" as const, label: "Projects", icon: FolderKanban },
+    { id: "team" as const, label: "My Team", icon: Users },
     { id: "attendance" as const, label: "Attendance", icon: Clock },
     { id: "offer-letter" as const, label: "Offer Letter", icon: FileCheck2 },
     { id: "announcements" as const, label: "Announcements", icon: Megaphone },

@@ -39,6 +39,7 @@ import { InternAnnouncementsView } from "@/components/intern/InternAnnouncements
 import { InternProfileView } from "@/components/intern/InternProfileView";
 import { InternHelpView, InternSettingsView } from "@/components/intern/InternHelpView";
 import { InternOfferLetterView } from "@/components/intern/InternOfferLetterView";
+import { InternTeamView } from "@/components/intern/InternTeamView";
 import { InternTaskDetailModal } from "@/components/intern/InternTaskDetailModal";
 import { GlassIconReveal } from "@/components/ui/liquid-glass-logo-reveal";
 import { isAdminEmail } from "@/lib/admin";
@@ -700,6 +701,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               preferredOfferId={effectiveAccount?.offerId}
             />
           )}
+          {currentTab === "team" && <InternTeamView profile={store.profile} />}
 
           {currentTab === "profile" && (
             <InternProfileView

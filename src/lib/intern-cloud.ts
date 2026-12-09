@@ -583,9 +583,51 @@ export async function saveCloudInternActivity(act: CloudInternActivity): Promise
 
 export async function saveCloudInternProfile(profile: CloudInternProfile): Promise<boolean> {
   const cleanEmail = profile.email.trim().toLowerCase();
-  return upsertMediaRecord("intern_profile", `CREARE_INTERN_PROF_${cleanEmail.replace(/[^a-z0-9]/g, "_")}`, cleanEmail, {
+  const cleanDomain = (profile.domain || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "_");
+  const publicId = cleanDomain
+    ? `CREARE_INTERN_PROF_${cleanEmail.replace(/[^a-z0-9]/g, "_")}__${cleanDomain}`
+    : `CREARE_INTERN_PROF_${cleanEmail.replace(/[^a-z0-9]/g, "_")}`;
+  return upsertMediaRecord("intern_profile", publicId, cleanEmail, {
     ...profile,
     email: cleanEmail,
     updatedAt: Date.now(),
   });
+}
+
+export async function fetchCloudInternProfile(
+  email: string,
+  domain?: string
+): Promise<CloudInternProfile | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return null;
+  const cleanDomain = (domain || "").trim().toLowerCase();
+  try {
+    const { data, error } = await supabasePublic
+      .from("media")
+      .select("url, created_at")
+      .eq("resource_type", "intern_profile")
+      .eq("original_filename", cleanEmail)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error || !Array.isArray(data)) return null;
+    let fallbackMatch: CloudInternProfile | null = null;
+    for (const row of data) {
+      try {
+        const parsed = JSON.parse(row.url) as CloudInternProfile;
+        if (!parsed?.email) continue;
+        const rowDomain = String(parsed.domain || "").trim().toLowerCase();
+        if (cleanDomain && rowDomain === cleanDomain) {
+          return { ...parsed, email: cleanEmail };
+        }
+        if (!fallbackMatch && (!cleanDomain || !rowDomain)) {
+          fallbackMatch = { ...parsed, email: cleanEmail };
+        }
+      } catch {
+        // Ignore malformed JSON row
+      }
+    }
+    return fallbackMatch;
+  } catch {
+    return null;
+  }
 }

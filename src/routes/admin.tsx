@@ -146,6 +146,12 @@ import { AdminInternApplicationsView } from "@/components/admin/AdminInternAppli
 import { AdminManageDomainsView } from "@/components/admin/AdminManageDomainsView";
 import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView";
 import { AdminApprovedInternsView } from "@/components/admin/AdminApprovedInternsView";
+import { AdminInternTeamsView } from "@/components/admin/AdminInternTeamsView";
+import {
+  fetchInternTeamsFromCloud,
+  getStoredInternTeams,
+  type InternTeam,
+} from "@/lib/intern-teams";
 import {
   fetchManagedDomainsFromCloud,
   getStoredManagedDomains,
@@ -219,6 +225,7 @@ type AdminTab =
   | "internAnnouncements"
   | "internApplications"
   | "approvedInterns"
+  | "internTeams"
   | "manageDomains"
   | "offerLetters"
   | "invoices"
@@ -315,6 +322,7 @@ function AdminPage() {
   const [applicationsList, setApplicationsList] = useState<InternshipApplication[]>(() => getStoredApplications());
   const [managedDomainsList, setManagedDomainsList] = useState<ManagedInternDomain[]>(() => getStoredManagedDomains());
   const [offerLettersList, setOfferLettersList] = useState<OfferLetterRecord[]>(() => getStoredOfferLetters());
+  const [teamsList, setTeamsList] = useState<InternTeam[]>(() => getStoredInternTeams());
   const [invoicesList, setInvoicesList] = useState<AdminInvoice[]>(() => getStoredInvoices());
   const [inquirySearch, setInquirySearch] = useState("");
   const [inquiryStatusFilter, setInquiryStatusFilter] = useState<"All" | ClientInquiry["status"]>("All");
@@ -362,6 +370,7 @@ function AdminPage() {
     fetchApplicationsFromCloud().then((apps) => setApplicationsList(apps)).catch(() => {});
     fetchManagedDomainsFromCloud().then((doms) => setManagedDomainsList(doms)).catch(() => {});
     fetchOfferLettersFromCloud().then((offers) => setOfferLettersList(offers)).catch(() => {});
+    fetchInternTeamsFromCloud().then((teams) => setTeamsList(teams)).catch(() => {});
 
     // 2. Realtime WebSocket listener on public.media table
     const realtimeChannel = supabasePublic
@@ -422,6 +431,19 @@ function AdminPage() {
                   setOfferLettersList((prev) => prev.filter((o) => o.id !== parsed.id));
                 } else {
                   setOfferLettersList((prev) => [parsed, ...prev.filter((o) => o.id !== parsed.id)]);
+                }
+              }
+            } catch {}
+          }
+          // When an intern team is created, updated, or deleted
+          if (record.resource_type === "intern_team" && record.url) {
+            try {
+              const parsed = JSON.parse(record.url) as InternTeam;
+              if (parsed && parsed.id) {
+                if (parsed.isDeleted) {
+                  setTeamsList((prev) => prev.filter((t) => t.id !== parsed.id));
+                } else {
+                  setTeamsList((prev) => [parsed, ...prev.filter((t) => t.id !== parsed.id)]);
                 }
               }
             } catch {}
@@ -1231,6 +1253,7 @@ function AdminPage() {
         { id: "internAnnouncements", label: "Intern Announcements", icon: Megaphone },
         { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
         { id: "approvedInterns", label: "Approved Interns", icon: UserCheck, count: offerLettersList.filter((o) => !o.isDeleted && o.status !== "revoked" && Boolean(o.acceptedByIntern)).length },
+        { id: "internTeams", label: "Intern Teams", icon: Users, count: teamsList.length },
         { id: "manageDomains", label: "Manage Domain", icon: Layers, count: managedDomainsList.length },
         { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
         { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
@@ -1649,6 +1672,17 @@ function AdminPage() {
             <AdminApprovedInternsView
               offerLetters={offerLettersList}
               onOfferLettersChange={(next) => setOfferLettersList(next)}
+              teams={teamsList}
+              onTeamsChange={(next) => setTeamsList(next)}
+              adminEmail={user?.email || "admin@crearemind.in"}
+            />
+          )}
+
+          {activeTab === "internTeams" && (
+            <AdminInternTeamsView
+              teams={teamsList}
+              onTeamsChange={(next) => setTeamsList(next)}
+              offerLetters={offerLettersList}
               adminEmail={user?.email || "admin@crearemind.in"}
             />
           )}
