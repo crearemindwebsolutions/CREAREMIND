@@ -490,15 +490,48 @@ export function useInternStore(options?: UseInternStoreOptions) {
     window.addEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
     window.addEventListener("storage", onStorageUpdate);
 
-    // Light 10-minute fallback poll only while tab is visible (realtime handles live updates)
+    // Track last user interaction so idle tabs (5+ mins) don't burn DB egress,
+    // and trigger one instant catch-up sync when the user returns after being idle.
+    let lastInteractionAt = Date.now();
+    const markActive = () => {
+      const wasIdle = Date.now() - lastInteractionAt > 5 * 60 * 1000;
+      lastInteractionAt = Date.now();
+      if (wasIdle && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+        refreshFromCloud();
+      }
+    };
+    const onVisibilityReturn = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        markActive();
+      }
+    };
+    if (typeof window !== "undefined") {
+      for (const evt of ["pointerdown", "keydown", "scroll", "touchstart"] as const) {
+        window.addEventListener(evt, markActive, { passive: true });
+      }
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", onVisibilityReturn);
+      }
+    }
+
+    // Light 10-minute fallback poll only while tab is visible AND user was active recently
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (Date.now() - lastInteractionAt > 5 * 60 * 1000) return;
       refreshFromCloud();
     }, 600000);
     return () => {
       if (realtimeTimer) window.clearTimeout(realtimeTimer);
       window.removeEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
       window.removeEventListener("storage", onStorageUpdate);
+      if (typeof window !== "undefined") {
+        for (const evt of ["pointerdown", "keydown", "scroll", "touchstart"] as const) {
+          window.removeEventListener(evt, markActive);
+        }
+        if (typeof document !== "undefined") {
+          document.removeEventListener("visibilitychange", onVisibilityReturn);
+        }
+      }
       clearInterval(interval);
       supabasePublic.removeChannel(channel);
       supabasePublic.removeChannel(announcementsChannel);

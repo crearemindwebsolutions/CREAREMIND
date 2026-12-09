@@ -20,6 +20,84 @@ let isSubscribed = false;
 let currentPayload: LivePresenceUser | null = null;
 let currentUsers: LivePresenceUser[] = [];
 const listeners = new Set<PresenceListener>();
+let hiddenDisconnectTimer: number | null = null;
+let idleDisconnectTimer: number | null = null;
+let visibilityBound = false;
+const IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes of no user activity
+
+function teardownChannel() {
+  if (!sharedChannel) return;
+  try {
+    supabasePublic.removeChannel(sharedChannel);
+  } catch {
+    // ignore cleanup errors
+  }
+  sharedChannel = null;
+  isSubscribed = false;
+}
+
+function pauseForIdleOrHidden() {
+  if (listeners.size === 0) {
+    teardownChannel();
+  } else if (sharedChannel && isSubscribed) {
+    sharedChannel.untrack().catch(() => {});
+  }
+}
+
+function resumeFromIdleOrHidden() {
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+  if (!currentPayload) return;
+  const ch = ensureChannel();
+  if (ch && isSubscribed) {
+    ch.track(currentPayload).catch(() => {});
+  }
+}
+
+function resetIdleTimer() {
+  if (typeof window === "undefined") return;
+  if (idleDisconnectTimer) window.clearTimeout(idleDisconnectTimer);
+  idleDisconnectTimer = window.setTimeout(() => {
+    pauseForIdleOrHidden();
+  }, IDLE_TIMEOUT_MS);
+}
+
+function bindVisibilityLifecycle() {
+  if (visibilityBound || typeof document === "undefined" || typeof window === "undefined") return;
+  visibilityBound = true;
+
+  let lastActivityPing = 0;
+  const onUserActivity = () => {
+    const now = Date.now();
+    if (now - lastActivityPing < 15000) return;
+    lastActivityPing = now;
+    resetIdleTimer();
+    resumeFromIdleOrHidden();
+  };
+
+  for (const evt of ["pointerdown", "keydown", "scroll", "touchstart"] as const) {
+    window.addEventListener(evt, onUserActivity, { passive: true });
+  }
+  resetIdleTimer();
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      if (hiddenDisconnectTimer) window.clearTimeout(hiddenDisconnectTimer);
+      // Release Realtime connection & untrack presence after 15s in background tab
+      hiddenDisconnectTimer = window.setTimeout(() => {
+        if (document.visibilityState === "hidden") {
+          pauseForIdleOrHidden();
+        }
+      }, 15000);
+    } else {
+      if (hiddenDisconnectTimer) {
+        window.clearTimeout(hiddenDisconnectTimer);
+        hiddenDisconnectTimer = null;
+      }
+      resetIdleTimer();
+      resumeFromIdleOrHidden();
+    }
+  });
+}
 
 function getPresenceKey(): string {
   if (typeof window === "undefined") return "ssr-anon";
@@ -99,6 +177,7 @@ function ensureChannel(): RealtimeChannel | null {
     });
 
   sharedChannel = ch;
+  bindVisibilityLifecycle();
   return ch;
 }
 
