@@ -402,19 +402,44 @@ export function InternProfileView({
   );
   const canAcceptOffer = completionPct === 100 && hasAvatar;
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    onUpdateProfile({
-      ...formData,
-      college: formData.institutionName.trim() || profile.college,
-      skills,
-    });
-    setIsDirty(false);
-    setIsSaved(true);
-    setTimeout(() => {
-      setIsSaved(false);
-    }, 2500);
-  };
+  const latestStateRef = useRef({ formData, skills, isDirty, college: profile.college });
+  latestStateRef.current = { formData, skills, isDirty, college: profile.college };
+  const onUpdateProfileRef = useRef(onUpdateProfile);
+  onUpdateProfileRef.current = onUpdateProfile;
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const timer = window.setTimeout(() => {
+      onUpdateProfileRef.current({
+        ...formData,
+        college: formData.institutionName.trim() || profile.college,
+        skills,
+      });
+      setIsDirty(false);
+      setIsSaved(true);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [formData, skills, isDirty, profile.college]);
+
+  useEffect(() => {
+    if (!isSaved) return;
+    const timer = window.setTimeout(() => setIsSaved(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [isSaved]);
+
+  useEffect(() => {
+    return () => {
+      if (latestStateRef.current.isDirty) {
+        onUpdateProfileRef.current({
+          ...latestStateRef.current.formData,
+          college:
+            latestStateRef.current.formData.institutionName.trim() ||
+            latestStateRef.current.college,
+          skills: latestStateRef.current.skills,
+        });
+      }
+    };
+  }, []);
 
   const displayInitials = (formData.name || profile.name || "IN")
     .split(" ")
@@ -572,8 +597,8 @@ export function InternProfileView({
         </div>
       </div>
 
-      {/* Main Profile Form */}
-      <form onSubmit={handleSave} className="space-y-6">
+      {/* Main Profile Fields */}
+      <form onSubmit={(e) => e.preventDefault()} className="space-y-6">
         {/* Section 1: Verified Internship Details (Read-only) */}
         <div className="rounded-xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
@@ -1380,29 +1405,28 @@ export function InternProfileView({
           </div>
         </div>
 
-        {/* Save Bar */}
-        <div className="flex items-center justify-between rounded-xl border border-neutral-200 bg-white p-4 shadow-xs">
+        {/* Auto-save Status Bar */}
+        <div className="flex items-center justify-between rounded-xl border border-neutral-200 bg-white px-4 py-3 shadow-xs">
           <div className="text-xs text-neutral-500">
-            {isSaved ? (
-              <span className="flex items-center gap-1.5 font-bold text-emerald-700">
-                <Check className="h-4 w-4" /> Changes saved successfully!
+            {isDirty ? (
+              <span className="flex items-center gap-1.5 font-medium text-neutral-700">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1951fc]" />
+                Auto-saving changes...
+              </span>
+            ) : isSaved ? (
+              <span className="flex items-center gap-1.5 font-semibold text-emerald-700">
+                <Check className="h-4 w-4" /> All changes auto-saved!
               </span>
             ) : (
-              <span>
-                {isDirty
-                  ? "You have unsaved changes. Click Save Profile to update your record."
-                  : "Review your changes before clicking save."}
+              <span className="flex items-center gap-1.5 text-neutral-500">
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Auto-save is active · Changes save automatically.
               </span>
             )}
           </div>
-
-          <button
-            type="submit"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 px-5 py-2 text-xs font-bold text-white shadow-xs transition-all cursor-pointer"
-          >
-            <Save className="h-4 w-4" />
-            <span>Save Profile</span>
-          </button>
+          <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+            Auto-save on
+          </span>
         </div>
       </form>
     </div>

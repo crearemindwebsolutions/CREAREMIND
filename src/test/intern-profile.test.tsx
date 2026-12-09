@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { InternProfileView } from "@/components/intern/InternProfileView";
 import type { InternProfile } from "@/lib/intern-data";
 
@@ -26,7 +26,7 @@ const BASE_PROFILE: InternProfile = {
 };
 
 describe("InternProfileView extended fields", () => {
-  it("renders all expanded sections and submits new fields on save", () => {
+  it("renders all expanded sections and auto-saves updated fields without manual save button", async () => {
     const onUpdateProfile = vi.fn();
     render(
       <InternProfileView profile={BASE_PROFILE} onUpdateProfile={onUpdateProfile} />
@@ -81,14 +81,19 @@ describe("InternProfileView extended fields", () => {
     // Quick-add skill button
     fireEvent.click(screen.getByRole("button", { name: "+ Docker" }));
 
-    fireEvent.click(screen.getByRole("button", { name: /Save Profile/i }));
+    expect(screen.queryByRole("button", { name: /Save Profile/i })).toBeNull();
 
-    expect(onUpdateProfile).toHaveBeenCalledTimes(1);
-    const payload = onUpdateProfile.mock.calls[0][0];
-    expect(payload.headline).toBe("Fullstack Intern");
-    expect(payload.city).toBe("Coimbatore");
-    expect(payload.graduationYear).toBe("2027");
-    expect(payload.featuredProjectTitle).toBe("Smart Portfolio");
-    expect(payload.skills).toContain("Docker");
+    await waitFor(
+      () => {
+        expect(onUpdateProfile).toHaveBeenCalled();
+        const payload = onUpdateProfile.mock.calls.at(-1)?.[0];
+        expect(payload.headline).toBe("Fullstack Intern");
+        expect(payload.city).toBe("Coimbatore");
+        expect(payload.graduationYear).toBe("2027");
+        expect(payload.featuredProjectTitle).toBe("Smart Portfolio");
+        expect(payload.skills).toContain("Docker");
+      },
+      { timeout: 2000 }
+    );
   });
 });
