@@ -160,37 +160,42 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
         </p>
       </div>
       {/* Header Summary Card */}
-      <div className="rounded-2xl border border-neutral-200 bg-white p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 print:hidden">
-        <div className="space-y-1.5">
+      <div className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
+        <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700">
-              <CheckCircle2 className="h-3 w-3" />
-              {activeOffer.status || "issued"}
+            <span className="font-mono text-[11px] text-neutral-500">
+              {activeOffer.id}
             </span>
-            <span className="font-mono text-[11px] font-semibold text-neutral-600">
-              Offer ID: {activeOffer.id}
-            </span>
-            <span className="text-[11px] text-neutral-400">
-              Issue Date: {activeOffer.issuedDate}
-            </span>
-            {activeOffer.acceptedByIntern && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+            {activeOffer.acceptedByIntern ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                 <CheckCircle2 className="h-3 w-3" />
-                Offer Accepted
+                Accepted
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                Pending Acceptance
               </span>
             )}
           </div>
-          <h2 className="text-lg sm:text-xl font-bold text-neutral-900 flex items-center gap-2">
-            <Award className="h-5 w-5 text-[#8B122B]" />
-            Internship Offer Letter — {activeOffer.roleTitle}
+          <h2 className="text-base sm:text-lg font-bold text-neutral-900 truncate">
+            {activeOffer.roleTitle}
           </h2>
           <p className="text-xs text-neutral-500">
-            {activeOffer.duration} ({activeOffer.startDate} – {activeOffer.endDate}) ·{" "}
-            {activeOffer.workMode}
+            {[
+              activeOffer.workMode,
+              activeOffer.startDate &&
+              activeOffer.endDate &&
+              activeOffer.startDate !== "—" &&
+              activeOffer.endDate !== "—"
+                ? `${activeOffer.startDate} – ${activeOffer.endDate}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {offers.length > 1 && (
             <select
               value={activeOffer.id}
@@ -237,45 +242,6 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
           <button
             type="button"
             disabled={exporting !== null}
-            onClick={handleExportPng}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-60 cursor-pointer"
-          >
-            <ImageIcon className="h-3.5 w-3.5" />
-            {exporting === "png" ? "Exporting..." : "Download PNG"}
-          </button>
-          {!activeOffer.acceptedByIntern && (
-            <button
-              type="button"
-              disabled={accepting || !canAcceptOffer}
-              onClick={handleAcceptOffer}
-              title={
-                canAcceptOffer
-                  ? "Accept Offer Letter"
-                  : `Complete 100% Profile Strength & Profile Image in Profile tab first (${completionPct}%)`
-              }
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white ${
-                canAcceptOffer
-                  ? "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
-                  : "bg-neutral-400 cursor-not-allowed opacity-80"
-              }`}
-            >
-              {accepting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : !canAcceptOffer ? (
-                <Lock className="h-3.5 w-3.5" />
-              ) : (
-                <CheckCircle2 className="h-3.5 w-3.5" />
-              )}
-              {accepting
-                ? "Accepting..."
-                : canAcceptOffer
-                ? "Accept Offer Letter"
-                : `Complete Profile (${completionPct}%)`}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={exporting !== null}
             onClick={handleExportPdf}
             className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800 disabled:opacity-60 cursor-pointer"
           >
@@ -284,8 +250,19 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
           </button>
           <button
             type="button"
+            disabled={exporting !== null}
+            onClick={handleExportPng}
+            title="Download PNG"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-60 cursor-pointer"
+          >
+            <ImageIcon className="h-3.5 w-3.5" />
+            {exporting === "png" ? "..." : "PNG"}
+          </button>
+          <button
+            type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 cursor-pointer"
+            title="Print Offer Letter"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
           >
             <Printer className="h-3.5 w-3.5" />
             Print
