@@ -58,10 +58,15 @@ export function useSession(options?: UseSessionOptions) {
       handleUserSync(nextSession ?? null);
     });
 
+    const safetyTimer = window.setTimeout(() => {
+      if (active) setReady(true);
+    }, 4000);
+
     supabase.auth
       .getSession()
       .then(({ data: sessionData }) => {
         if (!active) return;
+        window.clearTimeout(safetyTimer);
         const nextSession = sessionData.session ?? null;
         setSession(nextSession);
         setReady(true);
@@ -69,12 +74,14 @@ export function useSession(options?: UseSessionOptions) {
       })
       .catch(() => {
         if (!active) return;
+        window.clearTimeout(safetyTimer);
         setSession(null);
         setReady(true);
       });
 
     return () => {
       active = false;
+      window.clearTimeout(safetyTimer);
       data.subscription.unsubscribe();
     };
   }, []);

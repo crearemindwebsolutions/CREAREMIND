@@ -98,23 +98,32 @@ function InternWorkspaceGate() {
     }
 
     let isMounted = true;
+    const verifyTimer = window.setTimeout(() => {
+      if (isMounted) setIsVerifying(false);
+    }, 4000);
+
     Promise.all([
       getUserRoleAsync(user.email),
       fetchUsersFromCloud(),
     ])
       .then(([role, users]) => {
         if (isMounted) {
+          window.clearTimeout(verifyTimer);
           setCloudRole(role);
           setCachedUsers(users);
           setIsVerifying(false);
         }
       })
       .catch(() => {
-        if (isMounted) setIsVerifying(false);
+        if (isMounted) {
+          window.clearTimeout(verifyTimer);
+          setIsVerifying(false);
+        }
       });
 
     return () => {
       isMounted = false;
+      window.clearTimeout(verifyTimer);
     };
   }, [user?.email, ready]);
 
