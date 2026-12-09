@@ -25,6 +25,8 @@ import {
   AlertTriangle,
   MessageSquare,
   FileText,
+  Filter,
+  RotateCcw,
 } from "lucide-react";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
 import { getLocalIsoDate } from "@/lib/date-time";
@@ -204,6 +206,18 @@ export function AdminInternsView({
   const [taskDesc, setTaskDesc] = useState("");
   const [taskDeliverables, setTaskDeliverables] = useState("");
 
+  // Assign Task Modal Intern Filters
+  const [taskModalSearch, setTaskModalSearch] = useState("");
+  const [taskModalDomainFilter, setTaskModalDomainFilter] = useState("ALL");
+  const [taskModalStatusFilter, setTaskModalStatusFilter] = useState<"ALL" | "ACTIVE" | "SUSPENDED">("ALL");
+  const [taskModalDomainTypeFilter, setTaskModalDomainTypeFilter] = useState<"ALL" | "SINGLE" | "MULTI">("ALL");
+  const [taskModalTaskFilter, setTaskModalTaskFilter] = useState<
+    "ALL" | "NO_TASKS" | "ACTIVE" | "PENDING_REVIEW" | "ALL_COMPLETED"
+  >("ALL");
+  const [taskModalAttendanceFilter, setTaskModalAttendanceFilter] = useState<"ALL" | "PRESENT" | "ABSENT">("ALL");
+  const [taskModalProfileFilter, setTaskModalProfileFilter] = useState<"ALL" | "COMPLETE" | "INCOMPLETE">("ALL");
+  const [taskModalSelectionFilter, setTaskModalSelectionFilter] = useState<"ALL" | "SELECTED" | "UNSELECTED">("ALL");
+
   // Review Form State
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
@@ -352,6 +366,14 @@ export function AdminInternsView({
     setTaskTitle("");
     setTaskProject("Creare Mind");
     setTaskPriority("Medium");
+    setTaskModalSearch("");
+    setTaskModalDomainFilter("ALL");
+    setTaskModalStatusFilter("ALL");
+    setTaskModalDomainTypeFilter("ALL");
+    setTaskModalTaskFilter("ALL");
+    setTaskModalAttendanceFilter("ALL");
+    setTaskModalProfileFilter("ALL");
+    setTaskModalSelectionFilter("ALL");
     setTaskDesc("");
     setTaskDeliverables("");
     setShowTaskModal(true);
@@ -624,6 +646,143 @@ export function AdminInternsView({
     }
     return true;
   });
+
+  const domainCountByEmail = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of rosterProfiles) {
+      counts.set(p.emailLower, (counts.get(p.emailLower) || 0) + 1);
+    }
+    return counts;
+  }, [rosterProfiles]);
+
+  const assignModalDomainOptions = useMemo(() => {
+    return Array.from(new Set(rosterProfiles.map((p) => p.account.domain).filter(Boolean))).sort((a, b) =>
+      a.localeCompare(b)
+    );
+  }, [rosterProfiles]);
+
+  const hasActiveAssignModalFilters =
+    taskModalSearch.trim() !== "" ||
+    taskModalDomainFilter !== "ALL" ||
+    taskModalStatusFilter !== "ALL" ||
+    taskModalDomainTypeFilter !== "ALL" ||
+    taskModalTaskFilter !== "ALL" ||
+    taskModalAttendanceFilter !== "ALL" ||
+    taskModalProfileFilter !== "ALL" ||
+    taskModalSelectionFilter !== "ALL";
+
+  const resetAssignModalFilters = () => {
+    setTaskModalSearch("");
+    setTaskModalDomainFilter("ALL");
+    setTaskModalStatusFilter("ALL");
+    setTaskModalDomainTypeFilter("ALL");
+    setTaskModalTaskFilter("ALL");
+    setTaskModalAttendanceFilter("ALL");
+    setTaskModalProfileFilter("ALL");
+    setTaskModalSelectionFilter("ALL");
+  };
+
+  const filteredAssignProfiles = useMemo(() => {
+    const q = taskModalSearch.trim().toLowerCase();
+    return rosterProfiles.filter((p) => {
+      const domLower = p.account.domain.trim().toLowerCase();
+      const prof = internProfiles[p.emailLower];
+
+      if (q) {
+        const hay = [
+          p.displayName,
+          p.emailLower,
+          p.account.domain,
+          p.account.internId,
+          p.intern.internDetails?.college || "",
+          prof?.college || "",
+          Array.isArray(prof?.skills) ? prof.skills.join(" ") : "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      if (taskModalDomainFilter !== "ALL" && p.account.domain !== taskModalDomainFilter) {
+        return false;
+      }
+
+      const isSuspended = panelConfig.suspendedEmails.includes(p.emailLower);
+      if (taskModalStatusFilter === "ACTIVE" && isSuspended) return false;
+      if (taskModalStatusFilter === "SUSPENDED" && !isSuspended) return false;
+
+      const domCount = domainCountByEmail.get(p.emailLower) || 1;
+      if (taskModalDomainTypeFilter === "SINGLE" && domCount > 1) return false;
+      if (taskModalDomainTypeFilter === "MULTI" && domCount < 2) return false;
+
+      if (taskModalTaskFilter !== "ALL") {
+        const pTasks = tasks.filter(
+          (t) =>
+            t.assignedTo === p.emailLower &&
+            (!t.domain || t.domain.trim().toLowerCase() === domLower)
+        );
+        if (taskModalTaskFilter === "NO_TASKS" && pTasks.length > 0) return false;
+        if (
+          taskModalTaskFilter === "ACTIVE" &&
+          !pTasks.some((t) => t.status !== "Completed")
+        ) {
+          return false;
+        }
+        if (
+          taskModalTaskFilter === "PENDING_REVIEW" &&
+          !pTasks.some((t) => t.status === "Under Review")
+        ) {
+          return false;
+        }
+        if (
+          taskModalTaskFilter === "ALL_COMPLETED" &&
+          (pTasks.length === 0 || pTasks.some((t) => t.status !== "Completed"))
+        ) {
+          return false;
+        }
+      }
+
+      if (taskModalAttendanceFilter !== "ALL") {
+        const todayAtt = attendance.find(
+          (a) => a.email === p.emailLower && a.date === todayIso
+        );
+        const isPresent = todayAtt?.status === "present";
+        if (taskModalAttendanceFilter === "PRESENT" && !isPresent) return false;
+        if (taskModalAttendanceFilter === "ABSENT" && isPresent) return false;
+      }
+
+      if (taskModalProfileFilter !== "ALL") {
+        const hasDp = Boolean(prof?.avatarDataUrl);
+        const hasBioOrSkills = Boolean(prof?.bio?.trim() || (prof?.skills && prof.skills.length > 0));
+        const isComplete = hasDp && hasBioOrSkills;
+        if (taskModalProfileFilter === "COMPLETE" && !isComplete) return false;
+        if (taskModalProfileFilter === "INCOMPLETE" && isComplete) return false;
+      }
+
+      const isSelected = taskTargets.includes(p.key);
+      if (taskModalSelectionFilter === "SELECTED" && !isSelected) return false;
+      if (taskModalSelectionFilter === "UNSELECTED" && isSelected) return false;
+
+      return true;
+    });
+  }, [
+    rosterProfiles,
+    internProfiles,
+    taskModalSearch,
+    taskModalDomainFilter,
+    taskModalStatusFilter,
+    taskModalDomainTypeFilter,
+    taskModalTaskFilter,
+    taskModalAttendanceFilter,
+    taskModalProfileFilter,
+    taskModalSelectionFilter,
+    panelConfig.suspendedEmails,
+    domainCountByEmail,
+    tasks,
+    attendance,
+    todayIso,
+    taskTargets,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -1527,29 +1686,197 @@ export function AdminInternsView({
 
       {/* MODAL: ASSIGN TASK */}
       {showTaskModal && (
-        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain">
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overscroll-contain">
           <form
             onSubmit={handleAssignTasks}
-            className="w-full max-w-lg rounded-2xl bg-white border border-neutral-200 shadow-2xl flex flex-col max-h-[88vh] overflow-hidden"
+            className="w-full max-w-4xl rounded-2xl bg-white border border-neutral-200 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden"
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-100 shrink-0">
-              <h3 className="text-base font-bold text-neutral-900">Assign Task to Intern(s)</h3>
-              <button type="button" onClick={() => setShowTaskModal(false)} className="text-neutral-400 hover:text-neutral-700 cursor-pointer">
+              <div>
+                <h3 className="text-base font-bold text-neutral-900">Assign Task to Intern(s)</h3>
+                <p className="text-[11px] text-neutral-500 mt-0.5">
+                  Filter interns by domain, status, task load, attendance, or profile completion, then select recipients.
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowTaskModal(false)} className="text-neutral-400 hover:text-neutral-700 cursor-pointer p-1">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-4 space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-neutral-700">Target Interns</label>
+            <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-5 space-y-5">
+              <div className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Filter className="h-3.5 w-3.5 text-neutral-500" />
+                    <label className="text-xs font-bold text-neutral-800">
+                      Target Interns ({taskTargets.length} selected · {filteredAssignProfiles.length} of {rosterProfiles.length} shown)
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {hasActiveAssignModalFilters && (
+                      <button
+                        type="button"
+                        onClick={resetAssignModalFilters}
+                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-600 hover:bg-neutral-100 cursor-pointer"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Reset Filters
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const filteredKeys = filteredAssignProfiles.map((p) => p.key);
+                        setTaskTargets(filteredKeys);
+                      }}
+                      disabled={filteredAssignProfiles.length === 0}
+                      className="rounded-lg bg-neutral-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-neutral-800 disabled:opacity-40 cursor-pointer"
+                    >
+                      Select Filtered ({filteredAssignProfiles.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const filteredSet = new Set(filteredAssignProfiles.map((p) => p.key));
+                        setTaskTargets((prev) => prev.filter((k) => !filteredSet.has(k)));
+                      }}
+                      disabled={filteredAssignProfiles.length === 0}
+                      className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 cursor-pointer"
+                    >
+                      Deselect Filtered
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTaskTargets(rosterProfiles.map((p) => p.key))}
+                      className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTaskTargets([])}
+                      className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                    >
+                      Clear All
+                    </button>
+                  </div>
+                </div>
+
+                {/* All Filter Controls */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  <div className="relative sm:col-span-2 lg:col-span-2">
+                    <Search className="h-3.5 w-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={taskModalSearch}
+                      onChange={(e) => setTaskModalSearch(e.target.value)}
+                      placeholder="Search name, email, domain, Intern ID, college, skills..."
+                      className="w-full rounded-lg border border-neutral-200 bg-white pl-8 pr-3 py-1.5 text-xs text-neutral-800 placeholder:text-neutral-400"
+                    />
+                  </div>
+
+                  <select
+                    value={taskModalDomainFilter}
+                    onChange={(e) => setTaskModalDomainFilter(e.target.value)}
+                    aria-label="Filter by Domain"
+                    className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700"
+                  >
+                    <option value="ALL">All Domains ({assignModalDomainOptions.length})</option>
+                    {assignModalDomainOptions.map((dom) => (
+                      <option key={dom} value={dom}>
+                        {dom}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={taskModalStatusFilter}
+                    onChange={(e) => setTaskModalStatusFilter(e.target.value as any)}
+                    aria-label="Filter by Account Status"
+                    className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700"
+                  >
+                    <option value="ALL">All Account Status</option>
+                    <option value="ACTIVE">Active Accounts</option>
+                    <option value="SUSPENDED">On Hold / Suspended</option>
+                  </select>
+
+                  <select
+                    value={taskModalDomainTypeFilter}
+                    onChange={(e) => setTaskModalDomainTypeFilter(e.target.value as any)}
+                    aria-label="Filter by Domain Count"
+                    className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700"
+                  >
+                    <option value="ALL">Single &amp; Multi-Domain</option>
+                    <option value="SINGLE">Single-Domain Only</option>
+                    <option value="MULTI">Multi-Domain (2+)</option>
+                  </select>
+
+                  <select
+                    value={taskModalTaskFilter}
+                    onChange={(e) => setTaskModalTaskFilter(e.target.value as any)}
+                    aria-label="Filter by Task Load"
+                    className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700"
+                  >
+                    <option value="ALL">All Task Loads</option>
+                    <option value="NO_TASKS">No Tasks Assigned</option>
+                    <option value="ACTIVE">Has Active Tasks</option>
+                    <option value="PENDING_REVIEW">Has Pending Review</option>
+                    <option value="ALL_COMPLETED">All Tasks Completed</option>
+                  </select>
+
+                  <select
+                    value={taskModalAttendanceFilter}
+                    onChange={(e) => setTaskModalAttendanceFilter(e.target.value as any)}
+                    aria-label="Filter by Attendance Today"
+                    className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700"
+                  >
+                    <option value="ALL">All Attendance (Today)</option>
+                    <option value="PRESENT">Checked In Today</option>
+                    <option value="ABSENT">Not Checked In Today</option>
+                  </select>
+
+                  <select
+                    value={taskModalProfileFilter}
+                    onChange={(e) => setTaskModalProfileFilter(e.target.value as any)}
+                    aria-label="Filter by Profile Completion"
+                    className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700"
+                  >
+                    <option value="ALL">All Profile Status</option>
+                    <option value="COMPLETE">Profile Complete (DP + Info)</option>
+                    <option value="INCOMPLETE">Incomplete Profile</option>
+                  </select>
+
+                  <select
+                    value={taskModalSelectionFilter}
+                    onChange={(e) => setTaskModalSelectionFilter(e.target.value as any)}
+                    aria-label="Filter by Selection"
+                    className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700 sm:col-span-2 lg:col-span-4"
+                  >
+                    <option value="ALL">Show Selected &amp; Unselected</option>
+                    <option value="SELECTED">Selected Only ({taskTargets.length})</option>
+                    <option value="UNSELECTED">Unselected Only</option>
+                  </select>
+                </div>
+
                 {interns.length === 0 ? (
                   <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200 flex items-center gap-1.5">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     No interns appointed yet. Appoint an intern in User Management first.
                   </p>
+                ) : filteredAssignProfiles.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-neutral-300 bg-white p-4 text-center text-xs text-neutral-500">
+                    No interns match the current filters.{" "}
+                    <button
+                      type="button"
+                      onClick={resetAssignModalFilters}
+                      className="font-semibold text-neutral-900 underline cursor-pointer"
+                    >
+                      Reset filters
+                    </button>
+                  </div>
                 ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {rosterProfiles.map((p) => {
+                  <div className="flex flex-wrap gap-1.5 max-h-52 overflow-y-auto overscroll-contain pr-1 pt-1">
+                    {filteredAssignProfiles.map((p) => {
                       const selected = taskTargets.includes(p.key);
                       return (
                         <button
@@ -1560,10 +1887,10 @@ export function AdminInternsView({
                               selected ? prev.filter((x) => x !== p.key) : [...prev, p.key]
                             )
                           }
-                          className={`rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
+                          className={`rounded-lg px-2.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
                             selected
                               ? "bg-neutral-900 text-white border-neutral-900"
-                              : "bg-white text-neutral-700 border-neutral-200"
+                              : "bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400"
                           }`}
                         >
                           {p.displayName} ({p.account.domain})
