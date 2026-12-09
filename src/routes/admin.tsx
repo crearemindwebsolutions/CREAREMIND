@@ -35,6 +35,7 @@ import {
   Users,
   UserPlus,
   UserCheck,
+  CalendarCheck2,
   Download,
   Key,
   Edit3,
@@ -147,6 +148,7 @@ import { AdminManageDomainsView } from "@/components/admin/AdminManageDomainsVie
 import { AdminOfferLettersView } from "@/components/admin/AdminOfferLettersView";
 import { AdminApprovedInternsView } from "@/components/admin/AdminApprovedInternsView";
 import { AdminInternTeamsView } from "@/components/admin/AdminInternTeamsView";
+import { AdminInternAttendanceView } from "@/components/admin/AdminInternAttendanceView";
 import {
   fetchInternTeamsFromCloud,
   getStoredInternTeams,
@@ -226,6 +228,7 @@ type AdminTab =
   | "internApplications"
   | "approvedInterns"
   | "internTeams"
+  | "internAttendance"
   | "manageDomains"
   | "offerLetters"
   | "invoices"
@@ -1254,6 +1257,7 @@ function AdminPage() {
         { id: "internApplications", label: "Intern Applications", icon: UserPlus, count: applicationsList.filter((a) => a.status === "Pending Review").length },
         { id: "approvedInterns", label: "Approved Interns", icon: UserCheck, count: offerLettersList.filter((o) => !o.isDeleted && o.status !== "revoked" && Boolean(o.acceptedByIntern)).length },
         { id: "internTeams", label: "Intern Teams", icon: Users, count: teamsList.length },
+        { id: "internAttendance", label: "Intern Attendance", icon: CalendarCheck2 },
         { id: "manageDomains", label: "Manage Domain", icon: Layers, count: managedDomainsList.length },
         { id: "offerLetters", label: "Offer Letters", icon: Mail, count: offerLettersList.length },
         { id: "invoices", label: "Quotations & Invoices", icon: Receipt, count: invoicesList.length },
@@ -1684,6 +1688,13 @@ function AdminPage() {
               onTeamsChange={(next) => setTeamsList(next)}
               offerLetters={offerLettersList}
               adminEmail={user?.email || "admin@crearemind.in"}
+            />
+          )}
+
+          {activeTab === "internAttendance" && (
+            <AdminInternAttendanceView
+              users={usersList}
+              offerLetters={offerLettersList}
             />
           )}
 

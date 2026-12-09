@@ -1,0 +1,379 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  CalendarCheck2,
+  Download,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Users,
+  Clock,
+} from "lucide-react";
+import { toast } from "sonner";
+import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
+import { supabasePublic } from "@/lib/supabase-public";
+import type { CloudAttendanceDay } from "@/lib/intern-cloud";
+import type { ManagedUser } from "@/lib/admin-users";
+import type { OfferLetterRecord } from "@/lib/offer-letters";
+import { getLocalIsoDate } from "@/lib/date-time";
+
+interface AdminInternAttendanceViewProps {
+  users: ManagedUser[];
+  offerLetters: OfferLetterRecord[];
+}
+
+function dedupeAttendance(rows: CloudAttendanceDay[]): CloudAttendanceDay[] {
+  const seen = new Set<string>();
+  const out: CloudAttendanceDay[] = [];
+  for (const row of rows) {
+    if (!row || row.isDeleted || !row.email || !row.date) continue;
+    const key = `${row.email.trim().toLowerCase()}__${(row.domain || "").trim().toLowerCase()}__${row.date}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      ...row,
+      email: row.email.trim().toLowerCase(),
+    });
+  }
+  return out.sort((a, b) => {
+    const dateCmp = b.date.localeCompare(a.date);
+    if (dateCmp !== 0) return dateCmp;
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
+}
+
+export function AdminInternAttendanceView({
+  users,
+  offerLetters,
+}: AdminInternAttendanceViewProps) {
+  const todayIso = getLocalIsoDate();
+  const [records, setRecords] = useState<CloudAttendanceDay[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState<string>(todayIso);
+  const [domainFilter, setDomainFilter] = useState("ALL");
+
+  const nameLookup = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const o of offerLetters) {
+      const em = (o.candidateEmail || "").trim().toLowerCase();
+      if (em && o.candidateName && !map.has(em)) {
+        map.set(em, o.candidateName);
+      }
+    }
+    for (const u of users) {
+      const em = (u.email || "").trim().toLowerCase();
+      if (em && u.name && !map.has(em)) {
+        map.set(em, u.name);
+      }
+    }
+    return map;
+  }, [users, offerLetters]);
+
+  const fetchAttendance = useCallback(async (showToast = false) => {
+    try {
+      const { data, error } = await supabasePublic
+        .from("media")
+        .select("url, created_at")
+        .eq("resource_type", "intern_attendance")
+        .order("created_at", { ascending: false });
+
+      if (!error && Array.isArray(data)) {
+        const parsed: CloudAttendanceDay[] = [];
+        for (const row of data) {
+          if (!row?.url) continue;
+          try {
+            const obj = JSON.parse(row.url) as CloudAttendanceDay;
+            if (obj?.email && obj?.date) parsed.push(obj);
+          } catch {}
+        }
+        setRecords(dedupeAttendance(parsed));
+        if (showToast) toast.success(`Synced ${parsed.length} attendance record(s)`);
+      }
+    } catch {
+      if (showToast) toast.error("Failed to sync intern attendance");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAttendance(false);
+    const channel = supabasePublic
+      .channel("admin_intern_attendance_live")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "media",
+          filter: "resource_type=eq.intern_attendance",
+        },
+        (payload) => {
+          const rec = payload.new as { url?: string } | undefined;
+          if (!rec?.url) {
+            fetchAttendance(false);
+            return;
+          }
+          try {
+            const parsed = JSON.parse(rec.url) as CloudAttendanceDay;
+            if (parsed?.email && parsed?.date) {
+              setRecords((prev) => dedupeAttendance([parsed, ...prev]));
+            }
+          } catch {
+            fetchAttendance(false);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabasePublic.removeChannel(channel);
+    };
+  }, [fetchAttendance]);
+
+  const presentTodayCount = useMemo(
+    () => records.filter((r) => r.date === todayIso && r.status === "present").length,
+    [records, todayIso]
+  );
+
+  const domains = useMemo(
+    () => Array.from(new Set(records.map((r) => r.domain).filter(Boolean) as string[])).sort(),
+    [records]
+  );
+
+  const dates = useMemo(
+    () => Array.from(new Set([todayIso, ...records.map((r) => r.date).filter(Boolean)])).sort((a, b) => b.localeCompare(a)),
+    [records, todayIso]
+  );
+
+  const uniqueInternCount = useMemo(
+    () => new Set(records.map((r) => r.email)).size,
+    [records]
+  );
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return records.filter((r) => {
+      if (dateFilter !== "ALL" && r.date !== dateFilter) return false;
+      if (domainFilter !== "ALL" && (r.domain || "") !== domainFilter) return false;
+      if (!q) return true;
+      const internName = nameLookup.get(r.email) || "";
+      return (
+        r.email.toLowerCase().includes(q) ||
+        internName.toLowerCase().includes(q) ||
+        (r.domain || "").toLowerCase().includes(q)
+      );
+    });
+  }, [records, dateFilter, domainFilter, search, nameLookup]);
+
+  const handleExportCsv = () => {
+    if (filtered.length === 0) return;
+    const headers = ["Name", "Email", "Domain", "Date", "Check-In Time", "Status"];
+    const rows = filtered.map((r) =>
+      [
+        nameLookup.get(r.email) || r.email.split("@")[0],
+        r.email,
+        r.domain || "General",
+        r.date,
+        r.checkIn || "",
+        r.status === "present" ? "Present" : r.status,
+      ]
+        .map((v) => `"${String(v || "").replace(/"/g, '""')}"`)
+        .join(",")
+    );
+    const csv = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
+    const link = document.createElement("a");
+    link.href = encodeURI(csv);
+    link.download = `creare-mind-intern-attendance-${getLocalIsoDate()}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Exported Intern Attendance to CSV");
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700 mb-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            LIVE DAILY CHECK-INS
+          </div>
+          <div className="mt-1">
+            <FernlyRiseTitle text="Intern Attendance" />
+          </div>
+          <p className="text-xs text-neutral-500 mt-0.5">
+            Live daily attendance marked by interns via single check-in.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => {
+              setRefreshing(true);
+              fetchAttendance(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-2 text-xs font-semibold text-white hover:bg-neutral-800 disabled:opacity-40 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-emerald-700">
+            Present Today
+          </p>
+          <p className="text-2xl font-bold text-emerald-700 mt-1">{presentTodayCount}</p>
+        </div>
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
+            Total Check-Ins
+          </p>
+          <p className="text-2xl font-bold text-neutral-900 mt-1">{records.length}</p>
+        </div>
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
+            Active Domains
+          </p>
+          <p className="text-2xl font-bold text-neutral-900 mt-1">{domains.length}</p>
+        </div>
+        <div className="rounded-xl border border-neutral-200 bg-white p-4">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">
+            Unique Interns
+          </p>
+          <p className="text-2xl font-bold text-neutral-900 mt-1">{uniqueInternCount}</p>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by intern name, email, or domain..."
+            className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+          />
+        </div>
+        <select
+          aria-label="Filter attendance by date"
+          value={dateFilter}
+          onChange={(e) => setDateFilter(e.target.value)}
+          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+        >
+          <option value={todayIso}>Today ({todayIso})</option>
+          <option value="ALL">All Dates ({records.length})</option>
+          {dates
+            .filter((d) => d !== todayIso)
+            .map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+        </select>
+        <select
+          aria-label="Filter attendance by domain"
+          value={domainFilter}
+          onChange={(e) => setDomainFilter(e.target.value)}
+          className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
+        >
+          <option value="ALL">All Domains ({domains.length})</option>
+          {domains.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Attendance Table */}
+      <div className="rounded-2xl border border-neutral-200 bg-white shadow-xs overflow-hidden">
+        {loading ? (
+          <div className="p-12 text-center text-xs text-neutral-500">
+            Loading live intern attendance...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="p-12 text-center">
+            <CalendarCheck2 className="h-9 w-9 text-neutral-300 mx-auto mb-2.5" />
+            <p className="text-sm font-semibold text-neutral-800">No attendance check-ins yet</p>
+            <p className="text-xs text-neutral-500 mt-1">
+              When an intern clicks Check In Now, their Present record will appear here live.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-neutral-200 bg-neutral-50/70 text-neutral-500 font-mono text-[10px] uppercase">
+                <tr>
+                  <th className="py-3 px-4">Intern</th>
+                  <th className="py-3 px-4">Domain</th>
+                  <th className="py-3 px-4">Date</th>
+                  <th className="py-3 px-4">Check-In Time</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Verification</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100">
+                {filtered.map((row, idx) => {
+                  const name = nameLookup.get(row.email) || row.email.split("@")[0];
+                  return (
+                    <tr key={`${row.email}-${row.domain || ""}-${row.date}-${idx}`} className="hover:bg-neutral-50">
+                      <td className="py-3 px-4">
+                        <p className="font-semibold text-neutral-900">{name}</p>
+                        <p className="text-[11px] text-neutral-500 font-mono">{row.email}</p>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex items-center rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700">
+                          {row.domain || "General"}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-neutral-700">{row.date}</td>
+                      <td className="py-3 px-4 font-mono text-neutral-700">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3 w-3 text-neutral-400" />
+                          {row.checkIn || "—"}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700 border border-emerald-200">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          Present
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                          Verified
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

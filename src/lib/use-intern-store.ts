@@ -478,33 +478,35 @@ export function useInternStore(options?: UseInternStoreOptions) {
   const todayRecord = attendance.find((a) => a.date === todayIso);
 
   const [isCheckedIn, setIsCheckedIn] = useState<boolean>(() => {
-    if (todayRecord) {
-      return Boolean(todayRecord.checkIn && (!todayRecord.checkOut || todayRecord.checkOut === "Pending"));
-    }
-    return getFromStorage("isCheckedIn", false);
+    return Boolean(todayRecord?.checkIn);
   });
 
   const [checkInTime, setCheckInTime] = useState<string>(() => {
-    if (todayRecord?.checkIn) return todayRecord.checkIn;
-    return getFromStorage("checkInTime", "");
+    return todayRecord?.checkIn || "";
   });
 
   const [checkOutTime, setCheckOutTime] = useState<string>(() => {
-    if (todayRecord?.checkOut && todayRecord.checkOut !== "Pending") return todayRecord.checkOut;
-    return getFromStorage("checkOutTime", "");
+    return "";
   });
 
   // Sync derived check-in state whenever cloud attendance updates
   useEffect(() => {
-    if (todayRecord) {
-      const active = Boolean(todayRecord.checkIn && (!todayRecord.checkOut || todayRecord.checkOut === "Pending"));
-      setIsCheckedIn(active);
-      if (todayRecord.checkIn) setCheckInTime(todayRecord.checkIn);
-      if (todayRecord.checkOut && todayRecord.checkOut !== "Pending") {
-        setCheckOutTime(todayRecord.checkOut);
-      }
+    if (todayRecord?.checkIn) {
+      setIsCheckedIn(true);
+      setCheckInTime(todayRecord.checkIn);
+      setCheckOutTime("");
+      saveToStorage("isCheckedIn", true);
+      saveToStorage("checkInTime", todayRecord.checkIn);
+      saveToStorage("checkOutTime", "");
+    } else {
+      setIsCheckedIn(false);
+      setCheckInTime("");
+      setCheckOutTime("");
+      saveToStorage("isCheckedIn", false);
+      saveToStorage("checkInTime", "");
+      saveToStorage("checkOutTime", "");
     }
-  }, [todayRecord?.checkIn, todayRecord?.checkOut]);
+  }, [todayRecord?.date, todayRecord?.checkIn]);
 
   const addActivity = (act: ActivityItem) => {
     setActivitiesState((prev) => {
@@ -644,91 +646,65 @@ export function useInternStore(options?: UseInternStoreOptions) {
       return;
     }
     if (!panelConfig.allowSelfCheckIn) {
-      toast.error("Self check-in / check-out is currently disabled by the administrator.");
+      toast.error("Self check-in is currently disabled by the administrator.");
       return;
     }
+    const currentToday = getTodayIstIsoDate();
+    if (isCheckedIn || attendance.some((a) => a.date === currentToday && a.checkIn)) {
+      toast.info("You have already checked in for today.");
+      return;
+    }
+
     const nowStr = new Date().toLocaleTimeString("en-US", {
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
     });
-    const currentToday = getTodayIstIsoDate();
 
-    if (isCheckedIn) {
-      setIsCheckedIn(false);
-      setCheckOutTime(nowStr);
-      saveToStorage("isCheckedIn", false);
-      saveToStorage("checkOutTime", nowStr);
+    setIsCheckedIn(true);
+    setCheckInTime(nowStr);
+    setCheckOutTime("");
+    saveToStorage("isCheckedIn", true);
+    saveToStorage("checkInTime", nowStr);
+    saveToStorage("checkOutTime", "");
 
-      const updatedRow: AttendanceDay = {
-        date: currentToday,
-        status: "present",
-        checkIn: checkInTime || "09:00 AM",
-        checkOut: nowStr,
-        totalHours: "Shift Completed",
-      };
+    const updatedRow: AttendanceDay = {
+      date: currentToday,
+      status: "present",
+      checkIn: nowStr,
+      checkOut: "Single Check-In",
+      totalHours: "Present",
+    };
 
-      setAttendanceState((prev) => {
-        const existingIndex = prev.findIndex((a) => a.date === currentToday);
-        const next =
-          existingIndex >= 0
-            ? prev.map((row, idx) => (idx === existingIndex ? updatedRow : row))
-            : [updatedRow, ...prev];
-        saveToStorage("attendance", next);
-        return next;
-      });
+    setAttendanceState((prev) => {
+      const existingIndex = prev.findIndex((a) => a.date === currentToday);
+      const next =
+        existingIndex >= 0
+          ? prev.map((row, idx) => (idx === existingIndex ? updatedRow : row))
+          : [updatedRow, ...prev];
+      saveToStorage("attendance", next);
+      return next;
+    });
 
-      if (currentEmail) {
-        saveCloudAttendance({ ...updatedRow, email: currentEmail, domain: activeDomainLabel }).catch(() => {});
-      }
-
-      addActivity({
-        id: "ACT-" + Date.now(),
-        title: "Checked Out of Daily Shift",
-        type: "project_updated",
-        timestamp: "Just now",
-        detail: `Shift concluded at ${nowStr}.`,
+    if (currentEmail) {
+      saveCloudAttendance({ ...updatedRow, email: currentEmail, domain: activeDomainLabel }).then((ok) => {
+        if (!ok) {
+          toast.error("Failed to sync check-in to cloud.");
+        } else {
+          toast.success(`Attendance marked Present at ${nowStr}`);
+        }
       });
     } else {
-      setIsCheckedIn(true);
-      setCheckInTime(nowStr);
-      setCheckOutTime("");
-      saveToStorage("isCheckedIn", true);
-      saveToStorage("checkInTime", nowStr);
-      saveToStorage("checkOutTime", "");
-
-      const updatedRow: AttendanceDay = {
-        date: currentToday,
-        status: "present",
-        checkIn: nowStr,
-        checkOut: "Pending",
-        totalHours: "Active",
-      };
-
-      setAttendanceState((prev) => {
-        const existingIndex = prev.findIndex((a) => a.date === currentToday);
-        const next =
-          existingIndex >= 0
-            ? prev.map((row, idx) => (idx === existingIndex ? updatedRow : row))
-            : [updatedRow, ...prev];
-        saveToStorage("attendance", next);
-        return next;
-      });
-
-      if (currentEmail) {
-        saveCloudAttendance({ ...updatedRow, email: currentEmail, domain: activeDomainLabel }).then((ok) => {
-          if (!ok) toast.error("Failed to sync check-in to cloud.");
-        });
-      }
-
-      addActivity({
-        id: "ACT-" + Date.now(),
-        title: "Checked In to Daily Shift",
-        type: "project_updated",
-        timestamp: "Just now",
-        detail: `Attendance marked: Present at ${nowStr}.`,
-      });
+      toast.success(`Attendance marked Present at ${nowStr}`);
     }
+
+    addActivity({
+      id: "ACT-" + Date.now(),
+      title: "Marked Daily Attendance",
+      type: "project_updated",
+      timestamp: "Just now",
+      detail: `Attendance marked: Present at ${nowStr}.`,
+    });
   };
 
   const submitLeaveRequest = async (input: { date: string; reason: string }) => {
