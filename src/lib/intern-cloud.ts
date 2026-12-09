@@ -167,7 +167,7 @@ export interface InternWorkspaceSnapshot {
   panelConfig: InternPanelConfig;
 }
 
-const INTERN_RESOURCE_TYPES = [
+const INTERN_CORE_RESOURCE_TYPES = [
   "intern_task",
   "intern_project",
   "intern_schedule",
@@ -176,9 +176,13 @@ const INTERN_RESOURCE_TYPES = [
   "intern_attendance",
   "intern_resource",
   "intern_leave",
-  "intern_activity",
   "intern_profile",
   "intern_panel_config",
+] as const;
+
+const INTERN_RESOURCE_TYPES = [
+  ...INTERN_CORE_RESOURCE_TYPES,
+  "intern_activity",
 ] as const;
 
 type InternResourceType = (typeof INTERN_RESOURCE_TYPES)[number];
@@ -218,7 +222,7 @@ async function upsertMediaRecord(
   }
 }
 
-const SNAPSHOT_CACHE_TTL_MS = 20_000;
+const SNAPSHOT_CACHE_TTL_MS = 60_000;
 let inFlightSnapshot: Promise<InternWorkspaceSnapshot> | null = null;
 let cachedSnapshotResult: { data: InternWorkspaceSnapshot; at: number } | null = null;
 
@@ -264,16 +268,37 @@ export async function fetchInternWorkspaceSnapshot(force = false): Promise<Inter
     };
 
     try {
-      const { data, error } = await supabasePublic
+      const { data: coreData, error } = await supabasePublic
         .from("media")
         .select("resource_type, url, created_at")
-        .in("resource_type", [...INTERN_RESOURCE_TYPES])
+        .in("resource_type", [...INTERN_CORE_RESOURCE_TYPES])
         .order("created_at", { ascending: false });
 
-    if (error || !Array.isArray(data)) {
-      cachedSnapshotResult = { data: snapshot, at: Date.now() };
-      return snapshot;
-    }
+      if (error || !Array.isArray(coreData)) {
+        cachedSnapshotResult = { data: snapshot, at: Date.now() };
+        return snapshot;
+      }
+
+      // Fetch only the 100 most recent activity rows separately so 7,500+ historical
+      // activity logs don't bloat egress or crowd out core workspace records.
+      let activityRows: typeof coreData = [];
+      try {
+        const actQuery = supabasePublic
+          .from("media")
+          .select("resource_type, url, created_at")
+          .eq("resource_type", "intern_activity")
+          .order("created_at", { ascending: false });
+        const actRes = typeof (actQuery as any).limit === "function"
+          ? await (actQuery as any).limit(100)
+          : await actQuery;
+        if (!actRes?.error && Array.isArray(actRes?.data)) {
+          activityRows = actRes.data;
+        }
+      } catch {
+        // Ignore if minimal mock doesn't support separate activity query
+      }
+
+      const data = [...coreData, ...activityRows];
 
     const rawTasks: CloudInternTask[] = [];
     const rawProjects: CloudInternProject[] = [];

@@ -388,30 +388,53 @@ export function useInternStore(options?: UseInternStoreOptions) {
     if (!currentEmail) return;
     refreshFromCloud();
 
-    // Real-time WebSocket subscription for instant updates from Admin Panel (debounced)
+    // Real-time WebSocket subscription filtered per-intern & announcements only (prevents N*M broadcast egress)
     let realtimeTimer: number | null = null;
+    const handleRealtimeEvent = (payload: { new?: unknown }) => {
+      const rec = payload.new as { resource_type?: string; original_filename?: string } | undefined;
+      if (!rec?.resource_type?.startsWith("intern_")) return;
+      if (rec.resource_type === "intern_activity") return;
+      const fn = (rec.original_filename || "").trim().toLowerCase();
+      const isGlobalType =
+        rec.resource_type === "intern_announcement" ||
+        rec.resource_type === "intern_resource" ||
+        rec.resource_type === "intern_panel_config";
+      const isForMe =
+        isGlobalType ||
+        fn === currentEmail ||
+        fn === "all" ||
+        fn === "global";
+      if (!isForMe) return;
+      if (realtimeTimer) window.clearTimeout(realtimeTimer);
+      realtimeTimer = window.setTimeout(() => refreshFromCloud(), 2500);
+    };
+
+    const safeKey = currentEmail.replace(/[^a-z0-9]/g, "_");
     const channel = supabasePublic
-      .channel(`intern_workspace_sync_${currentEmail.replace(/[^a-z0-9]/g, "_")}`)
+      .channel(`intern_workspace_sync_${safeKey}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "media" },
-        (payload) => {
-          const rec = payload.new as { resource_type?: string; original_filename?: string } | undefined;
-          if (!rec?.resource_type?.startsWith("intern_")) return;
-          const fn = (rec.original_filename || "").trim().toLowerCase();
-          const isGlobalType =
-            rec.resource_type === "intern_announcement" ||
-            rec.resource_type === "intern_resource" ||
-            rec.resource_type === "intern_panel_config";
-          const isForMe =
-            isGlobalType ||
-            fn === currentEmail ||
-            fn === "all" ||
-            fn === "global";
-          if (!isForMe) return;
-          if (realtimeTimer) window.clearTimeout(realtimeTimer);
-          realtimeTimer = window.setTimeout(() => refreshFromCloud(), 2500);
-        }
+        {
+          event: "*",
+          schema: "public",
+          table: "media",
+          filter: `original_filename=eq.${currentEmail}`,
+        },
+        handleRealtimeEvent
+      )
+      .subscribe();
+
+    const announcementsChannel = supabasePublic
+      .channel(`intern_announcements_sync_${safeKey}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "media",
+          filter: "resource_type=eq.intern_announcement",
+        },
+        handleRealtimeEvent
       )
       .subscribe();
 
@@ -435,17 +458,18 @@ export function useInternStore(options?: UseInternStoreOptions) {
     window.addEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
     window.addEventListener("storage", onStorageUpdate);
 
-    // Light 3-minute fallback poll only while tab is visible (realtime handles live updates)
+    // Light 10-minute fallback poll only while tab is visible (realtime handles live updates)
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       refreshFromCloud();
-    }, 180000);
+    }, 600000);
     return () => {
       if (realtimeTimer) window.clearTimeout(realtimeTimer);
       window.removeEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
       window.removeEventListener("storage", onStorageUpdate);
       clearInterval(interval);
       supabasePublic.removeChannel(channel);
+      supabasePublic.removeChannel(announcementsChannel);
     };
   }, [currentEmail, refreshFromCloud]);
 
