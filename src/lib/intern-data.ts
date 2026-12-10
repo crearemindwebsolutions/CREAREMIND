@@ -549,3 +549,17 @@ export const INITIAL_RESOURCES: ResourceItem[] = [
     url: "#",
   },
 ];
+
+/** Normalize task deliverables from array or delimited string into a clean string list. */
+export function normalizeTaskDeliverables(deliverables: unknown): string[] {
+  if (Array.isArray(deliverables)) {
+    return deliverables.map((d) => String(d || "").trim()).filter(Boolean);
+  }
+  if (typeof deliverables === "string") {
+    return deliverables
+      .split(/\r?\n|;|,/)
+      .map((d) => d.trim())
+      .filter(Boolean);
+  }
+  return [];
+}

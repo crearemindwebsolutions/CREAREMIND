@@ -19,7 +19,7 @@ import {
   MessageSquare,
   Sparkles,
 } from "lucide-react";
-import type { InternTask } from "@/lib/intern-data";
+import { normalizeTaskDeliverables, type InternTask } from "@/lib/intern-data";
 
 interface InternTasksViewProps {
   tasks: InternTask[];
@@ -252,6 +252,27 @@ export function InternTasksView({
                       <p className="mt-1 text-[11px] text-neutral-500">
                         <span className="font-mono text-neutral-400">{task.id}</span> · {task.project}
                       </p>
+                      {(() => {
+                        const delivs = normalizeTaskDeliverables(task.deliverables);
+                        if (delivs.length === 0) return null;
+                        return (
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            {delivs.slice(0, 3).map((d, i) => (
+                              <span
+                                key={i}
+                                className="rounded-md bg-neutral-100 border border-neutral-200/80 px-2 py-0.5 text-[10px] font-medium text-neutral-700"
+                              >
+                                {d}
+                              </span>
+                            ))}
+                            {delivs.length > 3 && (
+                              <span className="rounded-md bg-neutral-50 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500">
+                                +{delivs.length - 3} more
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-neutral-100">
@@ -335,6 +356,15 @@ export function InternTasksView({
                           <p className="mt-0.5 font-semibold text-neutral-900 group-hover:text-neutral-600 transition-colors line-clamp-1">
                             {task.title}
                           </p>
+                          {(() => {
+                            const delivs = normalizeTaskDeliverables(task.deliverables);
+                            if (delivs.length === 0) return null;
+                            return (
+                              <p className="mt-0.5 text-[10.5px] text-neutral-500 line-clamp-1">
+                                Deliverables: {delivs.join(" · ")}
+                              </p>
+                            );
+                          })()}
                         </td>
 
                         <td className="py-3.5 px-4 text-neutral-600 font-medium max-w-[180px] truncate">
@@ -432,6 +462,27 @@ export function InternTasksView({
                   <div className="mt-3 text-[11px] text-neutral-500 font-medium truncate">
                     Project: <span className="text-neutral-700">{task.project}</span>
                   </div>
+                  {(() => {
+                    const delivs = normalizeTaskDeliverables(task.deliverables);
+                    if (delivs.length === 0) return null;
+                    return (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {delivs.slice(0, 3).map((d, i) => (
+                          <span
+                            key={i}
+                            className="rounded-md bg-neutral-100 border border-neutral-200/80 px-1.5 py-0.5 text-[10px] font-medium text-neutral-700"
+                          >
+                            {d}
+                          </span>
+                        ))}
+                        {delivs.length > 3 && (
+                          <span className="text-[10px] text-neutral-400 font-medium">
+                            +{delivs.length - 3}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-neutral-100 flex items-center justify-between">

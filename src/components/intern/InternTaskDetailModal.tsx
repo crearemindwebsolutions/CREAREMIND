@@ -23,7 +23,7 @@ import {
   fetchCloudTaskImage,
   uploadSubmissionDocumentToStorage,
 } from "@/lib/intern-cloud";
-import type { InternTask, SubmittedDeliverableFile } from "@/lib/intern-data";
+import { normalizeTaskDeliverables, type InternTask, type SubmittedDeliverableFile } from "@/lib/intern-data";
 import { toast } from "sonner";
 
 function TaskImageBriefSection({ task }: { task: InternTask }) {
@@ -362,24 +362,31 @@ export function InternTaskDetailModal({
               </div>
 
               {/* Deliverables Checklist */}
-              {task.deliverables && task.deliverables.length > 0 && (
-                <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-2.5">
-                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 font-mono">
-                    Required Deliverables
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {task.deliverables.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-start gap-2 rounded-lg border border-neutral-200/70 bg-neutral-50/70 p-2.5"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                        <span className="text-xs font-medium text-neutral-800">{item}</span>
-                      </div>
-                    ))}
+              {(() => {
+                const deliverablesList = normalizeTaskDeliverables(task.deliverables);
+                const displayDeliverables =
+                  deliverablesList.length > 0
+                    ? deliverablesList
+                    : ["Completed implementation", "Submission notes"];
+                return (
+                  <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-2.5">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 font-mono">
+                      Required Deliverables ({displayDeliverables.length})
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {displayDeliverables.map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="flex items-start gap-2 rounded-lg border border-neutral-200/70 bg-neutral-50/70 p-2.5"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                          <span className="text-xs font-medium text-neutral-800">{item}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Reference Documents (excluding duplicate task image entry) */}
               {task.attachments &&
