@@ -91,7 +91,7 @@ export function AdminInternTeamsView({
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      const live = await fetchInternTeamsFromCloud();
+      const live = await fetchInternTeamsFromCloud(true);
       onTeamsChange(live);
       toast.success(`Synced ${live.length} intern team(s)`);
     } catch {

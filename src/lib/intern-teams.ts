@@ -77,28 +77,30 @@ export async function fetchInternTeamsFromCloud(force = false): Promise<InternTe
 
       const seen = new Set<string>();
       const deleted = new Set(getLocalDeletedIds(DELETED_TEAMS_KEY));
-      const list: InternTeam[] = [];
+      const candidates: InternTeam[] = [];
 
       if (!error && Array.isArray(data)) {
         for (const row of data) {
           if (!row.url) continue;
           try {
             const parsed = JSON.parse(row.url) as InternTeam;
-            if (parsed?.id && !seen.has(parsed.id)) {
+            if (!parsed?.id) continue;
+            if (parsed.isDeleted) {
+              deleted.add(parsed.id);
+              addLocalDeletedId(DELETED_TEAMS_KEY, parsed.id);
+              continue;
+            }
+            if (!seen.has(parsed.id)) {
               seen.add(parsed.id);
-              if (parsed.isDeleted) {
-                deleted.add(parsed.id);
-                continue;
-              }
-              if (!deleted.has(parsed.id)) {
-                list.push(parsed);
-              }
+              candidates.push(parsed);
             }
           } catch {
             // Ignore malformed team JSON
           }
         }
       }
+
+      const list = candidates.filter((t) => !deleted.has(t.id));
 
       const sorted = list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
       saveStoredInternTeams(sorted);
@@ -146,12 +148,18 @@ export async function saveInternTeamToCloud(team: InternTeam): Promise<InternTea
   return updated;
 }
 
-export async function deleteInternTeamFromCloud(teamId: string): Promise<void> {
+export function markInternTeamDeletedLocally(teamId: string): void {
   cachedTeamsResult = null;
   const cleanId = teamId.trim();
+  if (!cleanId) return;
   addLocalDeletedId(DELETED_TEAMS_KEY, cleanId);
   const current = getStoredInternTeams().filter((t) => t.id !== cleanId);
   saveStoredInternTeams(current);
+}
+
+export async function deleteInternTeamFromCloud(teamId: string): Promise<void> {
+  const cleanId = teamId.trim();
+  markInternTeamDeletedLocally(cleanId);
   await deleteCloudMediaRecord(supabasePublic, {
     publicId: `CREARE_TEAM_${cleanId}`,
     resourceType: "intern_team",

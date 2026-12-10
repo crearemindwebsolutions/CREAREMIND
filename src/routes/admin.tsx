@@ -154,6 +154,7 @@ import { AdminRewardsView } from "@/components/admin/AdminRewardsView";
 import {
   fetchInternTeamsFromCloud,
   getStoredInternTeams,
+  markInternTeamDeletedLocally,
   type InternTeam,
 } from "@/lib/intern-teams";
 import {
@@ -376,7 +377,7 @@ function AdminPage() {
     fetchApplicationsFromCloud().then((apps) => setApplicationsList(apps)).catch(() => {});
     fetchManagedDomainsFromCloud().then((doms) => setManagedDomainsList(doms)).catch(() => {});
     fetchOfferLettersFromCloud().then((offers) => setOfferLettersList(offers)).catch(() => {});
-    fetchInternTeamsFromCloud().then((teams) => setTeamsList(teams)).catch(() => {});
+    fetchInternTeamsFromCloud(true).then((teams) => setTeamsList(teams)).catch(() => {});
 
     // 2. Realtime WebSocket listener on public.media table
     const realtimeChannel = supabasePublic
@@ -385,6 +386,26 @@ function AdminPage() {
         "postgres_changes",
         { event: "*", schema: "public", table: "media" },
         (payload) => {
+          if (payload.eventType === "DELETE") {
+            const oldRecord = payload.old as any;
+            if (oldRecord?.resource_type === "intern_team") {
+              let deletedId = "";
+              if (oldRecord.url) {
+                try {
+                  deletedId = String(JSON.parse(oldRecord.url)?.id || "");
+                } catch {}
+              }
+              if (!deletedId && typeof oldRecord.public_id === "string" && oldRecord.public_id.startsWith("CREARE_TEAM_")) {
+                deletedId = oldRecord.public_id.replace("CREARE_TEAM_", "").split("__DEL_")[0];
+              }
+              if (deletedId) {
+                markInternTeamDeletedLocally(deletedId);
+                setTeamsList((prev) => prev.filter((t) => t.id !== deletedId));
+              }
+            }
+            return;
+          }
+
           const record = payload.new as any;
           if (!record) return;
 
@@ -447,6 +468,7 @@ function AdminPage() {
               const parsed = JSON.parse(record.url) as InternTeam;
               if (parsed && parsed.id) {
                 if (parsed.isDeleted) {
+                  markInternTeamDeletedLocally(parsed.id);
                   setTeamsList((prev) => prev.filter((t) => t.id !== parsed.id));
                 } else {
                   setTeamsList((prev) => [parsed, ...prev.filter((t) => t.id !== parsed.id)]);
