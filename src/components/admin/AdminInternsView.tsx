@@ -44,7 +44,7 @@ import { recordAdminLog } from "@/lib/admin-logs";
 import { supabasePublic } from "@/lib/supabase-public";
 import {
   extractTaskImagesFromZip,
-  scanAndCompressTaskImage,
+  scanTaskImageBatch,
   type ScannedTaskImageResult,
 } from "@/lib/task-image-scanner";
 import {
@@ -524,12 +524,9 @@ export function AdminInternsView({
       }
 
       setImageScanProgress({ done: 0, total: files.length });
-      const scanned: ScannedTaskImageResult[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const res = await scanAndCompressTaskImage(files[i], i + imageTasks.length);
-        scanned.push(res);
-        setImageScanProgress({ done: i + 1, total: files.length });
-      }
+      const scanned = await scanTaskImageBatch(files, imageTasks.length, (done, total) => {
+        setImageScanProgress({ done, total });
+      });
       setImageTasks((prev) => [...prev, ...scanned]);
       const detectedCount = scanned.filter((item) => Boolean(item.taskCode)).length;
       toast.success(

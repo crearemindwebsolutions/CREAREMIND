@@ -7,13 +7,29 @@ export function extractTaskCodeFromText(text: string): string {
   return `${match[1].toUpperCase()}-${match[2]}`;
 }
 
+const BOILERPLATE_LINE_RE =
+  /^(creare\s*mind|assessment|individual\s*assignment|technical\s*assessment|mandatory\s*requirements|three[- ]day|acceptance\s*checks|suggested\s*tools|difficulty|objective|deliverables|task\s*id|domain)/i;
+
+const DOMAIN_HEADING_RE =
+  /^(generative\s*ai|ui\s*\/?\s*ux(\s*design)?|web\s*development|frontend(\s*development)?|backend(\s*development)?|fullstack(\s*development)?|flutter(\s*development)?|mobile\s*app(\s*development)?|ai\s*automations?)$/i;
+
 export function extractTaskTitleFromOcr(text: string, taskCode: string): string {
   if (!text) return "";
   const lines = text
     .split(/\r?\n/)
     .map((line) => line.replace(/[|_~]+/g, " ").replace(/\s+/g, " ").trim())
-    .filter((line) => line.length >= 4);
+    .filter((line) => line.length >= 3);
 
+  const isUsefulTitleLine = (line: string) => {
+    if (!line || line.length < 3 || line.length > 90) return false;
+    if (BOILERPLATE_LINE_RE.test(line)) return false;
+    if (/^assessment\b.*\bindividual\s*assignment\b/i.test(line)) return false;
+    // Skip full paragraph sentences
+    if (line.endsWith(".") && line.split(" ").length > 9) return false;
+    return true;
+  };
+
+  let startIdx = 0;
   if (taskCode) {
     const codeLineIdx = lines.findIndex((line) =>
       line.toUpperCase().replace(/[_ ]+/g, "-").includes(taskCode)
@@ -21,18 +37,27 @@ export function extractTaskTitleFromOcr(text: string, taskCode: string): string 
     if (codeLineIdx >= 0) {
       const sameLineRest = lines[codeLineIdx]
         .replace(TASK_CODE_REGEX, "")
-        .replace(/^[:\-\s·•]+/, "")
+        .replace(/\b(assessment|individual\s*assignment)\b/gi, "")
+        .replace(/^[:\-\s·•|]+|[:\-\s·•|]+$/g, "")
         .trim();
-      if (sameLineRest.length >= 4 && !/^(creare\s*mind|task|id|difficulty|domain)/i.test(sameLineRest)) {
+      if (isUsefulTitleLine(sameLineRest) && !DOMAIN_HEADING_RE.test(sameLineRest)) {
         return sameLineRest.slice(0, 80);
       }
-      const nextLine = lines[codeLineIdx + 1];
-      if (nextLine && nextLine.length >= 4 && !/^(creare\s*mind|difficulty|objective|deliverables)/i.test(nextLine)) {
-        return nextLine.slice(0, 80);
-      }
+      startIdx = codeLineIdx + 1;
     }
   }
-  return "";
+
+  let domainFallback = "";
+  for (let i = startIdx; i < Math.min(lines.length, startIdx + 5); i++) {
+    const candidate = lines[i];
+    if (!isUsefulTitleLine(candidate)) continue;
+    if (DOMAIN_HEADING_RE.test(candidate)) {
+      if (!domainFallback) domainFallback = candidate;
+      continue;
+    }
+    return candidate.slice(0, 80);
+  }
+  return domainFallback.slice(0, 80);
 }
 
 function loadImageElement(file: File): Promise<HTMLImageElement> {
@@ -80,10 +105,10 @@ export async function compressTaskImageFile(
     dataUrl = canvas.toDataURL("image/jpeg", quality);
   }
 
-  // Prepare an upscaled high-contrast header crop (top 45%) for fast & accurate OCR of Task ID
+  // Prepare an upscaled header crop (top 24%) for fast & accurate OCR of Task ID + Title
   const headerCanvas = document.createElement("canvas");
-  const cropH = Math.max(1, Math.round(img.height * 0.45));
-  const ocrScale = img.width < 1200 ? 1200 / img.width : 1;
+  const cropH = Math.max(1, Math.round(img.height * 0.24));
+  const ocrScale = img.width < 1100 ? 1100 / img.width : 1;
   headerCanvas.width = Math.max(1, Math.round(img.width * ocrScale));
   headerCanvas.height = Math.max(1, Math.round(cropH * ocrScale));
   const hCtx = headerCanvas.getContext("2d");
@@ -107,7 +132,8 @@ export interface ScannedTaskImageResult {
 
 export async function scanAndCompressTaskImage(
   file: File,
-  indexOffset = 0
+  indexOffset = 0,
+  sharedWorker?: { recognize: (img: HTMLCanvasElement) => Promise<{ data?: { text?: string } }> }
 ): Promise<ScannedTaskImageResult> {
   const fromFilename = extractTaskCodeFromText(file.name.replace(/\.[^.]+$/, ""));
   const { dataUrl, headerCanvas } = await compressTaskImageFile(file);
@@ -116,19 +142,29 @@ export async function scanAndCompressTaskImage(
   let suggestedTitle = "";
   let scanSource: "filename" | "ocr" | "manual" = fromFilename ? "filename" : "manual";
 
-  if (!taskCode && headerCanvas && typeof window !== "undefined") {
+  if (headerCanvas && typeof window !== "undefined") {
     try {
-      const tesseract = await import("tesseract.js");
-      const result = await tesseract.recognize(headerCanvas, "eng");
-      const ocrText = result?.data?.text || "";
+      let ocrText = "";
+      if (sharedWorker) {
+        const result = await sharedWorker.recognize(headerCanvas);
+        ocrText = result?.data?.text || "";
+      } else {
+        const tesseract = await import("tesseract.js");
+        const result = await tesseract.recognize(headerCanvas, "eng");
+        ocrText = result?.data?.text || "";
+      }
+
       const ocrCode = extractTaskCodeFromText(ocrText);
-      if (ocrCode) {
+      if (!taskCode && ocrCode) {
         taskCode = ocrCode;
-        suggestedTitle = extractTaskTitleFromOcr(ocrText, ocrCode);
         scanSource = "ocr";
       }
+      const ocrTitle = extractTaskTitleFromOcr(ocrText, taskCode || ocrCode);
+      if (ocrTitle) {
+        suggestedTitle = ocrTitle;
+      }
     } catch {
-      // OCR unavailable or failed — admin can still fill Task ID manually
+      // OCR unavailable or failed — admin can still fill Task ID/Title manually
     }
   }
 
@@ -147,6 +183,40 @@ export async function scanAndCompressTaskImage(
     suggestedTitle,
     scanSource,
   };
+}
+
+export async function scanTaskImageBatch(
+  files: File[],
+  indexStart = 0,
+  onProgress?: (done: number, total: number) => void
+): Promise<ScannedTaskImageResult[]> {
+  let worker: Awaited<ReturnType<typeof import("tesseract.js")["createWorker"]>> | null = null;
+  if (typeof window !== "undefined" && files.length > 0) {
+    try {
+      const { createWorker } = await import("tesseract.js");
+      worker = await createWorker("eng");
+    } catch {
+      worker = null;
+    }
+  }
+
+  const results: ScannedTaskImageResult[] = [];
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const res = await scanAndCompressTaskImage(
+        files[i],
+        indexStart + i,
+        worker ?? undefined
+      );
+      results.push(res);
+      onProgress?.(i + 1, files.length);
+    }
+  } finally {
+    if (worker) {
+      await worker.terminate().catch(() => {});
+    }
+  }
+  return results;
 }
 
 const ZIP_IMAGE_EXT_MIME: Record<string, string> = {

@@ -18,7 +18,6 @@ import {
   FileText,
   MessageSquare,
   Sparkles,
-  Image as ImageIcon,
 } from "lucide-react";
 import type { InternTask } from "@/lib/intern-data";
 
@@ -249,12 +248,6 @@ export function InternTasksView({
                             <span className="font-mono text-[10.5px] font-semibold text-neutral-400">
                               {task.id}
                             </span>
-                            {(task.taskImageId || task.taskImageUrl) && (
-                              <span className="inline-flex items-center gap-0.5 rounded bg-violet-50 border border-violet-200 px-1.5 py-0.2 text-[9px] font-semibold text-violet-700">
-                                <ImageIcon className="h-2.5 w-2.5" />
-                                Image Brief
-                              </span>
-                            )}
                             {task.submission && (
                               <span className="rounded bg-emerald-50 px-1 py-0.2 text-[9px] font-semibold text-emerald-700 border border-emerald-200">
                                 Submitted
@@ -341,12 +334,6 @@ export function InternTasksView({
                         </span>
                       )}
                       <span className="font-mono text-neutral-400 font-semibold truncate">{task.id}</span>
-                      {(task.taskImageId || task.taskImageUrl) && (
-                        <span className="inline-flex items-center gap-0.5 rounded bg-violet-50 border border-violet-200 px-1.5 py-0.2 text-[9px] font-semibold text-violet-700 shrink-0">
-                          <ImageIcon className="h-2.5 w-2.5" />
-                          Image
-                        </span>
-                      )}
                     </div>
                     <span
                       className={`rounded border px-2 py-0.5 text-[9.5px] font-semibold shrink-0 ${priorityColor}`}
