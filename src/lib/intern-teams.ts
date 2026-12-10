@@ -76,7 +76,8 @@ export async function fetchInternTeamsFromCloud(force = false): Promise<InternTe
         .order("created_at", { ascending: false });
 
       const seen = new Set<string>();
-      const deleted = new Set(getLocalDeletedIds(DELETED_TEAMS_KEY));
+      const localDeleted = new Set(getLocalDeletedIds(DELETED_TEAMS_KEY));
+      const cloudDeleted = new Set<string>();
       const candidates: InternTeam[] = [];
 
       if (!error && Array.isArray(data)) {
@@ -86,7 +87,7 @@ export async function fetchInternTeamsFromCloud(force = false): Promise<InternTe
             const parsed = JSON.parse(row.url) as InternTeam;
             if (!parsed?.id) continue;
             if (parsed.isDeleted) {
-              deleted.add(parsed.id);
+              cloudDeleted.add(parsed.id);
               addLocalDeletedId(DELETED_TEAMS_KEY, parsed.id);
               continue;
             }
@@ -100,7 +101,20 @@ export async function fetchInternTeamsFromCloud(force = false): Promise<InternTe
         }
       }
 
-      const list = candidates.filter((t) => !deleted.has(t.id));
+      // Self-heal: if a team was deleted locally before cloud tombstone sync existed,
+      // push its tombstone to cloud now so other admins also stop seeing it.
+      for (const t of candidates) {
+        if (localDeleted.has(t.id) && !cloudDeleted.has(t.id)) {
+          void deleteCloudMediaRecord(supabasePublic, {
+            publicId: `CREARE_TEAM_${t.id}`,
+            resourceType: "intern_team",
+            payload: { id: t.id, isDeleted: true, deletedAt: Date.now() },
+            deletedFilename: `deleted-team-${t.id}`,
+          });
+        }
+      }
+
+      const list = candidates.filter((t) => !localDeleted.has(t.id) && !cloudDeleted.has(t.id));
 
       const sorted = list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
       saveStoredInternTeams(sorted);
