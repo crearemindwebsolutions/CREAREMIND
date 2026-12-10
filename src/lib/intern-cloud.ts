@@ -650,7 +650,10 @@ export function getMissedAttendanceDates(
 
 export async function saveCloudAttendance(day: CloudAttendanceDay): Promise<boolean> {
   const cleanEmail = day.email.trim().toLowerCase();
-  const key = `CREARE_INTERN_ATT_${cleanEmail.replace(/[^a-z0-9]/g, "_")}_${day.date}`;
+  const cleanDomain = (day.domain || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "_");
+  const key = cleanDomain
+    ? `CREARE_INTERN_ATT_${cleanEmail.replace(/[^a-z0-9]/g, "_")}__${cleanDomain}_${day.date}`
+    : `CREARE_INTERN_ATT_${cleanEmail.replace(/[^a-z0-9]/g, "_")}_${day.date}`;
   return upsertMediaRecord("intern_attendance", key, cleanEmail, {
     ...day,
     email: cleanEmail,

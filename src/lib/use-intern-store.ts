@@ -361,9 +361,10 @@ export function useInternStore(options?: UseInternStoreOptions) {
         return merged;
       });
 
-      // Attendance: strictly isolated per (email, domain); auto-mark missed past days as Absent
+      // Attendance: isolated per (email, domain) while allowing legacy records without domain;
+      // auto-mark missed past days as Absent and keep local today check-in if cloud sync is in flight
       const baseAttendance = snap.attendance
-        .filter((a) => a.email === currentEmail && matchesDomain(a.domain))
+        .filter((a) => a.email === currentEmail && (!a.domain || matchesDomain(a.domain)))
         .sort((a, b) => b.date.localeCompare(a.date));
 
       const todayStr = getTodayIstIsoDate();
@@ -385,11 +386,38 @@ export function useInternStore(options?: UseInternStoreOptions) {
         }).catch(() => {});
       }
 
-      const myAttendance = [...baseAttendance, ...absentRows].sort((a, b) =>
+      // Preserve a locally recorded present check-in for today if cloud snapshot doesn't have it yet
+      const localStoredAtt = getFromStorage<AttendanceDay[]>("attendance", []);
+      const localTodayPresent = localStoredAtt.find(
+        (a) => a.date === todayStr && a.status === "present"
+      );
+      const cloudTodayRow = baseAttendance.find((a) => a.date === todayStr);
+
+      const mergedList = [...baseAttendance, ...absentRows];
+      if (!cloudTodayRow && localTodayPresent) {
+        mergedList.unshift(localTodayPresent);
+      }
+
+      const myAttendance = mergedList.sort((a, b) =>
         b.date.localeCompare(a.date)
       );
       setAttendanceState(myAttendance);
       saveToStorage("attendance", myAttendance);
+
+      const todayPresent = myAttendance.find(
+        (a) => a.date === todayStr && a.status === "present"
+      );
+      if (todayPresent) {
+        setIsCheckedIn(true);
+        setCheckInTime(todayPresent.checkIn || "");
+        saveToStorage("isCheckedIn", true);
+        saveToStorage("checkInTime", todayPresent.checkIn || "");
+      } else {
+        setIsCheckedIn(false);
+        setCheckInTime("");
+        saveToStorage("isCheckedIn", false);
+        saveToStorage("checkInTime", "");
+      }
 
       // Resources & Panel Config
       setResourcesState(snap.resources);
@@ -737,6 +765,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     }
 
     const nowStr = new Date().toLocaleTimeString("en-US", {
+      timeZone: "Asia/Kolkata",
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
