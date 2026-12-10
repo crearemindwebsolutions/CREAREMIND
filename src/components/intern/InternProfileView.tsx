@@ -542,9 +542,16 @@ export function InternProfileView({
                   </button>
                 )}
               </div>
-              <h2 className="mt-1 text-xl sm:text-2xl font-bold text-neutral-900">
-                {formData.name || profile.name}
-              </h2>
+              <div className="mt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                <h2 className="text-xl sm:text-2xl font-bold text-neutral-900">
+                  {formData.name || profile.name}
+                </h2>
+                {Boolean(displayOffer.acceptedByIntern) && missingLabels.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                    Missing: {missingLabels.join(", ")}
+                  </span>
+                )}
+              </div>
               <p className="text-xs sm:text-sm font-medium text-neutral-600">
                 {formData.headline || profile.role}
               </p>
