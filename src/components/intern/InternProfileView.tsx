@@ -43,6 +43,7 @@ import { FernlyRiseTitle } from "./fernly-theme";
 interface InternProfileViewProps {
   profile: InternProfile;
   onUpdateProfile: (updated: Partial<InternProfile>) => void;
+  onOfferAccepted?: (offer: OfferLetterRecord) => void;
 }
 
 const INPUT_CLASS =
@@ -163,12 +164,15 @@ function SectionHeader({
 export function InternProfileView({
   profile,
   onUpdateProfile,
+  onOfferAccepted,
 }: InternProfileViewProps) {
   const [formData, setFormData] = useState<ProfileFormFields>(() => buildInitialForm(profile));
   const [skills, setSkills] = useState<string[]>(profile.skills || []);
   const [newSkill, setNewSkill] = useState("");
   const [isSaved, setIsSaved] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const dirtyFieldsRef = useRef<Set<keyof ProfileFormFields>>(new Set());
+  const skillsDirtyRef = useRef(false);
   const [uploadingResume, setUploadingResume] = useState(false);
   const [resumeError, setResumeError] = useState("");
   const [verifyingAvatar, setVerifyingAvatar] = useState(false);
@@ -256,6 +260,7 @@ export function InternProfileView({
       );
       if (updated) {
         setActiveOffer(updated);
+        onOfferAccepted?.(updated);
         toast.success("Offer letter accepted! All your profile details are now saved in Approved Interns.");
       }
     } catch {
@@ -266,13 +271,29 @@ export function InternProfileView({
   };
 
   useEffect(() => {
+    const incoming = buildInitialForm(profile);
     if (!isDirty) {
-      setFormData(buildInitialForm(profile));
+      setFormData(incoming);
       setSkills(profile.skills || []);
+      return;
+    }
+    // Merge any non-empty cloud fields the user hasn't touched yet so slow cloud loads never get overwritten
+    setFormData((prev) => {
+      const merged = { ...prev };
+      for (const key of Object.keys(incoming) as Array<keyof ProfileFormFields>) {
+        if (!dirtyFieldsRef.current.has(key) && incoming[key]) {
+          merged[key] = incoming[key];
+        }
+      }
+      return merged;
+    });
+    if (!skillsDirtyRef.current && profile.skills?.length) {
+      setSkills(profile.skills);
     }
   }, [profile, isDirty]);
 
   const updateField = <K extends keyof ProfileFormFields>(key: K, value: ProfileFormFields[K]) => {
+    dirtyFieldsRef.current.add(key);
     setIsDirty(true);
     setFormData((prev) => ({ ...prev, [key]: value }));
   };
@@ -399,12 +420,14 @@ export function InternProfileView({
   const handleAddSkill = (skillToAdd: string) => {
     const trimmed = skillToAdd.trim();
     if (trimmed && !skills.includes(trimmed)) {
+      skillsDirtyRef.current = true;
       setIsDirty(true);
       setSkills((prev) => [...prev, trimmed]);
     }
   };
 
   const handleRemoveSkill = (skillToRemove: string) => {
+    skillsDirtyRef.current = true;
     setIsDirty(true);
     setSkills((prev) => prev.filter((s) => s !== skillToRemove));
   };
@@ -423,16 +446,26 @@ export function InternProfileView({
   useEffect(() => {
     if (!isDirty) return;
     const timer = window.setTimeout(() => {
-      onUpdateProfileRef.current({
-        ...formData,
-        college: formData.institutionName.trim() || profile.college,
-        skills,
-      });
+      const patch: Partial<InternProfile> = {};
+      for (const key of dirtyFieldsRef.current) {
+        (patch as any)[key] = formData[key];
+        if (key === "institutionName" && formData.institutionName.trim()) {
+          patch.college = formData.institutionName.trim();
+        }
+      }
+      if (skillsDirtyRef.current) {
+        patch.skills = skills;
+      }
+      if (Object.keys(patch).length > 0) {
+        onUpdateProfileRef.current(patch);
+      }
+      dirtyFieldsRef.current.clear();
+      skillsDirtyRef.current = false;
       setIsDirty(false);
       setIsSaved(true);
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [formData, skills, isDirty, profile.college]);
+  }, [formData, skills, isDirty]);
 
   useEffect(() => {
     if (!isSaved) return;
@@ -442,14 +475,20 @@ export function InternProfileView({
 
   useEffect(() => {
     return () => {
-      if (latestStateRef.current.isDirty) {
-        onUpdateProfileRef.current({
-          ...latestStateRef.current.formData,
-          college:
-            latestStateRef.current.formData.institutionName.trim() ||
-            latestStateRef.current.college,
-          skills: latestStateRef.current.skills,
-        });
+      if (latestStateRef.current.isDirty && (dirtyFieldsRef.current.size > 0 || skillsDirtyRef.current)) {
+        const patch: Partial<InternProfile> = {};
+        for (const key of dirtyFieldsRef.current) {
+          (patch as any)[key] = latestStateRef.current.formData[key];
+          if (key === "institutionName" && latestStateRef.current.formData.institutionName.trim()) {
+            patch.college = latestStateRef.current.formData.institutionName.trim();
+          }
+        }
+        if (skillsDirtyRef.current) {
+          patch.skills = latestStateRef.current.skills;
+        }
+        if (Object.keys(patch).length > 0) {
+          onUpdateProfileRef.current(patch);
+        }
       }
     };
   }, []);

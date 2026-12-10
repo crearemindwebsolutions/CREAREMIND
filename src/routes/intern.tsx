@@ -114,7 +114,7 @@ function InternWorkspaceGate() {
     let isMounted = true;
     const verifyTimer = window.setTimeout(() => {
       if (isMounted) setIsVerifying(false);
-    }, 5000);
+    }, 12000);
 
     getUserRoleAsync(user.email)
       .then((role) => {
@@ -874,6 +874,12 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
             <InternProfileView
               profile={store.profile}
               onUpdateProfile={store.updateProfile}
+              onOfferAccepted={(updated) => {
+                setOfferLetters((prev) => [
+                  updated,
+                  ...prev.filter((o) => o.id !== updated.id),
+                ]);
+              }}
             />
           )}
 

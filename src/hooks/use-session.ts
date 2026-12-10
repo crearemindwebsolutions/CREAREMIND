@@ -60,7 +60,7 @@ export function useSession(options?: UseSessionOptions) {
 
     const safetyTimer = window.setTimeout(() => {
       if (active) setReady(true);
-    }, 4000);
+    }, 10000);
 
     supabase.auth
       .getSession()

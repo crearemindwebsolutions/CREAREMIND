@@ -265,18 +265,49 @@ export function useInternStore(options?: UseInternStoreOptions) {
         directCloudProf ||
         snap.profiles[profKey] ||
         snap.profiles[currentEmail];
-      if (cloudProf) {
+      if (cloudProf && Date.now() - lastLocalWriteAtRef.current > 4000) {
         setProfileState((prev) => {
+          const pick = <T extends string | undefined>(cloudVal: T, prevVal: T): T =>
+            (typeof cloudVal === "string" && cloudVal.trim() ? cloudVal : prevVal) as T;
           const merged: InternProfile = {
             ...prev,
             ...cloudProf,
-            name: cloudProf.name || prev.name,
-            phone: cloudProf.phone || prev.phone,
-            bio: cloudProf.bio ?? prev.bio,
-            githubUrl: cloudProf.githubUrl ?? prev.githubUrl,
-            linkedinUrl: cloudProf.linkedinUrl ?? prev.linkedinUrl,
-            portfolioUrl: cloudProf.portfolioUrl ?? prev.portfolioUrl,
-            emergencyContact: cloudProf.emergencyContact ?? prev.emergencyContact,
+            name: pick(cloudProf.name, prev.name),
+            phone: pick(cloudProf.phone, prev.phone),
+            avatarUrl: pick(cloudProf.avatarUrl, prev.avatarUrl),
+            headline: pick(cloudProf.headline, prev.headline),
+            dateOfBirth: pick(cloudProf.dateOfBirth, prev.dateOfBirth),
+            gender: pick(cloudProf.gender, prev.gender),
+            languages: pick(cloudProf.languages, prev.languages),
+            bio: pick(cloudProf.bio, prev.bio),
+            city: pick(cloudProf.city, prev.city),
+            state: pick(cloudProf.state, prev.state),
+            country: pick(cloudProf.country, prev.country),
+            pincode: pick(cloudProf.pincode, prev.pincode),
+            address: pick(cloudProf.address, prev.address),
+            institutionName: pick(cloudProf.institutionName, prev.institutionName),
+            college: pick(cloudProf.college, prev.college),
+            degree: pick(cloudProf.degree, prev.degree),
+            specialization: pick(cloudProf.specialization, prev.specialization),
+            academicYear: pick(cloudProf.academicYear, prev.academicYear),
+            graduationYear: pick(cloudProf.graduationYear, prev.graduationYear),
+            cgpa: pick(cloudProf.cgpa, prev.cgpa),
+            workModePreference: pick(cloudProf.workModePreference, prev.workModePreference),
+            availabilityHours: pick(cloudProf.availabilityHours, prev.availabilityHours),
+            deviceSpec: pick(cloudProf.deviceSpec, prev.deviceSpec),
+            internetStatus: pick(cloudProf.internetStatus, prev.internetStatus),
+            tshirtSize: pick(cloudProf.tshirtSize, prev.tshirtSize),
+            resumeUrl: pick(cloudProf.resumeUrl, prev.resumeUrl),
+            resumeFilename: pick(cloudProf.resumeFilename, prev.resumeFilename),
+            githubUrl: pick(cloudProf.githubUrl, prev.githubUrl),
+            linkedinUrl: pick(cloudProf.linkedinUrl, prev.linkedinUrl),
+            portfolioUrl: pick(cloudProf.portfolioUrl, prev.portfolioUrl),
+            tools: pick(cloudProf.tools, prev.tools),
+            certifications: pick(cloudProf.certifications, prev.certifications),
+            featuredProjectTitle: pick(cloudProf.featuredProjectTitle, prev.featuredProjectTitle),
+            featuredProjectUrl: pick(cloudProf.featuredProjectUrl, prev.featuredProjectUrl),
+            featuredProjectDesc: pick(cloudProf.featuredProjectDesc, prev.featuredProjectDesc),
+            emergencyContact: pick(cloudProf.emergencyContact, prev.emergencyContact),
             skills: cloudProf.skills?.length ? cloudProf.skills : prev.skills,
             email: prev.email || cloudProf.email,
             id: prev.id,
@@ -629,6 +660,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
       toast.info("Read-only preview mode: changes cannot be saved.");
       return;
     }
+    lastLocalWriteAtRef.current = Date.now();
     setProfileState((prev) => {
       const next = { ...prev, ...updated };
       saveToStorage("profile", next);
