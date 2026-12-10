@@ -455,3 +455,62 @@ export async function handleGcpStorageRequest(
     return jsonResponse({ data: null, error: { message } }, 500);
   }
 }
+
+let presenceTableEnsured = false;
+
+export async function handleGcpPresenceRequest(
+  request: Request,
+  env?: EnvMap
+): Promise<Response> {
+  const pool = getCloudSqlPool(env);
+  if (!pool) {
+    return jsonResponse({ users: [] });
+  }
+
+  try {
+    if (!presenceTableEnsured) {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS public.live_presence (
+          session_key text PRIMARY KEY,
+          payload jsonb NOT NULL,
+          last_seen timestamptz NOT NULL DEFAULT now()
+        );
+        CREATE INDEX IF NOT EXISTS live_presence_last_seen_idx ON public.live_presence (last_seen DESC);
+      `);
+      presenceTableEnsured = true;
+    }
+
+    if (request.method === "POST") {
+      const body = (await request.json().catch(() => ({}))) as {
+        action?: "heartbeat" | "leave";
+        key?: string;
+        user?: Record<string, unknown>;
+      };
+      const key = String(body.key || "").trim();
+      if (body.action === "leave" && key) {
+        await pool.query(`DELETE FROM public.live_presence WHERE session_key = $1`, [key]);
+        return jsonResponse({ ok: true });
+      }
+      if (key && body.user) {
+        await pool.query(
+          `INSERT INTO public.live_presence (session_key, payload, last_seen)
+           VALUES ($1, $2::jsonb, now())
+           ON CONFLICT (session_key) DO UPDATE SET
+             payload = EXCLUDED.payload,
+             last_seen = now()`,
+          [key, JSON.stringify(body.user)]
+        );
+      }
+    }
+
+    // Prune stale sessions (> 2 minutes) and return active users
+    await pool.query(`DELETE FROM public.live_presence WHERE last_seen < now() - interval '2 minutes'`);
+    const res = await pool.query(
+      `SELECT payload FROM public.live_presence WHERE last_seen >= now() - interval '90 seconds' ORDER BY last_seen DESC LIMIT 500`
+    );
+    return jsonResponse({ users: res.rows.map((r) => r.payload) });
+  } catch (err) {
+    console.warn("[/api/gcp-presence] error:", err instanceof Error ? err.message : err);
+    return jsonResponse({ users: [] });
+  }
+}

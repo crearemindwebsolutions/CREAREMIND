@@ -4,7 +4,11 @@ import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleSendOfferLetterRequest, handleSyncOfferEmailStatusRequest } from "./lib/server-email";
 import { handleDbStatusRequest, handleUploadResumeRequest } from "./lib/server-db-status";
-import { handleGcpDbRequest, handleGcpStorageRequest } from "./lib/server-gcp-db";
+import {
+  handleGcpDbRequest,
+  handleGcpPresenceRequest,
+  handleGcpStorageRequest,
+} from "./lib/server-gcp-db";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -103,6 +107,9 @@ export default {
       }
       if (url.pathname === "/api/gcp-storage") {
         return withSecurityHeaders(await handleGcpStorageRequest(request, env), url);
+      }
+      if (url.pathname === "/api/gcp-presence") {
+        return withSecurityHeaders(await handleGcpPresenceRequest(request, env), url);
       }
 
       const handler = await getServerEntry();
