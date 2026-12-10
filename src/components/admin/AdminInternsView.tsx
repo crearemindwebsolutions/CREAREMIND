@@ -27,6 +27,8 @@ import {
   FileText,
   Filter,
   RotateCcw,
+  Upload,
+  Download,
 } from "lucide-react";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
 import { getLocalIsoDate } from "@/lib/date-time";
@@ -83,6 +85,95 @@ interface AdminInternsViewProps {
   adminEmail: string;
   adminName?: string;
   onUpdateUser: (updated: ManagedUser) => void;
+}
+
+interface BulkTaskDraft {
+  title: string;
+  description: string;
+  project?: string;
+  priority?: "High" | "Medium" | "Low";
+  dueDate?: string;
+  deliverables?: string[];
+}
+
+function parseCsvRow(line: string, delimiter: string): string[] {
+  const cells: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      cells.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function parseBulkTaskText(raw: string): BulkTaskDraft[] {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+
+  const parsed: BulkTaskDraft[] = [];
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
+    const delimiter = line.includes("\t")
+      ? "\t"
+      : line.includes("|")
+        ? "|"
+        : ",";
+    const cols = parseCsvRow(line, delimiter);
+    const col0 = (cols[0] || "").trim();
+    const col1 = (cols[1] || "").trim();
+
+    if (
+      idx === 0 &&
+      /^title$/i.test(col0) &&
+      (!col1 || /^desc(ription)?$/i.test(col1))
+    ) {
+      continue;
+    }
+
+    if (!col0) continue;
+
+    const rawPriority = (cols[3] || "").trim().toLowerCase();
+    const priority: "High" | "Medium" | "Low" | undefined =
+      rawPriority === "high"
+        ? "High"
+        : rawPriority === "low"
+          ? "Low"
+          : rawPriority === "medium"
+            ? "Medium"
+            : undefined;
+
+    const deliverables = (cols[5] || "")
+      .split(/;/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    parsed.push({
+      title: col0,
+      description: col1,
+      project: (cols[2] || "").trim() || undefined,
+      priority,
+      dueDate: (cols[4] || "").trim() || undefined,
+      deliverables: deliverables.length > 0 ? deliverables : undefined,
+    });
+  }
+  return parsed;
 }
 
 const PANEL_TAB_OPTIONS = [
@@ -160,6 +251,8 @@ export function AdminInternsView({
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
 
   // Task Form State
+  const [taskMode, setTaskMode] = useState<"single" | "bulk">("single");
+  const [bulkTaskInput, setBulkTaskInput] = useState("");
   const [taskTargets, setTaskTargets] = useState<string[]>([]);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskProject, setTaskProject] = useState("Creare Mind");
@@ -328,6 +421,8 @@ export function AdminInternsView({
 
   const openAssignTaskFor = (emails: string[]) => {
     setTaskTargets(emails);
+    setTaskMode("single");
+    setBulkTaskInput("");
     setTaskTitle("");
     setTaskProject("Creare Mind");
     setTaskPriority("Medium");
@@ -344,15 +439,50 @@ export function AdminInternsView({
     setShowTaskModal(true);
   };
 
+  const parsedBulkTasks = useMemo(
+    () => parseBulkTaskText(bulkTaskInput),
+    [bulkTaskInput]
+  );
+
+  const handleBulkTaskFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setBulkTaskInput(text);
+      const count = parseBulkTaskText(text).length;
+      if (count > 0) {
+        toast.success(`Loaded ${count} task(s) from ${file.name}`);
+      } else {
+        toast.error("No valid tasks found in the uploaded file.");
+      }
+    } catch {
+      toast.error("Failed to read uploaded file.");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleDownloadSampleBulkCsv = () => {
+    const sample = [
+      "title,description,project,priority,dueDate",
+      '"Build Login UI","Create responsive sign-in screen with validation","Creare Mind","High","2026-12-18"',
+      '"API Error Handling","Add retry and toast alerts for failed requests","Core Backend","Medium","2026-12-20"',
+    ].join("\n");
+    const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "bulk-intern-tasks-sample.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleAssignTasks = async (e: React.FormEvent) => {
     e.preventDefault();
     const targets = taskTargets.length > 0 ? taskTargets : rosterProfiles.map((p) => p.key);
     if (targets.length === 0) {
       toast.error("Please select at least one intern (or appoint an intern first).");
-      return;
-    }
-    if (!taskTitle.trim()) {
-      toast.error("Task title is required.");
       return;
     }
 
@@ -365,6 +495,68 @@ export function AdminInternsView({
       month: "short",
       year: "numeric",
     });
+
+    if (taskMode === "bulk") {
+      if (parsedBulkTasks.length === 0) {
+        toast.error("Please upload a CSV/TXT file or paste at least one task title.");
+        return;
+      }
+
+      const created: CloudInternTask[] = [];
+      let seq = 0;
+      for (const tpl of parsedBulkTasks) {
+        for (const target of targets) {
+          seq += 1;
+          const [rawEmail, rawDomain] = target.includes("::")
+            ? target.split("::")
+            : [target, undefined];
+          const id = `TSK-${Date.now().toString().slice(-5)}-${seq}-${Math.floor(10 + Math.random() * 90)}`;
+          const newTask: CloudInternTask = {
+            id,
+            title: tpl.title,
+            project: tpl.project || taskProject.trim() || "Creare Mind",
+            assignedDate,
+            dueDate: tpl.dueDate || taskDueDate || "This Week",
+            priority: tpl.priority || taskPriority,
+            status: "Not Started",
+            description:
+              tpl.description ||
+              taskDesc.trim() ||
+              "Complete the assigned deliverable and submit repository/preview link.",
+            deliverables:
+              tpl.deliverables && tpl.deliverables.length > 0
+                ? tpl.deliverables
+                : deliverablesList.length > 0
+                  ? deliverablesList
+                  : ["Completed implementation", "Submission notes"],
+            attachments: [],
+            assignedTo: rawEmail.trim().toLowerCase(),
+            domain: rawDomain?.trim() || undefined,
+            assignedBy: adminEmail,
+          };
+          created.push(newTask);
+        }
+      }
+
+      await Promise.all(created.map((t) => saveCloudInternTask(t)));
+      setTasks((prev) => [...created, ...prev]);
+      setShowTaskModal(false);
+      recordAdminLog(
+        adminEmail,
+        "Bulk Assigned Intern Tasks",
+        "Interns",
+        `Assigned ${parsedBulkTasks.length} tasks (${created.length} total assignments) to ${targets.length} intern(s)`
+      );
+      toast.success(
+        `Assigned ${parsedBulkTasks.length} tasks to ${targets.length} intern(s) (${created.length} total)!`
+      );
+      return;
+    }
+
+    if (!taskTitle.trim()) {
+      toast.error("Task title is required.");
+      return;
+    }
 
     const created: CloudInternTask[] = [];
     for (const target of targets) {
@@ -1834,16 +2026,118 @@ export function AdminInternsView({
                 )}
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-neutral-700">Task Title *</label>
-                <input
-                  required
-                  value={taskTitle}
-                  onChange={(e) => setTaskTitle(e.target.value)}
-                  placeholder="e.g., Build Client Analytics Chart"
-                  className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
-                />
+              {/* Single vs Bulk Upload Mode */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="inline-flex rounded-xl border border-neutral-200 bg-neutral-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setTaskMode("single")}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      taskMode === "single"
+                        ? "bg-white text-neutral-900 shadow-xs"
+                        : "text-neutral-600 hover:text-neutral-900"
+                    }`}
+                  >
+                    Single Task
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTaskMode("bulk")}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                      taskMode === "bulk"
+                        ? "bg-white text-neutral-900 shadow-xs"
+                        : "text-neutral-600 hover:text-neutral-900"
+                    }`}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Bulk Upload (Title &amp; Description)
+                  </button>
+                </div>
+                {taskMode === "bulk" && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadSampleBulkCsv}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download Sample CSV
+                  </button>
+                )}
               </div>
+
+              {taskMode === "single" ? (
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-neutral-700">Task Title *</label>
+                  <input
+                    required
+                    value={taskTitle}
+                    onChange={(e) => setTaskTitle(e.target.value)}
+                    placeholder="e.g., Build Client Analytics Chart"
+                    className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-neutral-800">
+                        Upload CSV/TXT or Paste Bulk Tasks
+                      </p>
+                      <p className="text-[11px] text-neutral-500">
+                        Format per line: <code>Title, Description</code> or <code>Title | Description</code> (optional extra columns: <code>Project, Priority, DueDate</code>).
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800 cursor-pointer">
+                      <Upload className="h-3.5 w-3.5" />
+                      Upload CSV / TXT
+                      <input
+                        type="file"
+                        accept=".csv,.tsv,.txt"
+                        onChange={handleBulkTaskFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <textarea
+                    rows={5}
+                    value={bulkTaskInput}
+                    onChange={(e) => setBulkTaskInput(e.target.value)}
+                    placeholder={'Build Landing Hero | Design responsive hero with CTA and dark mode\nSetup Auth Flow, Configure Supabase login and protected routes'}
+                    className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-mono text-neutral-800"
+                  />
+
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-neutral-700">
+                      Parsed Preview: {parsedBulkTasks.length} task(s)
+                    </span>
+                    {bulkTaskInput && (
+                      <button
+                        type="button"
+                        onClick={() => setBulkTaskInput("")}
+                        className="text-neutral-500 hover:text-neutral-800 underline cursor-pointer"
+                      >
+                        Clear bulk list
+                      </button>
+                    )}
+                  </div>
+
+                  {parsedBulkTasks.length > 0 && (
+                    <div className="max-h-36 overflow-y-auto rounded-lg border border-neutral-200 bg-white divide-y divide-neutral-100">
+                      {parsedBulkTasks.map((t, idx) => (
+                        <div key={idx} className="px-3 py-2 text-xs">
+                          <p className="font-semibold text-neutral-900">
+                            {idx + 1}. {t.title}
+                          </p>
+                          <p className="text-[11px] text-neutral-500 line-clamp-2 mt-0.5">
+                            {t.description || "(Uses shared Description & Instructions below)"}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="space-y-1">

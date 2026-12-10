@@ -45,10 +45,6 @@ export function InternAttendanceView({
       <div className="rounded-2xl border border-neutral-200/80 bg-white p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-100">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Internship Attendance Desk</span>
-            </div>
             <h2 className="text-xl sm:text-2xl font-bold text-neutral-900">
               Daily Attendance &amp; Logs
             </h2>
