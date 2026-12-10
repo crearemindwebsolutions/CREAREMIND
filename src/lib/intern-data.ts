@@ -313,6 +313,10 @@ export function buildAcceptedInternSnapshot(
 
 export interface InternTask {
   id: string;
+  taskCode?: string;
+  taskImageId?: string;
+  taskImageName?: string;
+  taskImageUrl?: string;
   title: string;
   project: string;
   assignedDate: string;

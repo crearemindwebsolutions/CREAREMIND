@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   X,
   Clock,
@@ -14,9 +14,122 @@ import {
   Check,
   Sparkles,
   Link2,
+  Download,
+  Image as ImageIcon,
+  Loader2,
 } from "lucide-react";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
+import { fetchCloudTaskImage } from "@/lib/intern-cloud";
 import type { InternTask } from "@/lib/intern-data";
+
+function TaskImageBriefSection({ task }: { task: InternTask }) {
+  const [imageSrc, setImageSrc] = useState<string>(task.taskImageUrl || "");
+  const [fileName, setFileName] = useState<string>(
+    task.taskImageName || `${task.taskCode || task.id || "task-brief"}.png`
+  );
+  const [loading, setLoading] = useState<boolean>(!task.taskImageUrl && Boolean(task.taskImageId));
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (task.taskImageUrl) {
+      setImageSrc(task.taskImageUrl);
+      setLoading(false);
+      setLoadFailed(false);
+      return;
+    }
+    if (!task.taskImageId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadFailed(false);
+    fetchCloudTaskImage(task.taskImageId)
+      .then((res) => {
+        if (!active) return;
+        if (res?.dataUrl) {
+          setImageSrc(res.dataUrl);
+          if (res.fileName) setFileName(res.fileName);
+        } else {
+          setLoadFailed(true);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [task.taskImageId, task.taskImageUrl]);
+
+  const handleDownload = () => {
+    if (!imageSrc) return;
+    const link = document.createElement("a");
+    link.href = imageSrc;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <div className="rounded-xl border border-violet-200/80 bg-violet-50/40 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <ImageIcon className="h-4 w-4 text-violet-700" />
+          <h4 className="text-xs font-bold uppercase tracking-wider text-violet-900 font-mono">
+            Task Brief Image {task.taskCode ? `(${task.taskCode})` : ""}
+          </h4>
+        </div>
+        {imageSrc && (
+          <div className="flex items-center gap-2">
+            <a
+              href={imageSrc}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-violet-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-violet-800 hover:bg-violet-50"
+            >
+              <ExternalLink className="h-3 w-3" />
+              Open Full Size
+            </a>
+            <button
+              type="button"
+              onClick={handleDownload}
+              className="inline-flex items-center gap-1 rounded-lg bg-neutral-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-neutral-800 cursor-pointer"
+            >
+              <Download className="h-3 w-3" />
+              Download Task Image
+            </button>
+          </div>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center gap-2 rounded-lg border border-violet-200/60 bg-white py-10 text-xs text-neutral-500">
+          <Loader2 className="h-4 w-4 animate-spin text-violet-600" />
+          Loading task image...
+        </div>
+      ) : imageSrc ? (
+        <div className="overflow-hidden rounded-lg border border-violet-200/70 bg-white">
+          <img
+            src={imageSrc}
+            alt={task.title || "Task Brief"}
+            className="w-full max-h-[420px] object-contain mx-auto bg-white"
+          />
+        </div>
+      ) : (
+        <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+          {loadFailed
+            ? "Could not load task image from cloud. Please refresh or contact your mentor."
+            : "Task image unavailable."}
+        </p>
+      )}
+    </div>
+  );
+}
 
 interface InternTaskDetailModalProps {
   task: InternTask | null;
@@ -87,6 +200,11 @@ export function InternTaskDetailModal({
         <div className="flex items-start justify-between border-b border-neutral-200 bg-neutral-50/70 p-5">
           <div className="pr-4">
             <div className="flex flex-wrap items-center gap-2">
+              {task.taskCode && (
+                <span className="rounded-md bg-neutral-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                  {task.taskCode}
+                </span>
+              )}
               <span className="font-mono text-xs font-semibold text-neutral-500">
                 {task.id}
               </span>
@@ -167,6 +285,11 @@ export function InternTaskDetailModal({
               {task.description}
             </p>
           </div>
+
+          {/* Task Brief Image (preview + download) */}
+          {(task.taskImageId || task.taskImageUrl) && (
+            <TaskImageBriefSection task={task} />
+          )}
 
           {/* Deliverables Checklist */}
           {task.deliverables && task.deliverables.length > 0 && (

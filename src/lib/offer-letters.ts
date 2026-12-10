@@ -147,33 +147,56 @@ export async function fetchOfferLettersFromCloud(force = false): Promise<OfferLe
 
   inFlightOffersFetch = (async () => {
     try {
-      const { data, error } = await supabasePublic
-        .from("media")
-        .select("url, created_at")
-        .eq("resource_type", "intern_offer_letter")
-        .order("created_at", { ascending: false });
+      const PAGE_SIZE = 250;
+      const allRows: Array<{ url?: string; created_at?: string }> = [];
+      let offset = 0;
+
+      while (true) {
+        const baseQuery = supabasePublic
+          .from("media")
+          .select("url, created_at")
+          .eq("resource_type", "intern_offer_letter")
+          .order("created_at", { ascending: false }) as any;
+
+        const hasRange = typeof baseQuery?.range === "function";
+        const execPage = async () =>
+          hasRange
+            ? await baseQuery.range(offset, offset + PAGE_SIZE - 1)
+            : await baseQuery;
+
+        let res = await execPage();
+        if (res?.error) {
+          await new Promise((r) => setTimeout(r, 350));
+          res = await execPage();
+        }
+        if (res?.error) {
+          throw new Error(res.error.message || "Failed to fetch offer letters");
+        }
+        const batch = Array.isArray(res?.data) ? res.data : [];
+        allRows.push(...batch);
+        if (!hasRange || batch.length < PAGE_SIZE) break;
+        offset += PAGE_SIZE;
+      }
 
       const seen = new Set<string>();
       const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_OFFERS_KEY));
       const list: OfferLetterRecord[] = [];
 
-      if (!error && Array.isArray(data)) {
-        for (const row of data) {
-          if (!row.url) continue;
-          try {
-            const parsed = JSON.parse(row.url) as OfferLetterRecord;
-            if (parsed?.id && !seen.has(parsed.id)) {
-              seen.add(parsed.id);
-              if (parsed.isDeleted) {
-                deletedIds.add(parsed.id);
-                continue;
-              }
-              if (!deletedIds.has(parsed.id)) {
-                list.push(parsed);
-              }
+      for (const row of allRows) {
+        if (!row.url) continue;
+        try {
+          const parsed = JSON.parse(row.url) as OfferLetterRecord;
+          if (parsed?.id && !seen.has(parsed.id)) {
+            seen.add(parsed.id);
+            if (parsed.isDeleted) {
+              deletedIds.add(parsed.id);
+              continue;
             }
-          } catch {}
-        }
+            if (!deletedIds.has(parsed.id)) {
+              list.push(parsed);
+            }
+          }
+        } catch {}
       }
 
       const sorted = list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));

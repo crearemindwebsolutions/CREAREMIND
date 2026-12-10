@@ -188,7 +188,7 @@ const INTERN_RESOURCE_TYPES = [
 type InternResourceType = (typeof INTERN_RESOURCE_TYPES)[number];
 
 async function upsertMediaRecord(
-  resourceType: InternResourceType,
+  resourceType: InternResourceType | "intern_task_image",
   publicId: string,
   originalFilename: string,
   payload: unknown
@@ -744,6 +744,86 @@ export async function fetchCloudInternProfile(
       }
     }
     return fallbackMatch;
+  } catch {
+    return null;
+  }
+}
+
+export interface CloudTaskImage {
+  imageId: string;
+  fileName: string;
+  dataUrl: string;
+  taskCode?: string;
+  updatedAt?: number;
+}
+
+const taskImageMemoryCache = new Map<string, CloudTaskImage>();
+const TASK_IMAGE_LS_PREFIX = "creare_task_img_v1_";
+
+export async function saveCloudTaskImage(image: CloudTaskImage): Promise<boolean> {
+  const cleanId = image.imageId.trim();
+  if (!cleanId || !image.dataUrl) return false;
+  const payload: CloudTaskImage = {
+    imageId: cleanId,
+    fileName: image.fileName || `${cleanId}.webp`,
+    dataUrl: image.dataUrl,
+    taskCode: image.taskCode,
+    updatedAt: Date.now(),
+  };
+  taskImageMemoryCache.set(cleanId, payload);
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(`${TASK_IMAGE_LS_PREFIX}${cleanId}`, JSON.stringify(payload));
+    }
+  } catch {
+    // Ignore localStorage quota exceeded
+  }
+  return upsertMediaRecord(
+    "intern_task_image",
+    `CREARE_TASK_IMG_${cleanId}`,
+    payload.fileName,
+    payload
+  );
+}
+
+export async function fetchCloudTaskImage(imageId: string): Promise<CloudTaskImage | null> {
+  const cleanId = imageId.trim();
+  if (!cleanId) return null;
+  const cached = taskImageMemoryCache.get(cleanId);
+  if (cached) return cached;
+  try {
+    if (typeof window !== "undefined") {
+      const raw = window.localStorage.getItem(`${TASK_IMAGE_LS_PREFIX}${cleanId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as CloudTaskImage;
+        if (parsed?.dataUrl) {
+          taskImageMemoryCache.set(cleanId, parsed);
+          return parsed;
+        }
+      }
+    }
+  } catch {
+    // Ignore invalid cache
+  }
+  try {
+    const { data, error } = await supabasePublic
+      .from("media")
+      .select("url")
+      .eq("resource_type", "intern_task_image")
+      .eq("public_id", `CREARE_TASK_IMG_${cleanId}`)
+      .limit(1);
+    if (error || !Array.isArray(data) || !data[0]?.url) return null;
+    const parsed = JSON.parse(data[0].url) as CloudTaskImage;
+    if (!parsed?.dataUrl) return null;
+    taskImageMemoryCache.set(cleanId, parsed);
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(`${TASK_IMAGE_LS_PREFIX}${cleanId}`, JSON.stringify(parsed));
+      }
+    } catch {
+      // Ignore quota
+    }
+    return parsed;
   } catch {
     return null;
   }

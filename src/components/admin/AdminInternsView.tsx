@@ -29,6 +29,8 @@ import {
   RotateCcw,
   Upload,
   Download,
+  Image as ImageIcon,
+  Loader2,
 } from "lucide-react";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
 import { getLocalIsoDate } from "@/lib/date-time";
@@ -41,8 +43,13 @@ import type { OfferLetterRecord } from "@/lib/offer-letters";
 import { recordAdminLog } from "@/lib/admin-logs";
 import { supabasePublic } from "@/lib/supabase-public";
 import {
+  scanAndCompressTaskImage,
+  type ScannedTaskImageResult,
+} from "@/lib/task-image-scanner";
+import {
   fetchInternWorkspaceSnapshot,
   saveCloudInternTask,
+  saveCloudTaskImage,
   deleteCloudInternTask,
   saveCloudInternProject,
   deleteCloudInternProject,
@@ -251,8 +258,12 @@ export function AdminInternsView({
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
 
   // Task Form State
-  const [taskMode, setTaskMode] = useState<"single" | "bulk">("single");
+  const [taskMode, setTaskMode] = useState<"single" | "bulk" | "image">("single");
   const [bulkTaskInput, setBulkTaskInput] = useState("");
+  const [imageTasks, setImageTasks] = useState<ScannedTaskImageResult[]>([]);
+  const [imageScanLoading, setImageScanLoading] = useState(false);
+  const [imageScanProgress, setImageScanProgress] = useState({ done: 0, total: 0 });
+  const [imageDistMode, setImageDistMode] = useState<"rotate" | "all">("rotate");
   const [taskTargets, setTaskTargets] = useState<string[]>([]);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskProject, setTaskProject] = useState("Creare Mind");
@@ -423,6 +434,10 @@ export function AdminInternsView({
     setTaskTargets(emails);
     setTaskMode("single");
     setBulkTaskInput("");
+    setImageTasks([]);
+    setImageScanLoading(false);
+    setImageScanProgress({ done: 0, total: 0 });
+    setImageDistMode("rotate");
     setTaskTitle("");
     setTaskProject("Creare Mind");
     setTaskPriority("Medium");
@@ -476,6 +491,36 @@ export function AdminInternsView({
     a.download = "bulk-intern-tasks-sample.csv";
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleTaskImageFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
+    if (files.length === 0) {
+      toast.error("Please select valid image files (PNG, JPG, WebP).");
+      return;
+    }
+    setImageScanLoading(true);
+    setImageScanProgress({ done: 0, total: files.length });
+    const scanned: ScannedTaskImageResult[] = [];
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const res = await scanAndCompressTaskImage(files[i], i + imageTasks.length);
+        scanned.push(res);
+        setImageScanProgress({ done: i + 1, total: files.length });
+      }
+      setImageTasks((prev) => [...prev, ...scanned]);
+      const detectedCount = scanned.filter((item) => Boolean(item.taskCode)).length;
+      toast.success(
+        `Scanned ${scanned.length} image(s) — auto-detected ${detectedCount} Task ID(s).`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to scan task images.");
+    } finally {
+      setImageScanLoading(false);
+      e.target.value = "";
+    }
   };
 
   const handleAssignTasks = async (e: React.FormEvent) => {
@@ -549,6 +594,119 @@ export function AdminInternsView({
       );
       toast.success(
         `Assigned ${parsedBulkTasks.length} tasks to ${targets.length} intern(s) (${created.length} total)!`
+      );
+      return;
+    }
+
+    if (taskMode === "image") {
+      if (imageTasks.length === 0) {
+        toast.error("Please upload at least one task image first.");
+        return;
+      }
+
+      // Store each unique image once in Supabase media (resource_type = intern_task_image)
+      await Promise.all(
+        imageTasks.map((img) =>
+          saveCloudTaskImage({
+            imageId: img.imageId,
+            fileName: img.fileName,
+            dataUrl: img.dataUrl,
+            taskCode: img.taskCode || undefined,
+          })
+        )
+      );
+
+      // Sort targets deterministically by Intern ID so rotation distribution is predictable
+      const profileByKey = new Map(rosterProfiles.map((p) => [p.key, p]));
+      const orderedTargets = [...targets].sort((a, b) => {
+        const idA = profileByKey.get(a)?.account.internId || a;
+        const idB = profileByKey.get(b)?.account.internId || b;
+        return idA.localeCompare(idB);
+      });
+
+      const created: CloudInternTask[] = [];
+      let seq = 0;
+
+      if (imageDistMode === "rotate") {
+        orderedTargets.forEach((target, idx) => {
+          const img = imageTasks[idx % imageTasks.length];
+          seq += 1;
+          const [rawEmail, rawDomain] = target.includes("::")
+            ? target.split("::")
+            : [target, undefined];
+          const cleanCode = img.taskCode.trim().toUpperCase();
+          const id = `TSK-${Date.now().toString().slice(-5)}-${seq}-${Math.floor(10 + Math.random() * 90)}`;
+          created.push({
+            id,
+            taskCode: cleanCode || undefined,
+            taskImageId: img.imageId,
+            taskImageName: img.fileName,
+            title: img.suggestedTitle.trim() || (cleanCode ? `Task ${cleanCode}` : "Assigned Task"),
+            project: taskProject.trim() || "Creare Mind",
+            assignedDate,
+            dueDate: taskDueDate || "This Week",
+            priority: taskPriority,
+            status: "Not Started",
+            description:
+              taskDesc.trim() ||
+              "Open or download the attached task image to view your complete task instructions and requirements.",
+            deliverables:
+              deliverablesList.length > 0
+                ? deliverablesList
+                : ["Completed implementation", "Submission notes"],
+            attachments: [{ name: img.fileName, size: "Task Image", type: "image" }],
+            assignedTo: rawEmail.trim().toLowerCase(),
+            domain: rawDomain?.trim() || undefined,
+            assignedBy: adminEmail,
+          });
+        });
+      } else {
+        for (const img of imageTasks) {
+          const cleanCode = img.taskCode.trim().toUpperCase();
+          for (const target of orderedTargets) {
+            seq += 1;
+            const [rawEmail, rawDomain] = target.includes("::")
+              ? target.split("::")
+              : [target, undefined];
+            const id = `TSK-${Date.now().toString().slice(-5)}-${seq}-${Math.floor(10 + Math.random() * 90)}`;
+            created.push({
+              id,
+              taskCode: cleanCode || undefined,
+              taskImageId: img.imageId,
+              taskImageName: img.fileName,
+              title: img.suggestedTitle.trim() || (cleanCode ? `Task ${cleanCode}` : "Assigned Task"),
+              project: taskProject.trim() || "Creare Mind",
+              assignedDate,
+              dueDate: taskDueDate || "This Week",
+              priority: taskPriority,
+              status: "Not Started",
+              description:
+                taskDesc.trim() ||
+                "Open or download the attached task image to view your complete task instructions and requirements.",
+              deliverables:
+                deliverablesList.length > 0
+                  ? deliverablesList
+                  : ["Completed implementation", "Submission notes"],
+              attachments: [{ name: img.fileName, size: "Task Image", type: "image" }],
+              assignedTo: rawEmail.trim().toLowerCase(),
+              domain: rawDomain?.trim() || undefined,
+              assignedBy: adminEmail,
+            });
+          }
+        }
+      }
+
+      await Promise.all(created.map((t) => saveCloudInternTask(t)));
+      setTasks((prev) => [...created, ...prev]);
+      setShowTaskModal(false);
+      recordAdminLog(
+        adminEmail,
+        "Bulk Assigned Image Tasks",
+        "Interns",
+        `Assigned ${imageTasks.length} task image(s) (${created.length} total assignments) to ${orderedTargets.length} intern(s)`
+      );
+      toast.success(
+        `Assigned ${created.length} image task(s) to ${orderedTargets.length} intern(s)!`
       );
       return;
     }
@@ -1124,6 +1282,17 @@ export function AdminInternsView({
                       <span className="text-[11px] font-medium text-neutral-500">
                         → {getInternName(task.assignedTo)}
                       </span>
+                      {task.taskCode && (
+                        <span className="rounded-md bg-neutral-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                          {task.taskCode}
+                        </span>
+                      )}
+                      {(task.taskImageId || task.taskImageUrl) && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 border border-violet-200 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+                          <ImageIcon className="h-2.5 w-2.5" />
+                          Image
+                        </span>
+                      )}
                     </div>
                     <h4 className="text-sm font-semibold text-neutral-900 truncate">{task.title}</h4>
                     <p className="text-xs text-neutral-500 line-clamp-1">
@@ -1320,6 +1489,37 @@ export function AdminInternsView({
                           {intern.internDetails?.mentorName || adminName}
                         </p>
                       </div>
+                    </div>
+
+                    {/* Assigned Task IDs summary */}
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-neutral-100 bg-neutral-50/70 px-2.5 py-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
+                        Assigned Task ID:
+                      </span>
+                      {(() => {
+                        const codes = Array.from(
+                          new Set(
+                            internTasks
+                              .map((t) => (t.taskCode || t.id || "").trim())
+                              .filter(Boolean)
+                          )
+                        );
+                        if (codes.length === 0) {
+                          return (
+                            <span className="text-[11px] text-neutral-400 italic">
+                              Not Assigned
+                            </span>
+                          );
+                        }
+                        return codes.map((code) => (
+                          <span
+                            key={code}
+                            className="rounded bg-neutral-900 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white"
+                          >
+                            {code}
+                          </span>
+                        ));
+                      })()}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -2026,9 +2226,9 @@ export function AdminInternsView({
                 )}
               </div>
 
-              {/* Single vs Bulk Upload Mode */}
+              {/* Single vs Bulk vs Image Bulk Upload Mode */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="inline-flex rounded-xl border border-neutral-200 bg-neutral-100 p-1">
+                <div className="inline-flex flex-wrap rounded-xl border border-neutral-200 bg-neutral-100 p-1 gap-0.5">
                   <button
                     type="button"
                     onClick={() => setTaskMode("single")}
@@ -2050,7 +2250,19 @@ export function AdminInternsView({
                     }`}
                   >
                     <Upload className="h-3.5 w-3.5" />
-                    Bulk Upload (Title &amp; Description)
+                    Bulk CSV / Text
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTaskMode("image")}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                      taskMode === "image"
+                        ? "bg-white text-neutral-900 shadow-xs"
+                        : "text-neutral-600 hover:text-neutral-900"
+                    }`}
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    Image Bulk Upload (Auto-Scan ID)
                   </button>
                 </div>
                 {taskMode === "bulk" && (
@@ -2075,6 +2287,153 @@ export function AdminInternsView({
                     placeholder="e.g., Build Client Analytics Chart"
                     className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
                   />
+                </div>
+              ) : taskMode === "image" ? (
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-neutral-800">
+                        Bulk Upload Task Images (Auto-Scans Task ID)
+                      </p>
+                      <p className="text-[11px] text-neutral-500">
+                        Select multiple task images (e.g. GAI-001, UX-002, WEB-003). Task IDs are scanned automatically from filename or image text and can be edited below.
+                      </p>
+                    </div>
+                    <label className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800 cursor-pointer">
+                      {imageScanLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      {imageScanLoading
+                        ? `Scanning ${imageScanProgress.done}/${imageScanProgress.total}...`
+                        : "Select Task Images"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        disabled={imageScanLoading}
+                        onChange={handleTaskImageFilesSelected}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Distribution Mode */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2">
+                    <span className="text-[11px] font-semibold text-neutral-700">
+                      Assignment Distribution:
+                    </span>
+                    <div className="inline-flex rounded-lg border border-neutral-200 bg-neutral-100 p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setImageDistMode("rotate")}
+                        className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                          imageDistMode === "rotate"
+                            ? "bg-white text-neutral-900 shadow-xs"
+                            : "text-neutral-600"
+                        }`}
+                      >
+                        1-per-Intern (Rotate by Intern ID)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setImageDistMode("all")}
+                        className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                          imageDistMode === "all"
+                            ? "bg-white text-neutral-900 shadow-xs"
+                            : "text-neutral-600"
+                        }`}
+                      >
+                        All Images to Every Selected Intern
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-neutral-700">
+                      Uploaded Images: {imageTasks.length} · Auto-detected Task IDs:{" "}
+                      {imageTasks.filter((t) => Boolean(t.taskCode.trim())).length}
+                    </span>
+                    {imageTasks.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setImageTasks([])}
+                        className="text-neutral-500 hover:text-neutral-800 underline cursor-pointer"
+                      >
+                        Clear all images
+                      </button>
+                    )}
+                  </div>
+
+                  {imageTasks.length > 0 && (
+                    <div className="max-h-56 overflow-y-auto rounded-lg border border-neutral-200 bg-white divide-y divide-neutral-100">
+                      {imageTasks.map((img, idx) => (
+                        <div key={img.imageId} className="flex items-center gap-3 p-2.5">
+                          <img
+                            src={img.dataUrl}
+                            alt={img.fileName}
+                            className="h-12 w-16 rounded border border-neutral-200 object-cover shrink-0 bg-neutral-50"
+                          />
+                          <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                              <div className="flex items-center justify-between gap-1 mb-0.5">
+                                <label className="text-[10px] font-semibold uppercase text-neutral-500">
+                                  Task ID
+                                </label>
+                                <span className="text-[9px] font-mono uppercase rounded bg-neutral-100 px-1 text-neutral-500">
+                                  {img.scanSource}
+                                </span>
+                              </div>
+                              <input
+                                type="text"
+                                value={img.taskCode}
+                                onChange={(e) => {
+                                  const val = e.target.value.toUpperCase();
+                                  setImageTasks((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, taskCode: val } : item
+                                    )
+                                  );
+                                }}
+                                placeholder="e.g., GAI-001"
+                                className="w-full rounded border border-neutral-200 px-2 py-1 text-xs font-mono font-semibold text-neutral-900"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold uppercase text-neutral-500 mb-0.5">
+                                Task Title
+                              </label>
+                              <input
+                                type="text"
+                                value={img.suggestedTitle}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setImageTasks((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, suggestedTitle: val } : item
+                                    )
+                                  );
+                                }}
+                                placeholder="Task title..."
+                                className="w-full rounded border border-neutral-200 px-2 py-1 text-xs text-neutral-900"
+                              />
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setImageTasks((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="p-1 text-neutral-400 hover:text-red-600 cursor-pointer"
+                            title="Remove image"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-4 space-y-3">

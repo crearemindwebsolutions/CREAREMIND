@@ -69,11 +69,23 @@ export async function fetchInternTeamsFromCloud(force = false): Promise<InternTe
 
   inFlightTeamsFetch = (async () => {
     try {
-      const { data, error } = await supabasePublic
+      let { data, error } = await supabasePublic
         .from("media")
         .select("url, created_at")
         .eq("resource_type", "intern_team")
         .order("created_at", { ascending: false });
+
+      if (error) {
+        await new Promise((r) => setTimeout(r, 350));
+        ({ data, error } = await supabasePublic
+          .from("media")
+          .select("url, created_at")
+          .eq("resource_type", "intern_team")
+          .order("created_at", { ascending: false }));
+      }
+      if (error) {
+        throw new Error(error.message || "Failed to fetch intern teams");
+      }
 
       const seen = new Set<string>();
       const localDeleted = new Set(getLocalDeletedIds(DELETED_TEAMS_KEY));

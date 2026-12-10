@@ -294,37 +294,57 @@ export async function fetchApplicationsFromCloud(options?: {
 
   const run = (async () => {
     try {
-      const { data, error } = await supabasePublic
-        .from("media")
-        .select("url, created_at")
-        .eq("resource_type", "internship_application")
-        .order("created_at", { ascending: false });
+      const PAGE_SIZE = 250;
+      const allRows: Array<{ url?: string; created_at?: string }> = [];
+      let offset = 0;
 
-      if (error && options?.strict) {
-        throw new Error(error.message || "Cloud fetch failed");
+      while (true) {
+        const baseQuery = supabasePublic
+          .from("media")
+          .select("url, created_at")
+          .eq("resource_type", "internship_application")
+          .order("created_at", { ascending: false }) as any;
+
+        const hasRange = typeof baseQuery?.range === "function";
+        const execPage = async () =>
+          hasRange
+            ? await baseQuery.range(offset, offset + PAGE_SIZE - 1)
+            : await baseQuery;
+
+        let res = await execPage();
+        if (res?.error && !options?.strict) {
+          await new Promise((r) => setTimeout(r, 350));
+          res = await execPage();
+        }
+        if (res?.error) {
+          throw new Error(res.error.message || "Cloud fetch failed");
+        }
+
+        const batch = Array.isArray(res?.data) ? res.data : [];
+        allRows.push(...batch);
+        if (!hasRange || batch.length < PAGE_SIZE) break;
+        offset += PAGE_SIZE;
       }
 
       const seen = new Set<string>();
       const deletedIds = new Set<string>(getLocalDeletedIds(DELETED_APPS_KEY));
       const cloudApps: InternshipApplication[] = [];
 
-      if (!error && Array.isArray(data)) {
-        for (const row of data) {
-          if (!row.url) continue;
-          try {
-            const parsed = JSON.parse(row.url) as InternshipApplication;
-            if (parsed?.id && !seen.has(parsed.id)) {
-              seen.add(parsed.id);
-              if (parsed.isDeleted) {
-                deletedIds.add(parsed.id);
-                continue;
-              }
-              if (!deletedIds.has(parsed.id)) {
-                cloudApps.push(parsed);
-              }
+      for (const row of allRows) {
+        if (!row.url) continue;
+        try {
+          const parsed = JSON.parse(row.url) as InternshipApplication;
+          if (parsed?.id && !seen.has(parsed.id)) {
+            seen.add(parsed.id);
+            if (parsed.isDeleted) {
+              deletedIds.add(parsed.id);
+              continue;
             }
-          } catch {}
-        }
+            if (!deletedIds.has(parsed.id)) {
+              cloudApps.push(parsed);
+            }
+          }
+        } catch {}
       }
 
       const sorted = cloudApps.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));

@@ -108,6 +108,13 @@ export function AdminApprovedInternsView({
     fetchApplicationsFromCloud()
       .then((apps) => setApplicationsList(apps))
       .catch(() => {});
+    if (offerLetters.length === 0) {
+      fetchOfferLettersFromCloud(true)
+        .then((offers) => {
+          if (offers.length > 0) onOfferLettersChange(offers);
+        })
+        .catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -408,12 +415,14 @@ export function AdminApprovedInternsView({
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      const [live, snap] = await Promise.all([
-        fetchOfferLettersFromCloud(),
+      const [live, snap, liveTeams] = await Promise.all([
+        fetchOfferLettersFromCloud(true),
         fetchInternWorkspaceSnapshot().catch(() => null),
+        fetchInternTeamsFromCloud(true).catch(() => null),
       ]);
       onOfferLettersChange(live);
       if (snap?.profiles) setCloudProfiles(snap.profiles);
+      if (liveTeams) updateTeams(liveTeams);
       const count = live.filter((o) => !o.isDeleted && o.acceptedByIntern).length;
       toast.success(`Synced ${count} approved intern acceptance record(s)`);
     } catch {
