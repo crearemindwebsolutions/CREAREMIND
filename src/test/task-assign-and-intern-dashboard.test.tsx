@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { User } from "@supabase/supabase-js";
 import type { ManagedUser } from "@/lib/admin-users";
 
@@ -117,8 +117,9 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
 import { InternCalendarView } from "@/components/intern/InternCalendarView";
+import { InternOverviewView } from "@/components/intern/InternOverviewView";
 import { InternTasksView } from "@/components/intern/InternTasksView";
-import { InternWorkspacePage } from "@/routes/intern";
+import { useInternStore } from "@/lib/use-intern-store";
 
 function makeInternUser(email: string, name: string, domain: string, id: string): ManagedUser {
   return {
@@ -328,18 +329,56 @@ describe("Task Assignment Filtering & Intern Dashboard Display", () => {
       },
     ];
 
-    render(<InternWorkspacePage user={mockSession.user} managedUser={managedIntern} />);
-
-    // Verify Overview displays both assigned tasks and hides other intern's task
-    await waitFor(
-      () => {
-        expect(screen.getAllByText("Client brief extractor").length).toBeGreaterThan(0);
-      },
-      { timeout: 5000 }
+    const { result } = renderHook(() =>
+      useInternStore({
+        user: mockSession.user,
+        managedUser: managedIntern,
+        activeAccount: {
+          accountId: "OFR-GAI-001",
+          internId: "INT-001",
+          offerId: "OFR-GAI-001",
+          domain: "Generative AI",
+          roleTitle: "Generative AI Intern",
+          department: "Generative AI",
+          mentorName: "Gowthaman PR",
+          statusLabel: "Approved · Offer Issued",
+        },
+      })
     );
+
+    await waitFor(() => {
+      expect(result.current.tasks.some((t) => t.id === "TSK-GAI-001")).toBe(true);
+      expect(result.current.tasks.some((t) => t.id === "TSK-GAI-NODOMAIN")).toBe(true);
+    });
+    expect(result.current.tasks.some((t) => t.id === "TSK-OTHER-001")).toBe(false);
+
+    render(
+      <>
+        <InternOverviewView
+          profile={result.current.profile}
+          tasks={result.current.tasks}
+          projects={result.current.projects}
+          schedule={result.current.schedule}
+          attendance={result.current.attendance}
+          activities={result.current.activities}
+          onSelectTab={vi.fn()}
+          onOpenTaskModal={vi.fn()}
+          onOpenProjectModal={vi.fn()}
+        />
+        <InternTasksView
+          tasks={result.current.tasks}
+          onUpdateStatus={vi.fn()}
+          onSubmitWork={vi.fn()}
+          onOpenTaskModal={vi.fn()}
+        />
+        <InternCalendarView schedule={result.current.schedule} tasks={result.current.tasks} />
+      </>
+    );
+
+    expect(screen.getAllByText("Client brief extractor").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Domainless Direct Task").length).toBeGreaterThan(0);
     expect(screen.queryByText("Other Intern Secret Task")).toBeNull();
-  }, 15000);
+  });
 
   it("renders tasks cleanly in My Work and displays task due dates in Calendar", () => {
     const sampleTasks = [
