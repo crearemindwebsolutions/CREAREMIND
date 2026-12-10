@@ -148,8 +148,14 @@ export async function saveInternTeamToCloud(team: InternTeam): Promise<InternTea
 
 export async function deleteInternTeamFromCloud(teamId: string): Promise<void> {
   cachedTeamsResult = null;
-  addLocalDeletedId(DELETED_TEAMS_KEY, teamId);
-  const current = getStoredInternTeams().filter((t) => t.id !== teamId);
+  const cleanId = teamId.trim();
+  addLocalDeletedId(DELETED_TEAMS_KEY, cleanId);
+  const current = getStoredInternTeams().filter((t) => t.id !== cleanId);
   saveStoredInternTeams(current);
-  await deleteCloudMediaRecord(`CREARE_TEAM_${teamId}`, "intern_team", { id: teamId });
+  await deleteCloudMediaRecord(supabasePublic, {
+    publicId: `CREARE_TEAM_${cleanId}`,
+    resourceType: "intern_team",
+    payload: { id: cleanId, isDeleted: true, deletedAt: Date.now() },
+    deletedFilename: `deleted-team-${cleanId}`,
+  });
 }
