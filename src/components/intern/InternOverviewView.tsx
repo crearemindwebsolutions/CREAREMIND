@@ -1,4 +1,4 @@
-import React, { useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   ArrowUpRight,
@@ -31,6 +31,45 @@ import {
   useFernlyCountUp,
 } from "./fernly-theme";
 import { InternMascotBot } from "./InternMascotBot";
+
+function LiveIstClockPill() {
+  const formatIst = () => {
+    const now = new Date();
+    const datePart = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+    }).format(now);
+    const timePart = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    }).format(now);
+    return `${datePart} · ${timePart} IST`;
+  };
+
+  const [istText, setIstText] = useState<string>(formatIst);
+
+  useEffect(() => {
+    const tick = () => setIstText(formatIst());
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <div
+      className="inline-flex items-center justify-center gap-2 rounded-full border border-neutral-200 bg-white px-4 py-2 text-xs font-semibold text-neutral-800 shadow-2xs"
+      title="Official Workspace Time (India Standard Time, UTC+05:30)"
+    >
+      <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+      <Clock className="h-3.5 w-3.5 text-neutral-500 shrink-0" />
+      <span className="font-mono tabular-nums whitespace-nowrap">{istText}</span>
+    </div>
+  );
+}
 
 interface InternOverviewViewProps {
   profile: InternProfile;
@@ -463,8 +502,9 @@ export function InternOverviewView({
         </div>
         <motion.div
           variants={fyFileV}
-          className="flex w-full flex-wrap gap-3 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none"
+          className="flex w-full flex-wrap items-center gap-3 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none"
         >
+          <LiveIstClockPill />
           <FernlyMagnetic
             className="fy-primary"
             onClick={() => onSelectTab("work")}

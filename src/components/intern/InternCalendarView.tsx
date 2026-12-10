@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ScheduleItem } from "@/lib/intern-data";
-import { getLocalIsoDate } from "@/lib/date-time";
+import { getTodayIstIsoDate } from "@/lib/intern-cloud";
 import { TearOffCalendar, type CalendarNotes } from "@/components/ui/tear-off-calendar";
 
 interface InternCalendarViewProps {
@@ -19,8 +19,15 @@ function loadPersonalNotes(): CalendarNotes {
   }
 }
 
+function parseIsoToLocalDate(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return new Date();
+  return new Date(y, m - 1, d);
+}
+
 export function InternCalendarView({ schedule }: InternCalendarViewProps) {
-  const todayIso = getLocalIsoDate();
+  const todayIso = getTodayIstIsoDate();
+  const istTodayDate = useMemo(() => parseIsoToLocalDate(todayIso), [todayIso]);
   const [personalNotes, setPersonalNotes] = useState<CalendarNotes>(() => loadPersonalNotes());
 
   const scheduleNotes = useMemo(() => {
@@ -67,9 +74,17 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
   };
 
   return (
-    <div className="w-full py-1">
+    <div className="w-full py-1 space-y-2.5">
+      <div className="flex justify-end">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-[10.5px] font-medium text-neutral-500">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          Workspace Calendar · IST (UTC+05:30)
+        </span>
+      </div>
       <TearOffCalendar
         accent="#1951fc"
+        today={istTodayDate}
+        defaultMonth={istTodayDate}
         notes={mergedNotes}
         onNotesChange={handleNotesChange}
       />
