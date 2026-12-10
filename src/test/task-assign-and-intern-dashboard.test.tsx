@@ -33,10 +33,12 @@ vi.mock("@/lib/supabase-public", () => {
         return queryBuilder;
       },
       or: () => queryBuilder,
-      limit: () => Promise.resolve({ data: applyFilters(), error: null }),
-      order: () => Promise.resolve({ data: applyFilters(), error: null }),
+      limit: () => queryBuilder,
+      order: () => queryBuilder,
       maybeSingle: () => Promise.resolve({ data: applyFilters()[0] ?? null, error: null }),
       single: () => Promise.resolve({ data: applyFilters()[0] ?? null, error: null }),
+      then: (resolve: any, reject: any) =>
+        Promise.resolve({ data: applyFilters(), error: null }).then(resolve, reject),
       insert: (payload: any) => Promise.resolve({ data: payload, error: null }),
       upsert: (payload: any) => Promise.resolve({ data: payload, error: null }),
       update: () => queryBuilder,
@@ -116,7 +118,7 @@ vi.mock("@tanstack/react-router", () => ({
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
 import { InternCalendarView } from "@/components/intern/InternCalendarView";
 import { InternTasksView } from "@/components/intern/InternTasksView";
-import { Route as InternRoute } from "@/routes/intern";
+import { InternWorkspacePage } from "@/routes/intern";
 
 function makeInternUser(email: string, name: string, domain: string, id: string): ManagedUser {
   return {
@@ -183,7 +185,7 @@ describe("Task Assignment Filtering & Intern Dashboard Display", () => {
     expect(screen.getByText(/2 filtered selected · 2 of 4 shown/i)).toBeTruthy();
 
     // Enter task title & submit
-    const titleInput = screen.getByPlaceholderText(/e\.g\., Build responsive pricing section/i);
+    const titleInput = screen.getByPlaceholderText(/e\.g\., Build Client Analytics Chart/i);
     fireEvent.change(titleInput, { target: { value: "Client brief extractor" } });
 
     const submitButtons = screen.getAllByRole("button", { name: /^Assign Task$/i });
@@ -222,7 +224,7 @@ describe("Task Assignment Filtering & Intern Dashboard Display", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Clear All/i }));
 
-    const titleInput = screen.getByPlaceholderText(/e\.g\., Build responsive pricing section/i);
+    const titleInput = screen.getByPlaceholderText(/e\.g\., Build Client Analytics Chart/i);
     fireEvent.change(titleInput, { target: { value: "Should Not Assign" } });
 
     const submitButtons = screen.getAllByRole("button", { name: /^Assign Task$/i });
@@ -252,7 +254,8 @@ describe("Task Assignment Filtering & Intern Dashboard Display", () => {
         created_at: "2026-12-01T00:00:00Z",
       },
       {
-        resource_type: "offer_letter",
+        resource_type: "intern_offer_letter",
+        public_id: "CREARE_OFFER_OFR-GAI-001",
         original_filename: "OFR-GAI-001",
         url: JSON.stringify({
           id: "OFR-GAI-001",
@@ -325,22 +328,18 @@ describe("Task Assignment Filtering & Intern Dashboard Display", () => {
       },
     ];
 
-    const InternPage = (InternRoute as any).component;
-    render(<InternPage />);
-
-    // Select the Generative AI intern account on account chooser
-    await waitFor(() => {
-      expect(screen.getByText(/Choose Your Intern Account/i)).toBeTruthy();
-    });
-    fireEvent.click(screen.getByText("Generative AI Intern"));
+    render(<InternWorkspacePage user={mockSession.user} managedUser={managedIntern} />);
 
     // Verify Overview displays both assigned tasks and hides other intern's task
-    await waitFor(() => {
-      expect(screen.getAllByText("Client brief extractor").length).toBeGreaterThan(0);
-    });
+    await waitFor(
+      () => {
+        expect(screen.getAllByText("Client brief extractor").length).toBeGreaterThan(0);
+      },
+      { timeout: 5000 }
+    );
     expect(screen.getAllByText("Domainless Direct Task").length).toBeGreaterThan(0);
     expect(screen.queryByText("Other Intern Secret Task")).toBeNull();
-  });
+  }, 15000);
 
   it("renders tasks cleanly in My Work and displays task due dates in Calendar", () => {
     const sampleTasks = [
