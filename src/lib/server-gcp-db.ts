@@ -59,8 +59,21 @@ function sanitizeColumns(table: string, cols?: string): string[] {
   return parsed.length > 0 ? parsed : Array.from(allowed);
 }
 
+type FilterOp =
+  | "eq"
+  | "in"
+  | "neq"
+  | "ilike"
+  | "like"
+  | "is"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "or";
+
 interface FilterSpec {
-  op: "eq" | "in" | "neq";
+  op: FilterOp;
   column: string;
   value: unknown;
 }
@@ -77,33 +90,145 @@ interface DbRequestBody {
   single?: boolean;
 }
 
-function buildWhereClause(
+function splitTopLevelCommas(expr: string): string[] {
+  const parts: string[] = [];
+  let current = "";
+  let parenDepth = 0;
+  let inQuotes = false;
+
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i];
+    if (ch === '"' && expr[i - 1] !== "\\") {
+      inQuotes = !inQuotes;
+      current += ch;
+      continue;
+    }
+    if (!inQuotes) {
+      if (ch === "(") parenDepth++;
+      else if (ch === ")" && parenDepth > 0) parenDepth--;
+      else if (ch === "," && parenDepth === 0) {
+        if (current.trim()) parts.push(current.trim());
+        current = "";
+        continue;
+      }
+    }
+    current += ch;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+function unquotePostgrestValue(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).replace(/\\"/g, '"');
+  }
+  return trimmed;
+}
+
+function buildPredicateSql(
+  allowed: Set<string>,
+  op: FilterOp,
+  column: string,
+  value: unknown,
+  values: unknown[]
+): string | null {
+  if (!allowed.has(column)) return null;
+  const colSql = `"${column}"`;
+
+  switch (op) {
+    case "eq":
+      values.push(value);
+      return `${colSql} = $${values.length}`;
+    case "neq":
+      values.push(value);
+      return `${colSql} IS DISTINCT FROM $${values.length}`;
+    case "in":
+      if (!Array.isArray(value)) return null;
+      values.push(value);
+      return `${colSql} = ANY($${values.length})`;
+    case "ilike":
+      values.push(String(value ?? ""));
+      return `${colSql}::text ILIKE $${values.length}`;
+    case "like":
+      values.push(String(value ?? ""));
+      return `${colSql}::text LIKE $${values.length}`;
+    case "gt":
+      values.push(value);
+      return `${colSql} > $${values.length}`;
+    case "gte":
+      values.push(value);
+      return `${colSql} >= $${values.length}`;
+    case "lt":
+      values.push(value);
+      return `${colSql} < $${values.length}`;
+    case "lte":
+      values.push(value);
+      return `${colSql} <= $${values.length}`;
+    case "is":
+      if (value === null) return `${colSql} IS NULL`;
+      if (value === true) return `${colSql} IS TRUE`;
+      if (value === false) return `${colSql} IS FALSE`;
+      return null;
+    default:
+      return null;
+  }
+}
+
+function parseOrPredicate(
+  allowed: Set<string>,
+  term: string,
+  values: unknown[]
+): string | null {
+  const firstDot = term.indexOf(".");
+  if (firstDot <= 0) return null;
+  const secondDot = term.indexOf(".", firstDot + 1);
+  if (secondDot <= firstDot + 1) return null;
+
+  const column = term.slice(0, firstDot).trim();
+  const op = term.slice(firstDot + 1, secondDot).trim().toLowerCase() as FilterOp;
+  const rawVal = term.slice(secondDot + 1);
+
+  let parsedVal: unknown = unquotePostgrestValue(rawVal);
+  if (op === "is") {
+    const lower = String(parsedVal).toLowerCase();
+    parsedVal = lower === "null" ? null : lower === "true" ? true : lower === "false" ? false : parsedVal;
+  } else if (op === "in") {
+    const trimmed = rawVal.trim();
+    const inner = trimmed.startsWith("(") && trimmed.endsWith(")") ? trimmed.slice(1, -1) : trimmed;
+    parsedVal = splitTopLevelCommas(inner).map(unquotePostgrestValue);
+  }
+
+  return buildPredicateSql(allowed, op, column, parsedVal, values);
+}
+
+export function buildWhereClause(
   table: string,
   filters: FilterSpec[] = [],
   startIndex = 1
 ): { sql: string; values: unknown[] } {
   const allowed = TABLE_COLUMNS[table];
   const clauses: string[] = [];
-  const values: unknown[] = [];
-  let idx = startIndex;
+  const values: unknown[] = new Array(Math.max(0, startIndex - 1));
 
   for (const f of filters) {
-    if (!allowed.has(f.column)) continue;
-    if (f.op === "eq") {
-      clauses.push(`"${f.column}" = $${idx++}`);
-      values.push(f.value);
-    } else if (f.op === "neq") {
-      clauses.push(`"${f.column}" IS DISTINCT FROM $${idx++}`);
-      values.push(f.value);
-    } else if (f.op === "in" && Array.isArray(f.value)) {
-      clauses.push(`"${f.column}" = ANY($${idx++})`);
-      values.push(f.value);
+    if (f.op === "or" && typeof f.value === "string") {
+      const orClauses = splitTopLevelCommas(f.value)
+        .map((term) => parseOrPredicate(allowed, term, values))
+        .filter((c): c is string => Boolean(c));
+      if (orClauses.length > 0) {
+        clauses.push(`(${orClauses.join(" OR ")})`);
+      }
+      continue;
     }
+
+    const predicate = buildPredicateSql(allowed, f.op, f.column, f.value, values);
+    if (predicate) clauses.push(predicate);
   }
 
   return {
     sql: clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "",
-    values,
+    values: values.slice(Math.max(0, startIndex - 1)),
   };
 }
 

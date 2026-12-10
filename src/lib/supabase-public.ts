@@ -30,12 +30,25 @@ function getApiBaseUrl(): string {
   );
 }
 
+type GcpFilterOp =
+  | "eq"
+  | "in"
+  | "neq"
+  | "ilike"
+  | "like"
+  | "is"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "or";
+
 function createGcpQueryBuilder(table: string) {
   const state = {
     action: "select" as "select" | "insert" | "upsert" | "update" | "delete",
     table,
     columns: "*",
-    filters: [] as Array<{ op: "eq" | "in" | "neq"; column: string; value: unknown }>,
+    filters: [] as Array<{ op: GcpFilterOp; column: string; value: unknown }>,
     order: null as { column: string; ascending: boolean } | null,
     limit: null as number | null,
     range: null as { from: number; to: number } | null,
@@ -75,7 +88,7 @@ function createGcpQueryBuilder(table: string) {
       state.payload = payload;
       return builder;
     },
-    upsert(payload: unknown) {
+    upsert(payload: unknown, _options?: unknown) {
       state.action = "upsert";
       state.payload = payload;
       return builder;
@@ -99,6 +112,38 @@ function createGcpQueryBuilder(table: string) {
     },
     in(column: string, value: unknown[]) {
       state.filters.push({ op: "in", column, value });
+      return builder;
+    },
+    ilike(column: string, value: unknown) {
+      state.filters.push({ op: "ilike", column, value });
+      return builder;
+    },
+    like(column: string, value: unknown) {
+      state.filters.push({ op: "like", column, value });
+      return builder;
+    },
+    is(column: string, value: unknown) {
+      state.filters.push({ op: "is", column, value });
+      return builder;
+    },
+    gt(column: string, value: unknown) {
+      state.filters.push({ op: "gt", column, value });
+      return builder;
+    },
+    gte(column: string, value: unknown) {
+      state.filters.push({ op: "gte", column, value });
+      return builder;
+    },
+    lt(column: string, value: unknown) {
+      state.filters.push({ op: "lt", column, value });
+      return builder;
+    },
+    lte(column: string, value: unknown) {
+      state.filters.push({ op: "lte", column, value });
+      return builder;
+    },
+    or(expression: string) {
+      state.filters.push({ op: "or", column: "", value: expression });
       return builder;
     },
     order(column: string, opts?: { ascending?: boolean }) {
@@ -129,7 +174,7 @@ function createGcpQueryBuilder(table: string) {
   return builder;
 }
 
-function createGcpClient() {
+export function createGcpClient() {
   const noopChannel: any = {
     on() {
       return noopChannel;

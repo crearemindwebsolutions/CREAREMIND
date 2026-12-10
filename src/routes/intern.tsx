@@ -93,6 +93,12 @@ function InternWorkspaceGate() {
 
   // Authoritatively sync cloud directory and check user role directly from Supabase
   useEffect(() => {
+    const syncCached = () => setCachedUsers(getStoredUsers());
+    window.addEventListener("creare_users_updated", syncCached);
+    return () => window.removeEventListener("creare_users_updated", syncCached);
+  }, []);
+
+  useEffect(() => {
     if (!user?.email) {
       if (ready) setIsVerifying(false);
       return;
@@ -108,7 +114,7 @@ function InternWorkspaceGate() {
     let isMounted = true;
     const verifyTimer = window.setTimeout(() => {
       if (isMounted) setIsVerifying(false);
-    }, 2500);
+    }, 5000);
 
     getUserRoleAsync(user.email)
       .then((role) => {

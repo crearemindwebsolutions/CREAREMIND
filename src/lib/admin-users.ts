@@ -460,13 +460,15 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
     internDetails: existingUser?.internDetails,
   };
 
-  const current = getStoredUsers();
-  saveUsersToLocalStorage(
-    sanitizeAndDedupeUsers([
-      managedUser,
-      ...current.filter((u) => u.email.toLowerCase() !== email),
-    ])
-  );
+  if (cloudCheckSucceeded || existingUser || realRole !== "Customer") {
+    const current = getStoredUsers();
+    saveUsersToLocalStorage(
+      sanitizeAndDedupeUsers([
+        managedUser,
+        ...current.filter((u) => u.email.toLowerCase() !== email),
+      ])
+    );
+  }
 
   // Only upload to cloud if cloud lookup succeeded and user is brand new or phone/elevated role updated
   const shouldSave =
