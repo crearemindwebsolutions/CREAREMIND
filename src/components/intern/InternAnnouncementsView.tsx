@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Megaphone,
   Lock,
@@ -25,6 +25,7 @@ export function InternAnnouncementsView({
   skipViewTracking = false,
 }: InternAnnouncementsViewProps) {
   const [filter, setFilter] = useState<"All" | "Unread">("All");
+  const threadRef = useRef<HTMLDivElement | null>(null);
 
   // Record a unique view as soon as an intern opens the Announcements page
   useEffect(() => {
@@ -39,6 +40,13 @@ export function InternAnnouncementsView({
     const filtered = announcements.filter((a) => (filter === "Unread" ? a.unread : true));
     return [...filtered].reverse();
   }, [announcements, filter]);
+
+  // Always open & scroll to the latest message at the bottom
+  useLayoutEffect(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [chatMessages.length, filter]);
 
   const unreadCount = announcements.filter((a) => a.unread).length;
 
@@ -93,7 +101,10 @@ export function InternAnnouncementsView({
       </div>
 
       {/* Chat Messages Thread */}
-      <div className="flex-1 overflow-y-auto bg-[#f7f8fc] px-4 py-5 sm:px-6 space-y-4">
+      <div
+        ref={threadRef}
+        className="flex-1 overflow-y-auto bg-[#f7f8fc] px-4 py-5 sm:px-6 space-y-4"
+      >
         {chatMessages.length === 0 ? (
           <div className="flex h-full min-h-[300px] flex-col items-center justify-center text-center text-neutral-400">
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-white border border-neutral-200/80 mb-3 shadow-2xs">
