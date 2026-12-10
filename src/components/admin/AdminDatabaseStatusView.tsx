@@ -29,7 +29,8 @@ interface ResourceBreakdown {
 
 interface DbStats {
   status: "healthy" | "slow" | "offline";
-  source: "management_api" | "public_rest";
+  source: "management_api" | "gcp_hybrid" | "public_rest";
+  provider?: "gcp_hybrid" | "supabase";
   latencyMs: number;
   region?: string;
   postgresVersion?: string;
@@ -37,9 +38,11 @@ interface DbStats {
   duplicateRows: number;
   duplicateIds: string[];
   estimatedBytes: number;
+  dbMaxBytes?: number;
   usersCount: number;
   mauThisMonth?: number;
   storageBytes?: number;
+  storageMaxBytes?: number;
   storageObjects?: number;
   storageBuckets?: number;
   recentRequests?: {
@@ -49,20 +52,25 @@ interface DbStats {
     storage: number;
     total?: number;
   };
+  gcpSql?: ServerDbStatusResponse["gcpSql"];
+  gcpStorage?: ServerDbStatusResponse["gcpStorage"];
+  supabaseAuth?: ServerDbStatusResponse["supabaseAuth"];
   resend?: ServerDbStatusResponse["resend"];
   cloudinary?: ServerDbStatusResponse["cloudinary"];
   breakdown: ResourceBreakdown[];
   checkedAt: string;
 }
 
-const FREE_PLAN_DB_MAX_BYTES = 500 * 1024 * 1024; // 500 MB
+const FREE_PLAN_DB_MAX_BYTES = 500 * 1024 * 1024; // 500 MB (legacy Supabase fallback)
+const GCP_SQL_DEFAULT_MAX_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB Cloud SQL SSD
 const FREE_PLAN_MAU_MAX = 50_000;
-const FREE_PLAN_STORAGE_MAX_BYTES = 1024 * 1024 * 1024; // 1 GB
+const GCS_FREE_MAX_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB GCS Always-Free
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 export function AdminDatabaseStatusView() {
@@ -93,10 +101,11 @@ export function AdminDatabaseStatusView() {
       );
       if (apiRes.ok) {
         const srv = (await apiRes.json()) as ServerDbStatusResponse;
-        if (srv && srv.source === "management_api") {
+        if (srv && (srv.source === "gcp_hybrid" || srv.source === "management_api")) {
           setStats({
             status: srv.projectStatus === "ACTIVE_HEALTHY" ? (srv.latencyMs > 2500 ? "slow" : "healthy") : "slow",
-            source: "management_api",
+            source: srv.source,
+            provider: srv.provider || (srv.gcpSql ? "gcp_hybrid" : "supabase"),
             latencyMs: srv.latencyMs,
             region: srv.region,
             postgresVersion: srv.postgresVersion,
@@ -104,12 +113,17 @@ export function AdminDatabaseStatusView() {
             duplicateRows: srv.duplicateRows,
             duplicateIds: [],
             estimatedBytes: srv.dbBytes,
+            dbMaxBytes: srv.dbMaxBytes,
             usersCount: srv.authUsers,
             mauThisMonth: srv.mauThisMonth,
             storageBytes: srv.storageBytes,
+            storageMaxBytes: srv.storageMaxBytes,
             storageObjects: srv.storageObjects,
             storageBuckets: srv.storageBuckets,
             recentRequests: srv.recentRequests,
+            gcpSql: srv.gcpSql,
+            gcpStorage: srv.gcpStorage,
+            supabaseAuth: srv.supabaseAuth,
             resend: srv.resend,
             cloudinary: srv.cloudinary,
             breakdown: srv.breakdown,
@@ -284,8 +298,11 @@ export function AdminDatabaseStatusView() {
     }
   };
 
+  const isGcpHybrid = stats?.provider === "gcp_hybrid" || Boolean(stats?.gcpSql);
+  const activeDbMaxBytes = stats?.dbMaxBytes || (isGcpHybrid ? GCP_SQL_DEFAULT_MAX_BYTES : FREE_PLAN_DB_MAX_BYTES);
+  const activeStorageMaxBytes = stats?.storageMaxBytes || GCS_FREE_MAX_BYTES;
   const dbUsedPct = stats
-    ? Math.min(100, (stats.estimatedBytes / FREE_PLAN_DB_MAX_BYTES) * 100)
+    ? Math.min(100, (stats.estimatedBytes / activeDbMaxBytes) * 100)
     : 0;
   const usersPct = stats
     ? Math.min(100, (stats.usersCount / FREE_PLAN_MAU_MAX) * 100)
@@ -324,8 +341,24 @@ export function AdminDatabaseStatusView() {
               )}
             </div>
             <p className="mt-0.5 text-xs text-neutral-500">
-              Project <span className="font-mono font-semibold text-neutral-700">{projectId}</span>{" "}
-              {stats?.region ? `(${stats.region})` : `(${projectUrl})`}
+              {isGcpHybrid ? (
+                <>
+                  Primary DB:{" "}
+                  <span className="font-mono font-semibold text-neutral-700">
+                    Google Cloud SQL ({stats?.gcpSql?.databaseName || "crearemind"})
+                  </span>{" "}
+                  · Storage:{" "}
+                  <span className="font-mono font-semibold text-neutral-700">
+                    GCS ({stats?.gcpStorage?.bucketName || "crearemind-media-prod"})
+                  </span>{" "}
+                  · Auth: Supabase Auth
+                </>
+              ) : (
+                <>
+                  Project <span className="font-mono font-semibold text-neutral-700">{projectId}</span>{" "}
+                  {stats?.region ? `(${stats.region})` : `(${projectUrl})`}
+                </>
+              )}
               {stats?.postgresVersion ? ` · Postgres ${stats.postgresVersion}` : ""}
               {stats ? ` · Checked ${stats.checkedAt}` : ""}
             </p>
@@ -345,14 +378,16 @@ export function AdminDatabaseStatusView() {
 
       {/* Usage & Max Limit Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* DB Size vs 500 MB */}
+        {/* Cloud SQL / Postgres DB Size */}
         <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-neutral-500 flex items-center gap-1.5">
               <HardDrive className="h-4 w-4 text-neutral-700" />
-              Database Size
+              {isGcpHybrid ? "Cloud SQL Database" : "Database Size"}
             </span>
-            <span className="text-[11px] font-mono text-neutral-400">Max 500 MB</span>
+            <span className="text-[11px] font-mono text-neutral-400">
+              Max {isGcpHybrid ? "10 GB" : "500 MB"}
+            </span>
           </div>
           <div className="flex items-baseline justify-between">
             <p className="text-2xl font-bold text-neutral-900">
@@ -375,12 +410,12 @@ export function AdminDatabaseStatusView() {
           </p>
         </div>
 
-        {/* Users vs 50,000 MAU */}
+        {/* Users vs 50,000 MAU (Supabase Auth) */}
         <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-neutral-500 flex items-center gap-1.5">
               <Users className="h-4 w-4 text-neutral-700" />
-              Registered / Auth Users
+              Auth Users (Supabase)
             </span>
             <span className="text-[11px] font-mono text-neutral-400">Max 50,000 MAU</span>
           </div>
@@ -403,127 +438,145 @@ export function AdminDatabaseStatusView() {
           </p>
         </div>
 
-        {/* Used / Max & Live Request Counts */}
+        {/* Live System Summary */}
         <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-neutral-500 flex items-center gap-1.5">
               <Activity className="h-4 w-4 text-neutral-700" />
-              Used / Max &amp; Requests
+              Active Infrastructure
             </span>
-            <span className="rounded bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-600">
-              Free Plan
+            <span className="rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+              {isGcpHybrid ? "GCP Cloud SQL + GCS" : "Live Status"}
             </span>
           </div>
           <div className="space-y-1.5 text-xs">
             <div className="flex justify-between">
-              <span className="text-neutral-500">Database Size</span>
+              <span className="text-neutral-500">Primary Database</span>
               <span className="font-semibold text-neutral-900">
-                {stats ? `${formatBytes(stats.estimatedBytes)} / 500 MB` : "— / 500 MB"}
+                {stats
+                  ? `${formatBytes(stats.estimatedBytes)} / ${isGcpHybrid ? "10 GB" : "500 MB"}`
+                  : "—"}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-neutral-500">Monthly Active Users</span>
+              <span className="text-neutral-500">Google Cloud Storage</span>
               <span className="font-semibold text-neutral-900">
-                {stats ? `${(stats.mauThisMonth ?? stats.usersCount).toLocaleString()} / 50,000` : "— / 50,000"}
+                {stats?.gcpStorage?.configured
+                  ? stats.gcpStorage.totalBytes > 0
+                    ? `${formatBytes(stats.gcpStorage.totalBytes)} (${stats.gcpStorage.objectsCount} files)`
+                    : `${stats.gcpStorage.bucketName} · Active`
+                  : stats
+                    ? `${formatBytes(stats.storageBytes ?? 0)} / 5 GB`
+                    : "—"}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-neutral-500">File Storage</span>
+              <span className="text-neutral-500">Live Presence (90s)</span>
               <span className="font-semibold text-neutral-900">
-                {stats ? `${formatBytes(stats.storageBytes ?? 0)} / 1 GB` : "— / 1 GB"}
+                {stats?.gcpSql ? `${stats.gcpSql.onlineSessions} online` : "—"}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-neutral-500">REST / Auth Requests</span>
+              <span className="text-neutral-500">Active Intern Tasks</span>
               <span className="font-semibold text-neutral-900">
-                {stats?.recentRequests
-                  ? `${stats.recentRequests.rest} REST · ${stats.recentRequests.auth} Auth`
-                  : "Live via /api/db-status"}
+                {stats?.gcpSql ? stats.gcpSql.activeTasks.toLocaleString() : "—"}
               </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Detailed Free Plan Quotas & Resource Usage */}
+      {/* Real-Time System Breakdown & Quotas */}
       <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-neutral-900">
-              Detailed Plan Usage &amp; Quotas (Free Plan)
+              Active Systems, Storage &amp; Quotas
             </h3>
             <p className="text-xs text-neutral-500">
-              Live database, auth, storage, and API request metrics alongside Supabase Free Plan monthly caps.
+              Live health and capacity across Google Cloud SQL, Google Cloud Storage, and Supabase Auth.
             </p>
           </div>
           <a
-            href={`https://supabase.com/dashboard/project/${projectId}/settings/billing/usage`}
+            href={
+              isGcpHybrid
+                ? "https://console.cloud.google.com/sql/instances"
+                : `https://supabase.com/dashboard/project/${projectId}/settings/billing/usage`
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-[11px] font-semibold text-neutral-700 hover:bg-neutral-100"
           >
             <ExternalLink className="h-3 w-3" />
-            Supabase Usage Meters
+            {isGcpHybrid ? "Google Cloud Console" : "Supabase Usage Meters"}
           </a>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {[
             {
-              label: "Egress",
-              value: stats?.recentRequests?.total
-                ? `${stats.recentRequests.total.toLocaleString()} API reqs · Cap 5 GB`
-                : "Cap 5 GB / mo",
-              sub: stats?.recentRequests
-                ? `REST ${stats.recentRequests.rest} · Auth ${stats.recentRequests.auth} · RT ${stats.recentRequests.realtime} · Storage ${stats.recentRequests.storage}`
-                : "Monthly bandwidth cap: 5 GB",
-              pct: 0,
-            },
-            {
-              label: "Database Size",
+              label: "Google Cloud SQL",
               value: stats
-                ? `${formatBytes(stats.estimatedBytes)} / 500 MB`
-                : "— / 500 MB",
-              sub: stats
-                ? `${stats.totalRows.toLocaleString()} rows · ${dbUsedPct.toFixed(1)}% used`
-                : "Postgres database storage",
+                ? `${formatBytes(stats.estimatedBytes)} / ${isGcpHybrid ? "10 GB" : "500 MB"}`
+                : "—",
+              sub: stats?.gcpSql
+                ? `DB "${stats.gcpSql.databaseName}" · Postgres ${stats.gcpSql.postgresVersion} · ${stats.gcpSql.latencyMs}ms`
+                : `${stats?.totalRows.toLocaleString() ?? 0} rows · ${dbUsedPct.toFixed(1)}% used`,
               pct: dbUsedPct,
             },
             {
-              label: "Monthly Active Users",
+              label: "Google Cloud Storage",
+              value: stats?.gcpStorage?.configured
+                ? stats.gcpStorage.totalBytes > 0
+                  ? `${formatBytes(stats.gcpStorage.totalBytes)} / 5 GB`
+                  : "Bucket Active"
+                : stats
+                  ? `${formatBytes(stats.storageBytes ?? 0)} / 5 GB`
+                  : "—",
+              sub: stats?.gcpStorage
+                ? `${stats.gcpStorage.bucketName} · ${stats.gcpStorage.objectsCount > 0 ? `${stats.gcpStorage.objectsCount} objects` : `Mode: ${stats.gcpStorage.mode.toUpperCase()}`}`
+                : "Task images, PPTX/PDF submissions & resumes",
+              pct: stats?.gcpStorage?.totalBytes
+                ? Math.min(100, (stats.gcpStorage.totalBytes / activeStorageMaxBytes) * 100)
+                : 0,
+            },
+            {
+              label: "Supabase Auth (MAU)",
               value: stats
                 ? `${(stats.mauThisMonth ?? stats.usersCount).toLocaleString()} / 50,000`
                 : "— / 50,000",
               sub: stats
-                ? `${stats.usersCount.toLocaleString()} total registered auth users`
-                : "Active sign-ins this billing month",
+                ? `${stats.usersCount.toLocaleString()} registered users · ${stats.recentRequests?.auth ?? 0} auth reqs`
+                : "Google OAuth & Email sign-ins",
               pct: stats
-                ? Math.min(100, (((stats.mauThisMonth ?? stats.usersCount) / FREE_PLAN_MAU_MAX) * 100))
+                ? Math.min(100, ((stats.mauThisMonth ?? stats.usersCount) / FREE_PLAN_MAU_MAX) * 100)
                 : 0,
             },
             {
-              label: "File Storage",
-              value: stats
-                ? `${formatBytes(stats.storageBytes ?? 0)} / 1 GB`
-                : "— / 1 GB",
-              sub: stats
-                ? `${stats.storageObjects ?? 0} objects across ${stats.storageBuckets ?? 0} bucket(s)`
-                : "Supabase Storage buckets",
-              pct: stats
-                ? Math.min(100, (((stats.storageBytes ?? 0) / FREE_PLAN_STORAGE_MAX_BYTES) * 100))
-                : 0,
+              label: "Live Presence & Tasks",
+              value: stats?.gcpSql
+                ? `${stats.gcpSql.onlineSessions} online · ${stats.gcpSql.activeTasks} tasks`
+                : `${stats?.totalRows ?? 0} media records`,
+              sub: "Real-time 90s heartbeats & active intern tasks",
+              pct: stats?.gcpSql && stats.gcpSql.onlineSessions > 0 ? 15 : 0,
             },
             {
-              label: "Log Ingestion",
-              value: "Cap 1 GB / mo",
-              sub: "Edge, Postgres & Auth log ingestion limit",
-              pct: 0,
+              label: "Query Latency",
+              value: stats ? `${stats.latencyMs} ms` : "—",
+              sub:
+                stats?.status === "healthy"
+                  ? "Round-trip database health is optimal"
+                  : "Measured via /api/db-status",
+              pct: stats ? Math.min(100, Math.round((stats.latencyMs / 2500) * 100)) : 0,
             },
             {
-              label: "Log Query",
-              value: "Cap 100 GB / mo",
-              sub: "Analytics & Log Explorer scan quota",
-              pct: 0,
+              label: "Data Integrity",
+              value: stats ? `${stats.duplicateRows} duplicates` : "—",
+              sub:
+                stats && stats.duplicateRows === 0
+                  ? "Zero duplicate public_id rows detected"
+                  : "Duplicate rows can be cleaned below",
+              pct: stats && stats.totalRows > 0 ? Math.min(100, (stats.duplicateRows / stats.totalRows) * 100) : 0,
             },
           ].map((item) => (
             <div

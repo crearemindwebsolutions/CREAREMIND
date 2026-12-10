@@ -127,6 +127,7 @@ export interface InternPanelConfig {
   disabledTabs: string[];
   allowSelfCheckIn: boolean;
   allowTaskStatusChange: boolean;
+  lockTaskSubmissions?: boolean;
   updatedAt: number;
 }
 
@@ -137,6 +138,7 @@ export const DEFAULT_INTERN_PANEL_CONFIG: InternPanelConfig = {
   disabledTabs: [],
   allowSelfCheckIn: true,
   allowTaskStatusChange: true,
+  lockTaskSubmissions: true,
   updatedAt: 0,
 };
 

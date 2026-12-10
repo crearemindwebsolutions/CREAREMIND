@@ -2094,6 +2094,21 @@ export function AdminInternsView({
               />
             </label>
 
+            <label className="flex items-center justify-between rounded-lg border border-neutral-200 p-3 cursor-pointer">
+              <div>
+                <p className="text-xs font-semibold text-neutral-900">Lock Task Submissions</p>
+                <p className="text-[11px] text-neutral-500">Lock the deliverable submission section across all intern dashboards</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={panelConfig.lockTaskSubmissions ?? true}
+                onChange={(e) =>
+                  handleSavePanelConfig({ ...panelConfig, lockTaskSubmissions: e.target.checked })
+                }
+                className="h-4 w-4 accent-neutral-900"
+              />
+            </label>
+
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-neutral-700">Global Notice Banner</label>
               <div className="flex gap-2">

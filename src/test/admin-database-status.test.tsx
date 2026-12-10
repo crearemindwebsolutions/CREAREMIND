@@ -74,9 +74,9 @@ describe("AdminDatabaseStatusView", () => {
 
     expect(screen.getByText(/Max 500 MB/i)).toBeTruthy();
     expect(screen.getByText(/Max 50,000 MAU/i)).toBeTruthy();
-    expect(screen.getByText(/Detailed Plan Usage & Quotas/i)).toBeTruthy();
-    expect(screen.getByText("Log Ingestion")).toBeTruthy();
-    expect(screen.getByText("Log Query")).toBeTruthy();
+    expect(screen.getByText(/Active Systems, Storage & Quotas/i)).toBeTruthy();
+    expect(screen.getAllByText(/Google Cloud SQL/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Google Cloud Storage/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Resend Email Service/i)).toBeTruthy();
     expect(screen.getByText(/Cloudinary Media CDN/i)).toBeTruthy();
     expect(screen.getByText(/3 total rows in media/i)).toBeTruthy();

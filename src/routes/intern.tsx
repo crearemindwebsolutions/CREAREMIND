@@ -892,6 +892,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
         {selectedTaskModal && (
           <InternTaskDetailModal
             task={selectedTaskModal}
+            submissionLocked={store.panelConfig.lockTaskSubmissions ?? true}
             onClose={() => setSelectedTaskModal(null)}
             onUpdateStatus={(id, status) => {
               store.updateTaskStatus(id, status);

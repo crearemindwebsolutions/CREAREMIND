@@ -1,4 +1,5 @@
 import { verifyAdminRequest } from "@/lib/server-email";
+import { getCloudSqlPool, getGcsClient } from "@/lib/server-gcp-db";
 
 function readEnvValue(env: unknown, key: string): string | undefined {
   if (env && typeof env === "object" && key in env) {
@@ -18,7 +19,8 @@ export interface ServerDbBreakdownRow {
 }
 
 export interface ServerDbStatusResponse {
-  source: "management_api";
+  source: "management_api" | "gcp_hybrid";
+  provider?: "gcp_hybrid" | "supabase";
   projectId: string;
   projectStatus: string;
   region: string;
@@ -45,6 +47,35 @@ export interface ServerDbStatusResponse {
     realtime: number;
     storage: number;
     total: number;
+  };
+  gcpSql?: {
+    connected: boolean;
+    databaseName: string;
+    postgresVersion: string;
+    latencyMs: number;
+    dbBytes: number;
+    dbMaxBytes: number;
+    mediaRows: number;
+    duplicateRows: number;
+    onlineSessions: number;
+    activeTasks: number;
+  };
+  gcpStorage?: {
+    configured: boolean;
+    bucketName: string;
+    objectsCount: number;
+    totalBytes: number;
+    maxBytes: number;
+    mode: "service_account" | "hmac" | "unconfigured";
+  };
+  supabaseAuth?: {
+    configured: boolean;
+    projectId: string;
+    region: string;
+    totalUsers: number;
+    mauThisMonth: number;
+    authMaxUsers: number;
+    authRequests: number;
   };
   resend?: {
     configured: boolean;
@@ -259,8 +290,8 @@ async function fetchCloudinaryStatus(
 }
 
 /**
- * Server-only handler that queries Supabase Management API for exact database size,
- * auth user count, per-category storage breakdown, and recent API request counts.
+ * Server-only handler that queries the live Google Cloud SQL database, Google Cloud Storage
+ * bucket, Supabase Auth metrics, Resend email health, and Cloudinary CDN status.
  */
 export async function handleDbStatusRequest(
   request: Request,
@@ -277,84 +308,187 @@ export async function handleDbStatusRequest(
     readEnvValue(env, "VITE_SUPABASE_PROJECT_ID") ||
     "nlmzvgnaghqbfacjviyf";
 
-  if (!token) {
+  const cloudSqlPool = getCloudSqlPool(env as Record<string, unknown>);
+  if (!token && !cloudSqlPool) {
     return Response.json(
-      { error: "SUPABASE_ACCESS_TOKEN not configured" },
+      { error: "Neither GCP_DATABASE_URL nor SUPABASE_ACCESS_TOKEN is configured" },
       { status: 501 }
     );
   }
 
   const start = Date.now();
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-  };
+  const supaHeaders = token
+    ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
+    : null;
 
   try {
-    const [projRes, summaryRes, breakdownRes, countsRes, totalReqRes] = await Promise.all([
-      fetch(`https://api.supabase.com/v1/projects/${projectId}`, { headers, signal: AbortSignal.timeout(10000) }),
-      fetch(`https://api.supabase.com/v1/projects/${projectId}/database/query`, {
-        method: "POST",
-        headers,
-        signal: AbortSignal.timeout(10000),
-        body: JSON.stringify({
-          query: `
-            SELECT
-              pg_database_size(current_database())::bigint AS db_bytes,
-              (SELECT count(*)::int FROM auth.users) AS auth_users,
-              (SELECT count(*)::int FROM auth.users WHERE last_sign_in_at >= date_trunc('month', now())) AS mau_this_month,
-              (SELECT COALESCE(sum((metadata->>'size')::bigint), 0)::bigint FROM storage.objects) AS storage_bytes,
-              (SELECT count(*)::int FROM storage.objects) AS storage_objects,
-              (SELECT count(*)::int FROM storage.buckets) AS storage_buckets,
-              (SELECT count(*)::int FROM public.media) AS media_rows,
-              (SELECT count(*)::int - count(DISTINCT public_id)::int FROM public.media WHERE public_id IS NOT NULL) AS duplicate_rows;
-          `,
+    // 1. Query Google Cloud SQL (primary database) if configured
+    const gcpSqlPromise = (async () => {
+      if (!cloudSqlPool) return null;
+      const sqlStart = Date.now();
+      const [summaryRes, breakdownRes] = await Promise.all([
+        cloudSqlPool.query(`
+          SELECT
+            current_database() AS db_name,
+            current_setting('server_version') AS pg_version,
+            pg_database_size(current_database())::bigint AS db_bytes,
+            (SELECT count(*)::int FROM public.media) AS media_rows,
+            (SELECT count(*)::int - count(DISTINCT public_id)::int FROM public.media WHERE public_id IS NOT NULL) AS duplicate_rows,
+            (SELECT count(*)::int FROM public.live_presence WHERE last_seen >= now() - interval '90 seconds') AS online_sessions,
+            (SELECT count(*)::int FROM public.media WHERE resource_type = 'intern_task' AND coalesce(url::jsonb->>'isDeleted','false') <> 'true') AS active_tasks
+        `),
+        cloudSqlPool.query(`
+          SELECT
+            COALESCE(resource_type, 'unknown') AS resource_type,
+            count(*)::int AS count,
+            COALESCE(sum(pg_column_size(url) + COALESCE(length(public_id), 0) + 64), 0)::bigint AS bytes
+          FROM public.media
+          GROUP BY resource_type
+          ORDER BY bytes DESC
+        `),
+      ]);
+      const row = summaryRes.rows?.[0] || {};
+      return {
+        connected: true,
+        databaseName: String(row.db_name || "crearemind"),
+        postgresVersion: String(row.pg_version || "15"),
+        latencyMs: Date.now() - sqlStart,
+        dbBytes: Number(row.db_bytes || 0),
+        dbMaxBytes: 10 * 1024 * 1024 * 1024, // 10 GB Cloud SQL SSD
+        mediaRows: Number(row.media_rows || 0),
+        duplicateRows: Math.max(0, Number(row.duplicate_rows || 0)),
+        onlineSessions: Number(row.online_sessions || 0),
+        activeTasks: Number(row.active_tasks || 0),
+        breakdown: (breakdownRes.rows || []).map((r: any) => ({
+          resourceType: String(r.resource_type || "unknown"),
+          count: Number(r.count || 0),
+          bytes: Number(r.bytes || 0),
+        })),
+      };
+    })().catch(() => null);
+
+    // 2. Query Google Cloud Storage bucket metrics if configured
+    const gcpStoragePromise = (async () => {
+      const bucketName = readEnvValue(env, "GCP_BUCKET_NAME") || "crearemind-media-prod";
+      const hmacAccess = readEnvValue(env, "GCS_HMAC_ACCESS_KEY");
+      const hmacSecret = readEnvValue(env, "GCS_HMAC_SECRET_KEY");
+      const gcs = getGcsClient(env as Record<string, unknown>);
+      if (!gcs) {
+        return {
+          configured: Boolean(hmacAccess && hmacSecret),
+          bucketName,
+          objectsCount: 0,
+          totalBytes: 0,
+          maxBytes: 5 * 1024 * 1024 * 1024, // 5 GB Always-Free standard storage
+          mode: (hmacAccess && hmacSecret ? "hmac" : "unconfigured") as
+            | "service_account"
+            | "hmac"
+            | "unconfigured",
+        };
+      }
+      const [files] = await gcs.storage.bucket(gcs.bucketName).getFiles({ maxResults: 2000 });
+      let totalBytes = 0;
+      for (const f of files) {
+        totalBytes += Number(f.metadata?.size || 0);
+      }
+      return {
+        configured: true,
+        bucketName: gcs.bucketName,
+        objectsCount: files.length,
+        totalBytes,
+        maxBytes: 5 * 1024 * 1024 * 1024,
+        mode: "service_account" as const,
+      };
+    })().catch(() => ({
+      configured: Boolean(readEnvValue(env, "GCS_HMAC_ACCESS_KEY")),
+      bucketName: readEnvValue(env, "GCP_BUCKET_NAME") || "crearemind-media-prod",
+      objectsCount: 0,
+      totalBytes: 0,
+      maxBytes: 5 * 1024 * 1024 * 1024,
+      mode: "hmac" as const,
+    }));
+
+    // 3. Query Supabase Auth (and fallback DB stats if Cloud SQL is not configured)
+    const supaPromise = (async () => {
+      if (!supaHeaders) return null;
+      const [projRes, summaryRes, breakdownRes, countsRes, totalReqRes] = await Promise.all([
+        fetch(`https://api.supabase.com/v1/projects/${projectId}`, {
+          headers: supaHeaders,
+          signal: AbortSignal.timeout(10000),
         }),
-      }),
-      fetch(`https://api.supabase.com/v1/projects/${projectId}/database/query`, {
-        method: "POST",
-        headers,
-        signal: AbortSignal.timeout(10000),
-        body: JSON.stringify({
-          query: `
-            SELECT
-              COALESCE(resource_type, 'unknown') AS resource_type,
-              count(*)::int AS count,
-              COALESCE(sum(pg_column_size(url) + COALESCE(length(public_id), 0) + 64), 0)::bigint AS bytes
-            FROM public.media
-            GROUP BY resource_type
-            ORDER BY bytes DESC;
-          `,
+        fetch(`https://api.supabase.com/v1/projects/${projectId}/database/query`, {
+          method: "POST",
+          headers: supaHeaders,
+          signal: AbortSignal.timeout(10000),
+          body: JSON.stringify({
+            query: `
+              SELECT
+                pg_database_size(current_database())::bigint AS db_bytes,
+                (SELECT count(*)::int FROM auth.users) AS auth_users,
+                (SELECT count(*)::int FROM auth.users WHERE last_sign_in_at >= date_trunc('month', now())) AS mau_this_month,
+                (SELECT COALESCE(sum((metadata->>'size')::bigint), 0)::bigint FROM storage.objects) AS storage_bytes,
+                (SELECT count(*)::int FROM storage.objects) AS storage_objects,
+                (SELECT count(*)::int FROM storage.buckets) AS storage_buckets,
+                (SELECT count(*)::int FROM public.media) AS media_rows,
+                (SELECT count(*)::int - count(DISTINCT public_id)::int FROM public.media WHERE public_id IS NOT NULL) AS duplicate_rows;
+            `,
+          }),
         }),
-      }),
-      fetch(
-        `https://api.supabase.com/v1/projects/${projectId}/analytics/endpoints/usage.api-counts`,
-        { headers, signal: AbortSignal.timeout(10000) }
-      ),
-      fetch(
-        `https://api.supabase.com/v1/projects/${projectId}/analytics/endpoints/usage.api-requests-count`,
-        { headers, signal: AbortSignal.timeout(10000) }
-      ),
+        cloudSqlPool
+          ? Promise.resolve(null)
+          : fetch(`https://api.supabase.com/v1/projects/${projectId}/database/query`, {
+              method: "POST",
+              headers: supaHeaders,
+              signal: AbortSignal.timeout(10000),
+              body: JSON.stringify({
+                query: `
+                  SELECT
+                    COALESCE(resource_type, 'unknown') AS resource_type,
+                    count(*)::int AS count,
+                    COALESCE(sum(pg_column_size(url) + COALESCE(length(public_id), 0) + 64), 0)::bigint AS bytes
+                  FROM public.media
+                  GROUP BY resource_type
+                  ORDER BY bytes DESC;
+                `,
+              }),
+            }),
+        fetch(
+          `https://api.supabase.com/v1/projects/${projectId}/analytics/endpoints/usage.api-counts`,
+          { headers: supaHeaders, signal: AbortSignal.timeout(10000) }
+        ),
+        fetch(
+          `https://api.supabase.com/v1/projects/${projectId}/analytics/endpoints/usage.api-requests-count`,
+          { headers: supaHeaders, signal: AbortSignal.timeout(10000) }
+        ),
+      ]);
+
+      const projJson = projRes.ok ? ((await projRes.json()) as any) : null;
+      const summaryJson = summaryRes.ok ? ((await summaryRes.json()) as any[]) : [];
+      const breakdownJson =
+        breakdownRes && breakdownRes.ok ? ((await breakdownRes.json()) as any[]) : [];
+      const countsJson = countsRes.ok ? ((await countsRes.json()) as { result?: any[] }) : null;
+      const totalReqJson = totalReqRes.ok ? ((await totalReqRes.json()) as { result?: any[] }) : null;
+
+      return { projJson, summary: summaryJson?.[0] || {}, breakdownJson, countsJson, totalReqJson };
+    })().catch(() => null);
+
+    const [gcpSql, gcpStorage, supa] = await Promise.all([
+      gcpSqlPromise,
+      gcpStoragePromise,
+      supaPromise,
     ]);
 
-    const latencyMs = Date.now() - start;
-
-    const projJson = projRes.ok ? ((await projRes.json()) as any) : null;
-    const summaryJson = summaryRes.ok ? ((await summaryRes.json()) as any[]) : [];
-    const breakdownJson = breakdownRes.ok ? ((await breakdownRes.json()) as any[]) : [];
-    const countsJson = countsRes.ok ? ((await countsRes.json()) as { result?: any[] }) : null;
-    const totalReqJson = totalReqRes.ok ? ((await totalReqRes.json()) as { result?: any[] }) : null;
-
-    const summary = summaryJson?.[0] || {};
+    const latencyMs = gcpSql ? gcpSql.latencyMs : Date.now() - start;
+    const summary = supa?.summary || {};
     const recent = {
       rest: 0,
       auth: 0,
       realtime: 0,
       storage: 0,
-      total: Number(totalReqJson?.result?.[0]?.count || 0),
+      total: Number(supa?.totalReqJson?.result?.[0]?.count || 0),
     };
-    if (Array.isArray(countsJson?.result)) {
-      for (const item of countsJson.result) {
+    if (Array.isArray(supa?.countsJson?.result)) {
+      for (const item of supa.countsJson.result) {
         recent.rest += Number(item.total_rest_requests || 0);
         recent.auth += Number(item.total_auth_requests || 0);
         recent.realtime += Number(item.total_realtime_requests || 0);
@@ -362,35 +496,79 @@ export async function handleDbStatusRequest(
       }
     }
 
-    const payload: ServerDbStatusResponse = {
-      source: "management_api",
-      projectId,
-      projectStatus: projJson?.status || (summaryRes.ok ? "ACTIVE_HEALTHY" : "UNKNOWN"),
-      region: projJson?.region || "ap-northeast-2",
-      postgresVersion: projJson?.database?.version || "17",
-      latencyMs,
-      dbBytes: Number(summary.db_bytes || 0),
-      dbMaxBytes: 500 * 1024 * 1024,
-      authUsers: Number(summary.auth_users || 0),
-      mauThisMonth: Number(summary.mau_this_month || 0),
-      authMaxUsers: 50_000,
-      storageBytes: Number(summary.storage_bytes || 0),
-      storageMaxBytes: 1024 * 1024 * 1024,
-      storageObjects: Number(summary.storage_objects || 0),
-      storageBuckets: Number(summary.storage_buckets || 0),
-      egressMaxBytes: 5 * 1024 * 1024 * 1024,
-      logIngestionMaxBytes: 1024 * 1024 * 1024,
-      logQueryMaxBytes: 100 * 1024 * 1024 * 1024,
-      mediaRows: Number(summary.media_rows || 0),
-      duplicateRows: Math.max(0, Number(summary.duplicate_rows || 0)),
-      breakdown: Array.isArray(breakdownJson)
-        ? breakdownJson.map((r) => ({
+    const isGcpHybrid = Boolean(gcpSql);
+    const activeBreakdown: ServerDbBreakdownRow[] = gcpSql
+      ? gcpSql.breakdown
+      : Array.isArray(supa?.breakdownJson)
+        ? supa.breakdownJson.map((r: any) => ({
             resourceType: String(r.resource_type || "unknown"),
             count: Number(r.count || 0),
             bytes: Number(r.bytes || 0),
           }))
-        : [],
+        : [];
+
+    const payload: ServerDbStatusResponse = {
+      source: isGcpHybrid ? "gcp_hybrid" : "management_api",
+      provider: isGcpHybrid ? "gcp_hybrid" : "supabase",
+      projectId: isGcpHybrid ? gcpSql!.databaseName : projectId,
+      projectStatus: isGcpHybrid
+        ? "ACTIVE_HEALTHY"
+        : supa?.projJson?.status || (supa ? "ACTIVE_HEALTHY" : "UNKNOWN"),
+      region: isGcpHybrid
+        ? readEnvValue(env, "GCP_REGION") || "asia-south1"
+        : supa?.projJson?.region || "ap-northeast-1",
+      postgresVersion: isGcpHybrid
+        ? gcpSql!.postgresVersion
+        : supa?.projJson?.database?.version || "17",
+      latencyMs,
+      dbBytes: isGcpHybrid ? gcpSql!.dbBytes : Number(summary.db_bytes || 0),
+      dbMaxBytes: isGcpHybrid ? gcpSql!.dbMaxBytes : 500 * 1024 * 1024,
+      authUsers: Number(summary.auth_users || 0),
+      mauThisMonth: Number(summary.mau_this_month || 0),
+      authMaxUsers: 50_000,
+      storageBytes:
+        gcpStorage.configured && gcpStorage.totalBytes > 0
+          ? gcpStorage.totalBytes
+          : Number(summary.storage_bytes || 0),
+      storageMaxBytes: isGcpHybrid ? gcpStorage.maxBytes : 1024 * 1024 * 1024,
+      storageObjects:
+        gcpStorage.configured && gcpStorage.objectsCount > 0
+          ? gcpStorage.objectsCount
+          : Number(summary.storage_objects || 0),
+      storageBuckets: isGcpHybrid ? 1 : Number(summary.storage_buckets || 0),
+      egressMaxBytes: 5 * 1024 * 1024 * 1024,
+      logIngestionMaxBytes: 1024 * 1024 * 1024,
+      logQueryMaxBytes: 100 * 1024 * 1024 * 1024,
+      mediaRows: isGcpHybrid ? gcpSql!.mediaRows : Number(summary.media_rows || 0),
+      duplicateRows: isGcpHybrid
+        ? gcpSql!.duplicateRows
+        : Math.max(0, Number(summary.duplicate_rows || 0)),
+      breakdown: activeBreakdown,
       recentRequests: recent,
+      gcpSql: gcpSql
+        ? {
+            connected: true,
+            databaseName: gcpSql.databaseName,
+            postgresVersion: gcpSql.postgresVersion,
+            latencyMs: gcpSql.latencyMs,
+            dbBytes: gcpSql.dbBytes,
+            dbMaxBytes: gcpSql.dbMaxBytes,
+            mediaRows: gcpSql.mediaRows,
+            duplicateRows: gcpSql.duplicateRows,
+            onlineSessions: gcpSql.onlineSessions,
+            activeTasks: gcpSql.activeTasks,
+          }
+        : undefined,
+      gcpStorage,
+      supabaseAuth: {
+        configured: Boolean(supa),
+        projectId,
+        region: supa?.projJson?.region || "ap-northeast-1",
+        totalUsers: Number(summary.auth_users || 0),
+        mauThisMonth: Number(summary.mau_this_month || 0),
+        authMaxUsers: 50_000,
+        authRequests: recent.auth,
+      },
     };
 
     const trackedCloudAssets = payload.breakdown
@@ -407,7 +585,7 @@ export async function handleDbStatusRequest(
     return Response.json(payload, { status: 200 });
   } catch (err) {
     return Response.json(
-      { error: err instanceof Error ? err.message : "Failed to query Supabase API" },
+      { error: err instanceof Error ? err.message : "Failed to query database status" },
       { status: 502 }
     );
   }

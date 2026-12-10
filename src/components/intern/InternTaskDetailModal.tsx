@@ -17,6 +17,7 @@ import {
   Download,
   Image as ImageIcon,
   Loader2,
+  Lock,
 } from "lucide-react";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
 import {
@@ -161,6 +162,7 @@ interface InternTaskDetailModalProps {
   task: InternTask | null;
   onClose: () => void;
   onUpdateStatus: (taskId: string, status: InternTask["status"]) => void;
+  submissionLocked?: boolean;
   onSubmitWork: (
     taskId: string,
     data: {
@@ -176,6 +178,7 @@ export function InternTaskDetailModal({
   task,
   onClose,
   onUpdateStatus,
+  submissionLocked = true,
   onSubmitWork,
 }: InternTaskDetailModalProps) {
   if (!task) return null;
@@ -496,6 +499,23 @@ export function InternTaskDetailModal({
               )}
 
               {/* Submission Card */}
+              {submissionLocked ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5 space-y-3 shadow-2xs">
+                  <div className="flex items-start gap-3">
+                    <div className="grid h-9 w-9 place-items-center rounded-lg bg-amber-100 text-amber-800 shrink-0">
+                      <Lock className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs sm:text-sm font-bold text-amber-950">
+                        Submissions Locked
+                      </h4>
+                      <p className="text-[11px] sm:text-xs text-amber-900/80 mt-1 leading-relaxed">
+                        The deliverable submission section is currently locked by the Admin. You can review your task objectives, download the task brief image, and check required deliverables.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
               <div className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 space-y-3.5 shadow-2xs">
                 <div className="flex items-center justify-between gap-2 border-b border-neutral-100 pb-3">
                   <div>
@@ -630,6 +650,7 @@ export function InternTaskDetailModal({
                   </button>
                 </div>
               </div>
+              )}
             </div>
           </div>
         </div>
