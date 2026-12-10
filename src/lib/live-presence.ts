@@ -181,6 +181,10 @@ function ensureChannel(): RealtimeChannel | null {
   return ch;
 }
 
+const PRESENCE_TRACK_THROTTLE_MS = 30_000;
+let lastTrackedAt = 0;
+let lastTrackedIdentity = "";
+
 /**
  * Tracks the current visitor/user in Supabase Realtime Presence (zero DB writes/egress).
  */
@@ -192,6 +196,7 @@ export function trackLivePresence(input: {
 }): void {
   if (typeof window === "undefined") return;
   const key = getPresenceKey();
+  const nextIdentity = `${input.email || ""}|${input.role || ""}`;
   currentPayload = {
     id: key,
     path: input.path || "/",
@@ -203,7 +208,12 @@ export function trackLivePresence(input: {
 
   const ch = ensureChannel();
   if (ch && isSubscribed) {
-    ch.track(currentPayload).catch(() => {});
+    const now = Date.now();
+    if (nextIdentity !== lastTrackedIdentity || now - lastTrackedAt >= PRESENCE_TRACK_THROTTLE_MS) {
+      lastTrackedAt = now;
+      lastTrackedIdentity = nextIdentity;
+      ch.track(currentPayload).catch(() => {});
+    }
   }
 }
 

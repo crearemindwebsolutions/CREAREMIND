@@ -213,8 +213,10 @@ async function upsertMediaRecord(
       console.warn(`Failed to save ${resourceType} (${publicId}):`, error.message);
       return false;
     }
-    inFlightSnapshot = null;
-    cachedSnapshotResult = null;
+    inFlightFullSnapshot = null;
+    inFlightLiteSnapshot = null;
+    cachedFullSnapshot = null;
+    cachedLiteSnapshot = null;
     return true;
   } catch (err) {
     console.warn(`Exception saving ${resourceType}:`, err);
@@ -222,9 +224,11 @@ async function upsertMediaRecord(
   }
 }
 
-const SNAPSHOT_CACHE_TTL_MS = 60_000;
-let inFlightSnapshot: Promise<InternWorkspaceSnapshot> | null = null;
-let cachedSnapshotResult: { data: InternWorkspaceSnapshot; at: number } | null = null;
+const SNAPSHOT_CACHE_TTL_MS = 120_000;
+let inFlightFullSnapshot: Promise<InternWorkspaceSnapshot> | null = null;
+let inFlightLiteSnapshot: Promise<InternWorkspaceSnapshot> | null = null;
+let cachedFullSnapshot: { data: InternWorkspaceSnapshot; at: number } | null = null;
+let cachedLiteSnapshot: { data: InternWorkspaceSnapshot; at: number } | null = null;
 
 function dedupeById<T extends { id: string; isDeleted?: boolean }>(rows: T[]): T[] {
   const seen = new Set<string>();
@@ -258,19 +262,21 @@ export async function fetchInternWorkspaceSnapshot(
   const includeProfiles = opts.includeProfiles !== false;
   const includeActivities = opts.includeActivities !== false;
 
+  const isFull = includeProfiles && includeActivities;
+  const isLite = !includeProfiles && !includeActivities;
+
   const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
-  if (
-    !isTestEnv &&
-    !force &&
-    includeProfiles &&
-    includeActivities &&
-    cachedSnapshotResult &&
-    Date.now() - cachedSnapshotResult.at < SNAPSHOT_CACHE_TTL_MS
-  ) {
-    return cachedSnapshotResult.data;
+  if (!isTestEnv && !force) {
+    if (isFull && cachedFullSnapshot && Date.now() - cachedFullSnapshot.at < SNAPSHOT_CACHE_TTL_MS) {
+      return cachedFullSnapshot.data;
+    }
+    if (isLite && cachedLiteSnapshot && Date.now() - cachedLiteSnapshot.at < SNAPSHOT_CACHE_TTL_MS) {
+      return cachedLiteSnapshot.data;
+    }
   }
-  if (!force && includeProfiles && includeActivities && inFlightSnapshot) {
-    return inFlightSnapshot;
+  if (!force) {
+    if (isFull && inFlightFullSnapshot) return inFlightFullSnapshot;
+    if (isLite && inFlightLiteSnapshot) return inFlightLiteSnapshot;
   }
 
   const run = (async (): Promise<InternWorkspaceSnapshot> => {
@@ -300,8 +306,10 @@ export async function fetchInternWorkspaceSnapshot(
         .order("created_at", { ascending: false });
 
       if (error || !Array.isArray(coreData)) {
-        if (includeProfiles && includeActivities) {
-          cachedSnapshotResult = { data: snapshot, at: Date.now() };
+        if (isFull) {
+          cachedFullSnapshot = { data: snapshot, at: Date.now() };
+        } else if (isLite) {
+          cachedLiteSnapshot = { data: snapshot, at: Date.now() };
         }
         return snapshot;
       }
@@ -464,18 +472,28 @@ export async function fetchInternWorkspaceSnapshot(
       snapshot.resources = mergedRes;
     }
 
-      cachedSnapshotResult = { data: snapshot, at: Date.now() };
+      if (isFull) {
+        cachedFullSnapshot = { data: snapshot, at: Date.now() };
+      } else if (isLite) {
+        cachedLiteSnapshot = { data: snapshot, at: Date.now() };
+      }
       return snapshot;
     } catch (err) {
       console.warn("Failed to fetch intern workspace snapshot:", err);
-      cachedSnapshotResult = { data: snapshot, at: Date.now() };
+      if (isFull) {
+        cachedFullSnapshot = { data: snapshot, at: Date.now() };
+      } else if (isLite) {
+        cachedLiteSnapshot = { data: snapshot, at: Date.now() };
+      }
       return snapshot;
     } finally {
-      inFlightSnapshot = null;
+      if (isFull) inFlightFullSnapshot = null;
+      if (isLite) inFlightLiteSnapshot = null;
     }
   })();
 
-  inFlightSnapshot = run;
+  if (isFull) inFlightFullSnapshot = run;
+  if (isLite) inFlightLiteSnapshot = run;
   return run;
 }
 

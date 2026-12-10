@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import type { User } from "@supabase/supabase-js";
 import type { ManagedUser } from "./admin-users";
@@ -244,6 +244,8 @@ export function useInternStore(options?: UseInternStoreOptions) {
   }, [storagePrefix]);
 
   // Sync all intern workspace data from Supabase cloud
+  const lastLocalWriteAtRef = useRef<number>(0);
+
   const refreshFromCloud = useCallback(async () => {
     if (!currentEmail) return;
     setIsCloudSyncing(true);
@@ -437,8 +439,12 @@ export function useInternStore(options?: UseInternStoreOptions) {
         fn === "all" ||
         fn === "global";
       if (!isForMe) return;
+      // Ignore self-echoes right after this tab writes to Supabase to avoid re-downloading the full snapshot
+      if (!isGlobalType && fn === currentEmail && Date.now() - lastLocalWriteAtRef.current < 6000) {
+        return;
+      }
       if (realtimeTimer) window.clearTimeout(realtimeTimer);
-      realtimeTimer = window.setTimeout(() => refreshFromCloud(), 2500);
+      realtimeTimer = window.setTimeout(() => refreshFromCloud(), 4000);
     };
 
     const safeKey = currentEmail.replace(/[^a-z0-9]/g, "_");
@@ -574,6 +580,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
   }, [todayRecord?.date, todayRecord?.checkIn]);
 
   const addActivity = (act: ActivityItem) => {
+    lastLocalWriteAtRef.current = Date.now();
     setActivitiesState((prev) => {
       const next = [act, ...prev.slice(0, 19)];
       saveToStorage("activities", next);

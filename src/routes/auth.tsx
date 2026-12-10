@@ -1,7 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-session";
+import { isAdmin } from "@/lib/admin";
 import {
   syncSessionUserToCloud,
   saveUserToCloud,
@@ -199,6 +200,8 @@ function AuthPage() {
   const [lockoutUntil, setLockoutUntil] = useState<number>(0);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [showGooglePasswordSetup, setShowGooglePasswordSetup] = useState(false);
+  const codeExchangeAttemptedRef = useRef(false);
+  const redirectedForEmailRef = useRef<string | null>(null);
 
   const passwordRules = checkPasswordRules(password);
   const passwordScore = getStrengthScore(passwordRules);
@@ -222,38 +225,80 @@ function AuthPage() {
       setMsg({ ok: false, t: errDesc });
       return;
     }
+
+    const code = params.get("code");
+    if (ready && !user && code && !codeExchangeAttemptedRef.current) {
+      codeExchangeAttemptedRef.current = true;
+      supabase.auth
+        .exchangeCodeForSession(code)
+        .then(({ data, error }) => {
+          if (error || !data.session) {
+            setOAuthPending(false);
+            const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
+            window.history.replaceState({}, "", cleanUrl);
+            setMsg({
+              ok: false,
+              t:
+                error?.message ||
+                "Google sign-in session could not be completed. Please try signing in again.",
+            });
+          }
+        })
+        .catch(() => {
+          setOAuthPending(false);
+          setMsg({
+            ok: false,
+            t: "Google sign-in session could not be completed. Please try signing in again.",
+          });
+        });
+    }
+
     if (!oAuthPending) return;
     const timer = window.setTimeout(() => {
       setOAuthPending(false);
-    }, 6000);
+    }, 8000);
     return () => window.clearTimeout(timer);
-  }, [oAuthPending]);
+  }, [oAuthPending, ready, user]);
+
+  const userEmail = user?.email?.trim().toLowerCase() ?? "";
 
   useEffect(() => {
-    if (user && user.email) {
-      let isMounted = true;
-      // Persist user record to cloud directory in background without blocking redirect
-      syncSessionUserToCloud(user).catch((e) => {
-        console.warn("Session cloud sync error:", e);
-      });
+    if (!user || !userEmail) {
+      redirectedForEmailRef.current = null;
+      return;
+    }
+    if (redirectedForEmailRef.current === userEmail) return;
+    redirectedForEmailRef.current = userEmail;
 
-      const p = sessionStorage.getItem("postAuth");
-      sessionStorage.removeItem("postAuth");
-      const targetDest =
-        redirect && redirect !== "/" && redirect !== "/profile" && redirect !== "/services" && redirect !== "/auth"
-          ? redirect
-          : p && p !== "/" && p !== "/profile" && p !== "/services" && p !== "/auth"
-            ? p
-            : null;
+    // Persist user record to cloud directory in background without blocking redirect
+    syncSessionUserToCloud(user).catch((e) => {
+      console.warn("Session cloud sync error:", e);
+    });
 
-      if (targetDest) {
-        navigate({ to: safePath(targetDest), replace: true });
-        return;
-      }
+    const p = sessionStorage.getItem("postAuth");
+    sessionStorage.removeItem("postAuth");
+    const targetDest =
+      redirect && redirect !== "/" && redirect !== "/profile" && redirect !== "/services" && redirect !== "/auth"
+        ? redirect
+        : p && p !== "/" && p !== "/profile" && p !== "/services" && p !== "/auth"
+          ? p
+          : null;
 
-      (async () => {
-        const role = await getUserRoleAsync(user.email!);
-        if (!isMounted) return;
+    if (targetDest) {
+      navigate({ to: safePath(targetDest), replace: true });
+      return;
+    }
+
+    if (isAdmin(user)) {
+      navigate({ to: "/admin", replace: true });
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const role = await getUserRoleAsync(userEmail);
+        if (cancelled) return;
 
         if (role === "Intern") {
           navigate({ to: "/intern", replace: true });
@@ -262,13 +307,17 @@ function AuthPage() {
         } else {
           navigate({ to: "/profile", replace: true });
         }
-      })();
+      } catch {
+        if (!cancelled) {
+          navigate({ to: "/profile", replace: true });
+        }
+      }
+    })();
 
-      return () => {
-        isMounted = false;
-      };
-    }
-  }, [user, redirect, navigate]);
+    return () => {
+      cancelled = true;
+    };
+  }, [userEmail, user, redirect, navigate]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

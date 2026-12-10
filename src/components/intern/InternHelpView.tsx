@@ -63,7 +63,7 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
       </div>
 
       {/* Mentor Contacts Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Mentor 1: Gowthaman PR */}
         <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs space-y-3">
           <div className="flex items-center gap-3">
@@ -119,6 +119,35 @@ export function InternHelpView({ profile }: InternHelpViewProps) {
             >
               <Mail className="h-3.5 w-3.5 text-neutral-400" />
               <span>piremanandh@crearemind.in</span>
+            </a>
+            <span className="flex items-center gap-2 text-neutral-500">
+              <Phone className="h-3.5 w-3.5 text-neutral-400" />
+              <span>Support Desk Line: Available during shifts</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Mentor 3: AJITH S */}
+        <div className="rounded-xl border border-neutral-200/80 bg-white p-5 shadow-xs space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-neutral-900 text-white font-bold text-sm shadow-xs font-mono">
+              AS
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-neutral-900">AJITH S</h3>
+              <p className="text-xs text-neutral-500">Engineering &amp; Operations Mentor</p>
+            </div>
+          </div>
+          <p className="text-xs text-neutral-600 leading-relaxed">
+            Technical mentorship, sprint deliverables, task reviews, and daily intern coordination.
+          </p>
+          <div className="pt-2 flex flex-col gap-1.5 text-xs text-neutral-700">
+            <a
+              href="mailto:ajith@crearemind.in"
+              className="flex items-center gap-2 hover:text-neutral-900 transition-colors"
+            >
+              <Mail className="h-3.5 w-3.5 text-neutral-400" />
+              <span>ajith@crearemind.in</span>
             </a>
             <span className="flex items-center gap-2 text-neutral-500">
               <Phone className="h-3.5 w-3.5 text-neutral-400" />

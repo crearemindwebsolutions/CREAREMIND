@@ -379,105 +379,107 @@ function AdminPage() {
     fetchOfferLettersFromCloud().then((offers) => setOfferLettersList(offers)).catch(() => {});
     fetchInternTeamsFromCloud(true).then((teams) => setTeamsList(teams)).catch(() => {});
 
-    // 2. Realtime WebSocket listener on public.media table
-    const realtimeChannel = supabasePublic
-      .channel("admin_realtime_sync_channel")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "media" },
-        (payload) => {
-          if (payload.eventType === "DELETE") {
-            const oldRecord = payload.old as any;
-            if (oldRecord?.resource_type === "intern_team") {
-              let deletedId = "";
-              if (oldRecord.url) {
-                try {
-                  deletedId = String(JSON.parse(oldRecord.url)?.id || "");
-                } catch {}
-              }
-              if (!deletedId && typeof oldRecord.public_id === "string" && oldRecord.public_id.startsWith("CREARE_TEAM_")) {
-                deletedId = oldRecord.public_id.replace("CREARE_TEAM_", "").split("__DEL_")[0];
-              }
-              if (deletedId) {
-                markInternTeamDeletedLocally(deletedId);
-                setTeamsList((prev) => prev.filter((t) => t.id !== deletedId));
-              }
-            }
-            return;
-          }
-
-          const record = payload.new as any;
-          if (!record) return;
-
-          // When a user signs in, registers, or updates account
-          if (record.resource_type === "user_account" && record.url) {
+    // 2. Realtime WebSocket listener on public.media table (filtered to admin-relevant types only)
+    const handleAdminMediaChange = (payload: any) => {
+      if (payload.eventType === "DELETE") {
+        const oldRecord = payload.old as any;
+        if (oldRecord?.resource_type === "intern_team") {
+          let deletedId = "";
+          if (oldRecord.url) {
             try {
-              const parsed = JSON.parse(record.url);
-              if (parsed && parsed.email) {
-                if (parsed.isDeleted || parsed.role === "Deleted") {
-                  setUsersList((prev) => prev.filter((u) => u.email.toLowerCase() !== parsed.email.toLowerCase()));
-                } else if (parsed.name && parsed.role) {
-                  setUsersList((prev) => sanitizeAndDedupeUsers([parsed, ...prev]));
-                  toast.info(`Live User Synced: ${parsed.name} (${parsed.role})`);
-                }
-              }
+              deletedId = String(JSON.parse(oldRecord.url)?.id || "");
             } catch {}
           }
-
-          // When a client submits an inquiry
-          if (record.resource_type === "client_inquiry" && record.url) {
-            try {
-              const parsed = JSON.parse(record.url);
-              if (parsed && parsed.id) {
-                setInquiriesList((prev) => [parsed, ...prev.filter((q) => q.id !== parsed.id)]);
-                toast.info(`New Client Inquiry: #${parsed.id} (${parsed.name})`);
-              }
-            } catch {}
+          if (!deletedId && typeof oldRecord.public_id === "string" && oldRecord.public_id.startsWith("CREARE_TEAM_")) {
+            deletedId = oldRecord.public_id.replace("CREARE_TEAM_", "").split("__DEL_")[0];
           }
-
-          // When a student submits an internship application from /careers
-          if (record.resource_type === "internship_application" && record.url) {
-            try {
-              const parsed = JSON.parse(record.url);
-              if (parsed && parsed.id) {
-                if (parsed.isDeleted) {
-                  setApplicationsList((prev) => prev.filter((a) => a.id !== parsed.id));
-                } else {
-                  setApplicationsList((prev) => [parsed, ...prev.filter((a) => a.id !== parsed.id)]);
-                  toast.info(`New Internship Application: ${parsed.fullName} (${parsed.domain})`);
-                }
-              }
-            } catch {}
-          }
-          // When an offer letter is issued or deleted
-          if (record.resource_type === "intern_offer_letter" && record.url) {
-            try {
-              const parsed = JSON.parse(record.url);
-              if (parsed && parsed.id) {
-                if (parsed.isDeleted) {
-                  setOfferLettersList((prev) => prev.filter((o) => o.id !== parsed.id));
-                } else {
-                  setOfferLettersList((prev) => [parsed, ...prev.filter((o) => o.id !== parsed.id)]);
-                }
-              }
-            } catch {}
-          }
-          // When an intern team is created, updated, or deleted
-          if (record.resource_type === "intern_team" && record.url) {
-            try {
-              const parsed = JSON.parse(record.url) as InternTeam;
-              if (parsed && parsed.id) {
-                if (parsed.isDeleted) {
-                  markInternTeamDeletedLocally(parsed.id);
-                  setTeamsList((prev) => prev.filter((t) => t.id !== parsed.id));
-                } else {
-                  setTeamsList((prev) => [parsed, ...prev.filter((t) => t.id !== parsed.id)]);
-                }
-              }
-            } catch {}
+          if (deletedId) {
+            markInternTeamDeletedLocally(deletedId);
+            setTeamsList((prev) => prev.filter((t) => t.id !== deletedId));
           }
         }
-      )
+        return;
+      }
+
+      const record = payload.new as any;
+      if (!record) return;
+
+      // When a user signs in, registers, or updates account
+      if (record.resource_type === "user_account" && record.url) {
+        try {
+          const parsed = JSON.parse(record.url);
+          if (parsed && parsed.email) {
+            if (parsed.isDeleted || parsed.role === "Deleted") {
+              setUsersList((prev) => prev.filter((u) => u.email.toLowerCase() !== parsed.email.toLowerCase()));
+            } else if (parsed.name && parsed.role) {
+              setUsersList((prev) => sanitizeAndDedupeUsers([parsed, ...prev]));
+              toast.info(`Live User Synced: ${parsed.name} (${parsed.role})`);
+            }
+          }
+        } catch {}
+      }
+
+      // When a client submits an inquiry
+      if (record.resource_type === "client_inquiry" && record.url) {
+        try {
+          const parsed = JSON.parse(record.url);
+          if (parsed && parsed.id) {
+            setInquiriesList((prev) => [parsed, ...prev.filter((q) => q.id !== parsed.id)]);
+            toast.info(`New Client Inquiry: #${parsed.id} (${parsed.name})`);
+          }
+        } catch {}
+      }
+
+      // When a student submits an internship application from /careers
+      if (record.resource_type === "internship_application" && record.url) {
+        try {
+          const parsed = JSON.parse(record.url);
+          if (parsed && parsed.id) {
+            if (parsed.isDeleted) {
+              setApplicationsList((prev) => prev.filter((a) => a.id !== parsed.id));
+            } else {
+              setApplicationsList((prev) => [parsed, ...prev.filter((a) => a.id !== parsed.id)]);
+              toast.info(`New Internship Application: ${parsed.fullName} (${parsed.domain})`);
+            }
+          }
+        } catch {}
+      }
+      // When an offer letter is issued or deleted
+      if (record.resource_type === "intern_offer_letter" && record.url) {
+        try {
+          const parsed = JSON.parse(record.url);
+          if (parsed && parsed.id) {
+            if (parsed.isDeleted) {
+              setOfferLettersList((prev) => prev.filter((o) => o.id !== parsed.id));
+            } else {
+              setOfferLettersList((prev) => [parsed, ...prev.filter((o) => o.id !== parsed.id)]);
+            }
+          }
+        } catch {}
+      }
+      // When an intern team is created, updated, or deleted
+      if (record.resource_type === "intern_team" && record.url) {
+        try {
+          const parsed = JSON.parse(record.url) as InternTeam;
+          if (parsed && parsed.id) {
+            if (parsed.isDeleted) {
+              markInternTeamDeletedLocally(parsed.id);
+              setTeamsList((prev) => prev.filter((t) => t.id !== parsed.id));
+            } else {
+              setTeamsList((prev) => [parsed, ...prev.filter((t) => t.id !== parsed.id)]);
+            }
+          }
+        } catch {}
+      }
+    };
+
+    const realtimeChannel = supabasePublic
+      .channel("admin_realtime_sync_channel")
+      .on("postgres_changes", { event: "*", schema: "public", table: "media", filter: "resource_type=eq.user_account" }, handleAdminMediaChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "media", filter: "resource_type=eq.client_inquiry" }, handleAdminMediaChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "media", filter: "resource_type=eq.internship_application" }, handleAdminMediaChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "media", filter: "resource_type=eq.intern_offer_letter" }, handleAdminMediaChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "media", filter: "resource_type=eq.intern_team" }, handleAdminMediaChange)
       .subscribe();
 
     // 3. Cross-Tab Broadcast Channel (Instant zero-latency sync across all open tabs/windows)
