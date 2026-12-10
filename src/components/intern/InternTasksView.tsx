@@ -29,6 +29,8 @@ interface InternTasksViewProps {
     data: { notes: string; link: string; fileCount?: number }
   ) => void;
   onOpenTaskModal: (task: InternTask) => void;
+  offerPendingLock?: boolean;
+  onGoToOfferLetter?: () => void;
 }
 
 export function InternTasksView({
@@ -36,6 +38,8 @@ export function InternTasksView({
   onUpdateStatus,
   onSubmitWork,
   onOpenTaskModal,
+  offerPendingLock = false,
+  onGoToOfferLetter,
 }: InternTasksViewProps) {
   const [viewMode, setViewMode] = useState<"list" | "card">("list");
   const [searchQuery, setSearchQuery] = useState("");
@@ -71,6 +75,22 @@ export function InternTasksView({
           Track assigned deliverables, update progress, and submit your work for mentor review.
         </p>
       </div>
+      {offerPendingLock && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <p className="text-xs font-medium text-amber-900">
+            Tasks are unlocked once you accept your official Offer Letter.
+          </p>
+          {onGoToOfferLetter && (
+            <button
+              type="button"
+              onClick={onGoToOfferLetter}
+              className="self-start sm:self-center rounded-lg bg-amber-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-800 cursor-pointer"
+            >
+              Go to Offer Letter
+            </button>
+          )}
+        </div>
+      )}
       {/* Top Filter and View Mode Bar */}
       <div className="rounded-xl border border-neutral-200/80 bg-white p-4 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">

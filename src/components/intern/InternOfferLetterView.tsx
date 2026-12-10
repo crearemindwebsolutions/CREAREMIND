@@ -19,10 +19,11 @@ import { FernlyRiseTitle } from "./fernly-theme";
 interface InternOfferLetterViewProps {
   profile: InternProfile;
   preferredOfferId?: string;
+  onOfferAccepted?: (offer: OfferLetterRecord) => void;
 }
 
 /** Intern-only view displaying their own issued Offer Letters with A4 preview, PDF & PNG export. */
-export function InternOfferLetterView({ profile, preferredOfferId }: InternOfferLetterViewProps) {
+export function InternOfferLetterView({ profile, preferredOfferId, onOfferAccepted }: InternOfferLetterViewProps) {
   const [offers, setOffers] = useState<OfferLetterRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -128,6 +129,7 @@ export function InternOfferLetterView({ profile, preferredOfferId }: InternOffer
       );
       if (updated) {
         setOffers((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+        onOfferAccepted?.(updated);
         toast.success("Offer letter accepted! Saved to Approved Interns in Admin Panel.");
       }
     } catch {

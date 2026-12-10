@@ -399,11 +399,29 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     return () => window.clearTimeout(t);
   }, [showIntro]);
 
-  const openTasksCount = store.tasks.filter((t) => t.status !== "Completed").length;
-  const completionPct = store.tasks.length
+  const hasAcceptedOffer = useMemo(() => {
+    if (isAdminTestMode) return true;
+    const activeOfferId = (effectiveAccount?.offerId || "").trim();
+    const activeDomain = (effectiveAccount?.domain || store.profile.domain || "").trim().toLowerCase();
+    return offerLetters.some((o) => {
+      if (!o || o.isDeleted || o.status === "revoked" || !o.acceptedByIntern) {
+        return false;
+      }
+      if (activeOfferId && o.id === activeOfferId) return true;
+      if (activeDomain && (o.domain || "").trim().toLowerCase() === activeDomain) {
+        return true;
+      }
+      return !activeOfferId && !activeDomain;
+    });
+  }, [isAdminTestMode, offerLetters, effectiveAccount, store.profile.domain]);
+
+  const visibleTasks = hasAcceptedOffer ? store.tasks : [];
+
+  const openTasksCount = visibleTasks.filter((t) => t.status !== "Completed").length;
+  const completionPct = visibleTasks.length
     ? Math.round(
-        (store.tasks.filter((t) => t.status === "Completed").length /
-          store.tasks.length) *
+        (visibleTasks.filter((t) => t.status === "Completed").length /
+          visibleTasks.length) *
           100
       )
     : 0;
@@ -751,7 +769,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           {currentTab === "home" && (
             <InternOverviewView
               profile={store.profile}
-              tasks={store.tasks}
+              tasks={visibleTasks}
               projects={store.projects}
               schedule={store.schedule}
               attendance={store.attendance}
@@ -770,10 +788,15 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
 
           {currentTab === "work" && (
             <InternTasksView
-              tasks={store.tasks}
+              tasks={visibleTasks}
               onUpdateStatus={store.updateTaskStatus}
               onSubmitWork={store.submitTaskWork}
               onOpenTaskModal={(task) => setSelectedTaskModal(task)}
+              offerPendingLock={!hasAcceptedOffer}
+              onGoToOfferLetter={() => {
+                setCurrentTab("offer-letter");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
             />
           )}
 
@@ -818,7 +841,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           {currentTab === "performance" && (
             <InternPerformanceView
               profile={store.profile}
-              tasks={store.tasks}
+              tasks={visibleTasks}
               attendance={store.attendance}
             />
           )}
@@ -831,6 +854,12 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
             <InternOfferLetterView
               profile={store.profile}
               preferredOfferId={effectiveAccount?.offerId}
+              onOfferAccepted={(updated) => {
+                setOfferLetters((prev) => [
+                  updated,
+                  ...prev.filter((o) => o.id !== updated.id),
+                ]);
+              }}
             />
           )}
           {currentTab === "team" && <InternTeamView profile={store.profile} />}
