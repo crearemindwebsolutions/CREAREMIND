@@ -65,8 +65,25 @@ function TaskImageBriefSection({ task }: { task: InternTask }) {
     };
   }, [task.taskImageId, task.taskImageUrl]);
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!imageSrc) return;
+    try {
+      if (imageSrc.startsWith("http://") || imageSrc.startsWith("https://")) {
+        const resp = await fetch(imageSrc);
+        const blob = await resp.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(blobUrl);
+        return;
+      }
+    } catch {
+      // Fall back to direct anchor click
+    }
     const link = document.createElement("a");
     link.href = imageSrc;
     link.download = fileName;

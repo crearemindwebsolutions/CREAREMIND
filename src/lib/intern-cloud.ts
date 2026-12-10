@@ -757,12 +757,58 @@ export interface CloudTaskImage {
   updatedAt?: number;
 }
 
+const TASK_IMAGES_BUCKET = "intern-task-images";
 const taskImageMemoryCache = new Map<string, CloudTaskImage>();
 const TASK_IMAGE_LS_PREFIX = "creare_task_img_v1_";
 
-export async function saveCloudTaskImage(image: CloudTaskImage): Promise<boolean> {
+function dataUrlToBlob(dataUrl: string): { blob: Blob; contentType: string; ext: string } {
+  const [header, base64] = dataUrl.split(",");
+  const mimeMatch = header?.match(/data:([^;]+);base64/i);
+  const contentType = mimeMatch?.[1] || "image/webp";
+  const ext = contentType.includes("png")
+    ? "png"
+    : contentType.includes("jpeg") || contentType.includes("jpg")
+      ? "jpg"
+      : "webp";
+  const binary = atob(base64 || "");
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return { blob: new Blob([bytes], { type: contentType }), contentType, ext };
+}
+
+export async function saveCloudTaskImage(image: CloudTaskImage): Promise<string | null> {
   const cleanId = image.imageId.trim();
-  if (!cleanId || !image.dataUrl) return false;
+  if (!cleanId || !image.dataUrl) return null;
+
+  try {
+    const { blob, contentType, ext } = dataUrlToBlob(image.dataUrl);
+    const safeId = cleanId.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const storagePath = `tasks/${safeId}.${ext}`;
+    const { error } = await supabasePublic.storage
+      .from(TASK_IMAGES_BUCKET)
+      .upload(storagePath, blob, {
+        upsert: true,
+        contentType,
+        cacheControl: "31536000",
+      });
+
+    if (!error) {
+      const { data } = supabasePublic.storage
+        .from(TASK_IMAGES_BUCKET)
+        .getPublicUrl(storagePath);
+      if (data?.publicUrl) {
+        return data.publicUrl;
+      }
+    } else {
+      console.warn("Storage upload failed, falling back to media table:", error.message);
+    }
+  } catch (err) {
+    console.warn("Storage upload error, falling back to media table:", err);
+  }
+
+  // Fallback to media table if Storage is unavailable
   const payload: CloudTaskImage = {
     imageId: cleanId,
     fileName: image.fileName || `${cleanId}.webp`,
@@ -771,19 +817,13 @@ export async function saveCloudTaskImage(image: CloudTaskImage): Promise<boolean
     updatedAt: Date.now(),
   };
   taskImageMemoryCache.set(cleanId, payload);
-  try {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(`${TASK_IMAGE_LS_PREFIX}${cleanId}`, JSON.stringify(payload));
-    }
-  } catch {
-    // Ignore localStorage quota exceeded
-  }
-  return upsertMediaRecord(
+  await upsertMediaRecord(
     "intern_task_image",
     `CREARE_TASK_IMG_${cleanId}`,
     payload.fileName,
     payload
   );
+  return null;
 }
 
 export async function fetchCloudTaskImage(imageId: string): Promise<CloudTaskImage | null> {

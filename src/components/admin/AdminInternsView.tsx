@@ -624,17 +624,25 @@ export function AdminInternsView({
         return;
       }
 
-      // Store each unique image once in Supabase media (resource_type = intern_task_image)
-      await Promise.all(
-        imageTasks.map((img) =>
-          saveCloudTaskImage({
-            imageId: img.imageId,
-            fileName: img.fileName,
-            dataUrl: img.dataUrl,
-            taskCode: img.taskCode || undefined,
-          })
-        )
-      );
+      // Upload each unique image once to Supabase Storage (batches of 5 to avoid socket exhaustion)
+      const imageUrlMap = new Map<string, string>();
+      const UPLOAD_BATCH = 5;
+      for (let i = 0; i < imageTasks.length; i += UPLOAD_BATCH) {
+        const chunk = imageTasks.slice(i, i + UPLOAD_BATCH);
+        const urls = await Promise.all(
+          chunk.map((img) =>
+            saveCloudTaskImage({
+              imageId: img.imageId,
+              fileName: img.fileName,
+              dataUrl: img.dataUrl,
+              taskCode: img.taskCode || undefined,
+            })
+          )
+        );
+        chunk.forEach((img, idx) => {
+          if (urls[idx]) imageUrlMap.set(img.imageId, urls[idx]!);
+        });
+      }
 
       // Sort targets deterministically by Intern ID so rotation distribution is predictable
       const profileByKey = new Map(rosterProfiles.map((p) => [p.key, p]));
@@ -661,6 +669,7 @@ export function AdminInternsView({
             taskCode: cleanCode || undefined,
             taskImageId: img.imageId,
             taskImageName: img.fileName,
+            taskImageUrl: imageUrlMap.get(img.imageId),
             title: img.suggestedTitle.trim() || (cleanCode ? `Task ${cleanCode}` : "Assigned Task"),
             project: taskProject.trim() || "Creare Mind",
             assignedDate,
@@ -694,6 +703,7 @@ export function AdminInternsView({
               taskCode: cleanCode || undefined,
               taskImageId: img.imageId,
               taskImageName: img.fileName,
+              taskImageUrl: imageUrlMap.get(img.imageId),
               title: img.suggestedTitle.trim() || (cleanCode ? `Task ${cleanCode}` : "Assigned Task"),
               project: taskProject.trim() || "Creare Mind",
               assignedDate,
