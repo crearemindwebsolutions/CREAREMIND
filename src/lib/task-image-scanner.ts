@@ -148,3 +148,40 @@ export async function scanAndCompressTaskImage(
     scanSource,
   };
 }
+
+const ZIP_IMAGE_EXT_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  bmp: "image/bmp",
+};
+
+export async function extractTaskImagesFromZip(zipFile: File): Promise<File[]> {
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(zipFile);
+
+  const imageEntries = Object.values(zip.files)
+    .filter((entry) => {
+      if (entry.dir) return false;
+      const cleanPath = entry.name.replace(/\\/g, "/");
+      if (cleanPath.startsWith("__MACOSX/") || cleanPath.includes("/__MACOSX/")) return false;
+      const base = cleanPath.split("/").pop() || "";
+      if (!base || base.startsWith("._") || base.startsWith(".")) return false;
+      const ext = base.split(".").pop()?.toLowerCase() || "";
+      return Boolean(ZIP_IMAGE_EXT_MIME[ext]);
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+  const extracted: File[] = [];
+  for (const entry of imageEntries) {
+    const base = entry.name.replace(/\\/g, "/").split("/").pop() || "task-image.png";
+    const ext = base.split(".").pop()?.toLowerCase() || "png";
+    const mime = ZIP_IMAGE_EXT_MIME[ext] || "image/png";
+    const blob = await entry.async("blob");
+    extracted.push(new File([blob], base, { type: mime }));
+  }
+
+  return extracted;
+}

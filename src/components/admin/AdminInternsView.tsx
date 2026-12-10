@@ -43,6 +43,7 @@ import type { OfferLetterRecord } from "@/lib/offer-letters";
 import { recordAdminLog } from "@/lib/admin-logs";
 import { supabasePublic } from "@/lib/supabase-public";
 import {
+  extractTaskImagesFromZip,
   scanAndCompressTaskImage,
   type ScannedTaskImageResult,
 } from "@/lib/task-image-scanner";
@@ -496,15 +497,34 @@ export function AdminInternsView({
   const handleTaskImageFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
-    if (files.length === 0) {
-      toast.error("Please select valid image files (PNG, JPG, WebP).");
-      return;
-    }
     setImageScanLoading(true);
-    setImageScanProgress({ done: 0, total: files.length });
-    const scanned: ScannedTaskImageResult[] = [];
     try {
+      const incomingFiles = Array.from(fileList);
+      const files: File[] = [];
+      let zipCount = 0;
+
+      for (const f of incomingFiles) {
+        const lowerName = f.name.toLowerCase();
+        if (lowerName.endsWith(".zip") || f.type.includes("zip")) {
+          zipCount += 1;
+          const extracted = await extractTaskImagesFromZip(f);
+          files.push(...extracted);
+        } else if (f.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(lowerName)) {
+          files.push(f);
+        }
+      }
+
+      if (files.length === 0) {
+        toast.error(
+          zipCount > 0
+            ? "No valid image files found inside the uploaded ZIP archive."
+            : "Please select valid image files (PNG, JPG, WebP) or a .zip archive."
+        );
+        return;
+      }
+
+      setImageScanProgress({ done: 0, total: files.length });
+      const scanned: ScannedTaskImageResult[] = [];
       for (let i = 0; i < files.length; i++) {
         const res = await scanAndCompressTaskImage(files[i], i + imageTasks.length);
         scanned.push(res);
@@ -513,10 +533,10 @@ export function AdminInternsView({
       setImageTasks((prev) => [...prev, ...scanned]);
       const detectedCount = scanned.filter((item) => Boolean(item.taskCode)).length;
       toast.success(
-        `Scanned ${scanned.length} image(s) — auto-detected ${detectedCount} Task ID(s).`
+        `${zipCount > 0 ? `Extracted & scanned ` : `Scanned `}${scanned.length} image(s) — auto-detected ${detectedCount} Task ID(s).`
       );
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to scan task images.");
+      toast.error(err instanceof Error ? err.message : "Failed to extract or scan task images.");
     } finally {
       setImageScanLoading(false);
       e.target.value = "";
@@ -2296,7 +2316,7 @@ export function AdminInternsView({
                         Bulk Upload Task Images (Auto-Scans Task ID)
                       </p>
                       <p className="text-[11px] text-neutral-500">
-                        Select multiple task images (e.g. GAI-001, UX-002, WEB-003). Task IDs are scanned automatically from filename or image text and can be edited below.
+                        Select multiple task images or a <strong>.zip</strong> archive containing all task images (e.g. GAI-001, UX-002, WEB-003). Task IDs are scanned automatically from filename or image text and can be edited below.
                       </p>
                     </div>
                     <label className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-neutral-800 cursor-pointer">
@@ -2307,10 +2327,10 @@ export function AdminInternsView({
                       )}
                       {imageScanLoading
                         ? `Scanning ${imageScanProgress.done}/${imageScanProgress.total}...`
-                        : "Select Task Images"}
+                        : "Select Images or ZIP"}
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/*,.zip,application/zip,application/x-zip-compressed"
                         multiple
                         disabled={imageScanLoading}
                         onChange={handleTaskImageFilesSelected}
