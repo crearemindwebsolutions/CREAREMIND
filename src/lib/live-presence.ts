@@ -19,6 +19,8 @@ const USE_GCP_PRESENCE =
     (import.meta as any).env?.VITE_USE_GCP_BACKEND === "true") ||
   (typeof process !== "undefined" && process.env?.VITE_USE_GCP_BACKEND === "true");
 let gcpPollTimer: number | null = null;
+let gcpHeartbeatTimer: number | null = null;
+let lastUserActivityAt = Date.now();
 
 let sharedChannel: RealtimeChannel | null = null;
 let isSubscribed = false;
@@ -90,6 +92,7 @@ function bindVisibilityLifecycle() {
   let lastActivityPing = 0;
   const onUserActivity = () => {
     const now = Date.now();
+    lastUserActivityAt = now;
     if (now - lastActivityPing < 15000) return;
     lastActivityPing = now;
     resetIdleTimer();
@@ -287,11 +290,20 @@ export function trackLivePresence(input: {
 
   if (USE_GCP_PRESENCE) {
     bindVisibilityLifecycle();
+    lastUserActivityAt = Date.now();
     const now = Date.now();
     if (nextIdentity !== lastTrackedIdentity || now - lastTrackedAt >= PRESENCE_TRACK_THROTTLE_MS) {
       lastTrackedAt = now;
       lastTrackedIdentity = nextIdentity;
       void sendGcpHeartbeat(currentPayload);
+    }
+    if (!gcpHeartbeatTimer && typeof window !== "undefined") {
+      gcpHeartbeatTimer = window.setInterval(() => {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        if (!currentPayload) return;
+        if (Date.now() - lastUserActivityAt >= IDLE_TIMEOUT_MS) return;
+        void sendGcpHeartbeat({ ...currentPayload, onlineAt: Date.now() });
+      }, 30_000);
     }
     return;
   }
