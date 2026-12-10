@@ -51,6 +51,7 @@ import {
   fetchInternWorkspaceSnapshot,
   saveCloudInternTask,
   saveCloudTaskImage,
+  deleteCloudTaskImage,
   deleteCloudInternTask,
   saveCloudInternProject,
   deleteCloudInternProject,
@@ -265,6 +266,9 @@ export function AdminInternsView({
   const [imageScanLoading, setImageScanLoading] = useState(false);
   const [imageScanProgress, setImageScanProgress] = useState({ done: 0, total: 0 });
   const [imageDistMode, setImageDistMode] = useState<"rotate" | "all">("rotate");
+  const [isAssigningTasks, setIsAssigningTasks] = useState(false);
+  const [isBulkDeletingTasks, setIsBulkDeletingTasks] = useState(false);
+  const [assignProgressText, setAssignProgressText] = useState("");
   const [taskTargets, setTaskTargets] = useState<string[]>([]);
   const [taskTitle, setTaskTitle] = useState("");
   const [taskProject, setTaskProject] = useState("Creare Mind");
@@ -542,9 +546,30 @@ export function AdminInternsView({
 
   const handleAssignTasks = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targets = taskTargets.length > 0 ? taskTargets : rosterProfiles.map((p) => p.key);
+    if (isAssigningTasks) return;
+
+    const hasNonSelectionFilter =
+      taskModalSearch.trim() !== "" ||
+      taskModalDomainFilter !== "ALL" ||
+      taskModalStatusFilter !== "ALL" ||
+      taskModalDomainTypeFilter !== "ALL" ||
+      taskModalTaskFilter !== "ALL" ||
+      taskModalAttendanceFilter !== "ALL" ||
+      taskModalProfileFilter !== "ALL";
+    const filteredSet = new Set(filteredAssignProfiles.map((p) => p.key));
+    const targets = hasNonSelectionFilter
+      ? taskTargets.length > 0
+        ? taskTargets.filter((k) => filteredSet.has(k))
+        : filteredAssignProfiles.map((p) => p.key)
+      : taskTargets.length > 0
+        ? taskTargets
+        : rosterProfiles.map((p) => p.key);
     if (targets.length === 0) {
-      toast.error("Please select at least one intern (or appoint an intern first).");
+      toast.error(
+        hasNonSelectionFilter
+          ? "No selected interns match the active filter. Click 'Select Filtered' or adjust your filter."
+          : "Please select at least one intern (or appoint an intern first)."
+      );
       return;
     }
 
@@ -558,142 +583,123 @@ export function AdminInternsView({
       year: "numeric",
     });
 
-    if (taskMode === "bulk") {
-      if (parsedBulkTasks.length === 0) {
-        toast.error("Please upload a CSV/TXT file or paste at least one task title.");
-        return;
-      }
+    setIsAssigningTasks(true);
+    setAssignProgressText("Preparing tasks...");
 
-      const created: CloudInternTask[] = [];
-      let seq = 0;
-      for (const tpl of parsedBulkTasks) {
-        for (const target of targets) {
-          seq += 1;
-          const [rawEmail, rawDomain] = target.includes("::")
-            ? target.split("::")
-            : [target, undefined];
-          const id = `TSK-${Date.now().toString().slice(-5)}-${seq}-${Math.floor(10 + Math.random() * 90)}`;
-          const newTask: CloudInternTask = {
-            id,
-            title: tpl.title,
-            project: tpl.project || taskProject.trim() || "Creare Mind",
-            assignedDate,
-            dueDate: tpl.dueDate || taskDueDate || "This Week",
-            priority: tpl.priority || taskPriority,
-            status: "Not Started",
-            description:
-              tpl.description ||
-              taskDesc.trim() ||
-              "Complete the assigned deliverable and submit repository/preview link.",
-            deliverables:
-              tpl.deliverables && tpl.deliverables.length > 0
-                ? tpl.deliverables
-                : deliverablesList.length > 0
-                  ? deliverablesList
-                  : ["Completed implementation", "Submission notes"],
-            attachments: [],
-            assignedTo: rawEmail.trim().toLowerCase(),
-            domain: rawDomain?.trim() || undefined,
-            assignedBy: adminEmail,
-          };
-          created.push(newTask);
+    try {
+      if (taskMode === "bulk") {
+        if (parsedBulkTasks.length === 0) {
+          toast.error("Please upload a CSV/TXT file or paste at least one task title.");
+          return;
         }
-      }
 
-      await Promise.all(created.map((t) => saveCloudInternTask(t)));
-      setTasks((prev) => [...created, ...prev]);
-      setShowTaskModal(false);
-      recordAdminLog(
-        adminEmail,
-        "Bulk Assigned Intern Tasks",
-        "Interns",
-        `Assigned ${parsedBulkTasks.length} tasks (${created.length} total assignments) to ${targets.length} intern(s)`
-      );
-      toast.success(
-        `Assigned ${parsedBulkTasks.length} tasks to ${targets.length} intern(s) (${created.length} total)!`
-      );
-      return;
-    }
-
-    if (taskMode === "image") {
-      if (imageTasks.length === 0) {
-        toast.error("Please upload at least one task image first.");
-        return;
-      }
-
-      // Upload each unique image once to Supabase Storage (batches of 5 to avoid socket exhaustion)
-      const imageUrlMap = new Map<string, string>();
-      const UPLOAD_BATCH = 5;
-      for (let i = 0; i < imageTasks.length; i += UPLOAD_BATCH) {
-        const chunk = imageTasks.slice(i, i + UPLOAD_BATCH);
-        const urls = await Promise.all(
-          chunk.map((img) =>
-            saveCloudTaskImage({
-              imageId: img.imageId,
-              fileName: img.fileName,
-              dataUrl: img.dataUrl,
-              taskCode: img.taskCode || undefined,
-            })
-          )
-        );
-        chunk.forEach((img, idx) => {
-          if (urls[idx]) imageUrlMap.set(img.imageId, urls[idx]!);
-        });
-      }
-
-      // Sort targets deterministically by Intern ID so rotation distribution is predictable
-      const profileByKey = new Map(rosterProfiles.map((p) => [p.key, p]));
-      const orderedTargets = [...targets].sort((a, b) => {
-        const idA = profileByKey.get(a)?.account.internId || a;
-        const idB = profileByKey.get(b)?.account.internId || b;
-        return idA.localeCompare(idB);
-      });
-
-      const created: CloudInternTask[] = [];
-      let seq = 0;
-
-      if (imageDistMode === "rotate") {
-        orderedTargets.forEach((target, idx) => {
-          const img = imageTasks[idx % imageTasks.length];
-          seq += 1;
-          const [rawEmail, rawDomain] = target.includes("::")
-            ? target.split("::")
-            : [target, undefined];
-          const cleanCode = img.taskCode.trim().toUpperCase();
-          const id = `TSK-${Date.now().toString().slice(-5)}-${seq}-${Math.floor(10 + Math.random() * 90)}`;
-          created.push({
-            id,
-            taskCode: cleanCode || undefined,
-            taskImageId: img.imageId,
-            taskImageName: img.fileName,
-            taskImageUrl: imageUrlMap.get(img.imageId),
-            title: img.suggestedTitle.trim() || (cleanCode ? `Task ${cleanCode}` : "Assigned Task"),
-            project: taskProject.trim() || "Creare Mind",
-            assignedDate,
-            dueDate: taskDueDate || "This Week",
-            priority: taskPriority,
-            status: "Not Started",
-            description:
-              taskDesc.trim() ||
-              "Open or download the attached task image to view your complete task instructions and requirements.",
-            deliverables:
-              deliverablesList.length > 0
-                ? deliverablesList
-                : ["Completed implementation", "Submission notes"],
-            attachments: [{ name: img.fileName, size: "Task Image", type: "image" }],
-            assignedTo: rawEmail.trim().toLowerCase(),
-            domain: rawDomain?.trim() || undefined,
-            assignedBy: adminEmail,
-          });
-        });
-      } else {
-        for (const img of imageTasks) {
-          const cleanCode = img.taskCode.trim().toUpperCase();
-          for (const target of orderedTargets) {
+        const created: CloudInternTask[] = [];
+        let seq = 0;
+        for (const tpl of parsedBulkTasks) {
+          for (const target of targets) {
             seq += 1;
             const [rawEmail, rawDomain] = target.includes("::")
               ? target.split("::")
               : [target, undefined];
+            const id = `TSK-${Date.now().toString().slice(-5)}-${seq}-${Math.floor(10 + Math.random() * 90)}`;
+            created.push({
+              id,
+              title: tpl.title,
+              project: tpl.project || taskProject.trim() || "Creare Mind",
+              assignedDate,
+              dueDate: tpl.dueDate || taskDueDate || "This Week",
+              priority: tpl.priority || taskPriority,
+              status: "Not Started",
+              description:
+                tpl.description ||
+                taskDesc.trim() ||
+                "Complete the assigned deliverable and submit repository/preview link.",
+              deliverables:
+                tpl.deliverables && tpl.deliverables.length > 0
+                  ? tpl.deliverables
+                  : deliverablesList.length > 0
+                    ? deliverablesList
+                    : ["Completed implementation", "Submission notes"],
+              attachments: [],
+              assignedTo: rawEmail.trim().toLowerCase(),
+              domain: rawDomain?.trim() || undefined,
+              assignedBy: adminEmail,
+            });
+          }
+        }
+
+        const SAVE_BATCH = 10;
+        for (let i = 0; i < created.length; i += SAVE_BATCH) {
+          setAssignProgressText(`Saving tasks (${Math.min(i + SAVE_BATCH, created.length)}/${created.length})...`);
+          await Promise.all(created.slice(i, i + SAVE_BATCH).map((t) => saveCloudInternTask(t)));
+        }
+        setTasks((prev) => [...created, ...prev]);
+        setShowTaskModal(false);
+        recordAdminLog(
+          adminEmail,
+          "Bulk Assigned Intern Tasks",
+          "Interns",
+          `Assigned ${parsedBulkTasks.length} tasks (${created.length} total assignments) to ${targets.length} intern(s)`
+        );
+        toast.success(
+          `Assigned ${parsedBulkTasks.length} tasks to ${targets.length} intern(s) (${created.length} total)!`
+        );
+        return;
+      }
+
+      if (taskMode === "image") {
+        if (imageTasks.length === 0) {
+          toast.error("Please upload at least one task image first.");
+          return;
+        }
+
+        // Sort targets deterministically by Intern ID so rotation distribution is predictable
+        const profileByKey = new Map(rosterProfiles.map((p) => [p.key, p]));
+        const orderedTargets = [...targets].sort((a, b) => {
+          const idA = profileByKey.get(a)?.account.internId || a;
+          const idB = profileByKey.get(b)?.account.internId || b;
+          return idA.localeCompare(idB);
+        });
+
+        // Only upload the images actually used by the selected distribution
+        const usedImages =
+          imageDistMode === "rotate"
+            ? imageTasks.slice(0, Math.min(imageTasks.length, orderedTargets.length))
+            : imageTasks;
+
+        const imageUrlMap = new Map<string, string>();
+        const UPLOAD_BATCH = 5;
+        for (let i = 0; i < usedImages.length; i += UPLOAD_BATCH) {
+          const chunk = usedImages.slice(i, i + UPLOAD_BATCH);
+          setAssignProgressText(
+            `Uploading images (${Math.min(i + chunk.length, usedImages.length)}/${usedImages.length})...`
+          );
+          const urls = await Promise.all(
+            chunk.map((img) =>
+              saveCloudTaskImage({
+                imageId: img.imageId,
+                fileName: img.fileName,
+                dataUrl: img.dataUrl,
+                taskCode: img.taskCode || undefined,
+              })
+            )
+          );
+          chunk.forEach((img, idx) => {
+            if (urls[idx]) imageUrlMap.set(img.imageId, urls[idx]!);
+          });
+        }
+
+        const created: CloudInternTask[] = [];
+        let seq = 0;
+
+        if (imageDistMode === "rotate") {
+          orderedTargets.forEach((target, idx) => {
+            const img = imageTasks[idx % imageTasks.length];
+            seq += 1;
+            const [rawEmail, rawDomain] = target.includes("::")
+              ? target.split("::")
+              : [target, undefined];
+            const cleanCode = img.taskCode.trim().toUpperCase();
             const id = `TSK-${Date.now().toString().slice(-5)}-${seq}-${Math.floor(10 + Math.random() * 90)}`;
             created.push({
               id,
@@ -719,62 +725,120 @@ export function AdminInternsView({
               domain: rawDomain?.trim() || undefined,
               assignedBy: adminEmail,
             });
+          });
+        } else {
+          for (const img of imageTasks) {
+            const cleanCode = img.taskCode.trim().toUpperCase();
+            for (const target of orderedTargets) {
+              seq += 1;
+              const [rawEmail, rawDomain] = target.includes("::")
+                ? target.split("::")
+                : [target, undefined];
+              const id = `TSK-${Date.now().toString().slice(-5)}-${seq}-${Math.floor(10 + Math.random() * 90)}`;
+              created.push({
+                id,
+                taskCode: cleanCode || undefined,
+                taskImageId: img.imageId,
+                taskImageName: img.fileName,
+                taskImageUrl: imageUrlMap.get(img.imageId),
+                title: img.suggestedTitle.trim() || (cleanCode ? `Task ${cleanCode}` : "Assigned Task"),
+                project: taskProject.trim() || "Creare Mind",
+                assignedDate,
+                dueDate: taskDueDate || "This Week",
+                priority: taskPriority,
+                status: "Not Started",
+                description:
+                  taskDesc.trim() ||
+                  "Open or download the attached task image to view your complete task instructions and requirements.",
+                deliverables:
+                  deliverablesList.length > 0
+                    ? deliverablesList
+                    : ["Completed implementation", "Submission notes"],
+                attachments: [{ name: img.fileName, size: "Task Image", type: "image" }],
+                assignedTo: rawEmail.trim().toLowerCase(),
+                domain: rawDomain?.trim() || undefined,
+                assignedBy: adminEmail,
+              });
+            }
           }
         }
+
+        const SAVE_BATCH = 10;
+        let savedOk = 0;
+        for (let i = 0; i < created.length; i += SAVE_BATCH) {
+          setAssignProgressText(
+            `Assigning tasks (${Math.min(i + SAVE_BATCH, created.length)}/${created.length})...`
+          );
+          const batchRes = await Promise.all(
+            created.slice(i, i + SAVE_BATCH).map((t) => saveCloudInternTask(t))
+          );
+          savedOk += batchRes.filter(Boolean).length;
+        }
+        setTasks((prev) => [...created, ...prev]);
+        setShowTaskModal(false);
+        recordAdminLog(
+          adminEmail,
+          "Bulk Assigned Image Tasks",
+          "Interns",
+          `Assigned ${usedImages.length} task image(s) (${created.length} total assignments) to ${orderedTargets.length} intern(s)`
+        );
+        if (savedOk < created.length) {
+          toast.warning(
+            `Assigned ${created.length} task(s), but ${created.length - savedOk} failed cloud sync.`
+          );
+        } else {
+          toast.success(
+            `Assigned ${created.length} image task(s) (1 per intern) to ${orderedTargets.length} intern(s)!`
+          );
+        }
+        return;
       }
 
-      await Promise.all(created.map((t) => saveCloudInternTask(t)));
+      if (!taskTitle.trim()) {
+        toast.error("Task title is required.");
+        return;
+      }
+
+      const created: CloudInternTask[] = [];
+      for (let i = 0; i < targets.length; i++) {
+        const target = targets[i];
+        setAssignProgressText(`Assigning (${i + 1}/${targets.length})...`);
+        const [rawEmail, rawDomain] = target.includes("::") ? target.split("::") : [target, undefined];
+        const id = `TSK-${Date.now().toString().slice(-5)}-${Math.floor(100 + Math.random() * 900)}`;
+        const newTask: CloudInternTask = {
+          id,
+          title: taskTitle.trim(),
+          project: taskProject.trim() || "Creare Mind",
+          assignedDate,
+          dueDate: taskDueDate || "This Week",
+          priority: taskPriority,
+          status: "Not Started",
+          description: taskDesc.trim() || "Complete the assigned deliverable and submit repository/preview link.",
+          deliverables: deliverablesList.length > 0 ? deliverablesList : ["Completed implementation", "Submission notes"],
+          attachments: [],
+          assignedTo: rawEmail.trim().toLowerCase(),
+          domain: rawDomain?.trim() || undefined,
+          assignedBy: adminEmail,
+        };
+        created.push(newTask);
+        await saveCloudInternTask(newTask);
+      }
+
       setTasks((prev) => [...created, ...prev]);
       setShowTaskModal(false);
       recordAdminLog(
         adminEmail,
-        "Bulk Assigned Image Tasks",
+        "Assigned Intern Task",
         "Interns",
-        `Assigned ${imageTasks.length} task image(s) (${created.length} total assignments) to ${orderedTargets.length} intern(s)`
+        `Assigned "${taskTitle.trim()}" to ${targets.length} intern(s)`
       );
-      toast.success(
-        `Assigned ${created.length} image task(s) to ${orderedTargets.length} intern(s)!`
-      );
-      return;
+      toast.success(`Assigned "${taskTitle.trim()}" to ${targets.length} intern(s)!`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to assign tasks. Please try again.");
+    } finally {
+      setIsAssigningTasks(false);
+      setAssignProgressText("");
     }
-
-    if (!taskTitle.trim()) {
-      toast.error("Task title is required.");
-      return;
-    }
-
-    const created: CloudInternTask[] = [];
-    for (const target of targets) {
-      const [rawEmail, rawDomain] = target.includes("::") ? target.split("::") : [target, undefined];
-      const id = `TSK-${Date.now().toString().slice(-5)}-${Math.floor(100 + Math.random() * 900)}`;
-      const newTask: CloudInternTask = {
-        id,
-        title: taskTitle.trim(),
-        project: taskProject.trim() || "Creare Mind",
-        assignedDate,
-        dueDate: taskDueDate || "This Week",
-        priority: taskPriority,
-        status: "Not Started",
-        description: taskDesc.trim() || "Complete the assigned deliverable and submit repository/preview link.",
-        deliverables: deliverablesList.length > 0 ? deliverablesList : ["Completed implementation", "Submission notes"],
-        attachments: [],
-        assignedTo: rawEmail.trim().toLowerCase(),
-        domain: rawDomain?.trim() || undefined,
-        assignedBy: adminEmail,
-      };
-      created.push(newTask);
-      await saveCloudInternTask(newTask);
-    }
-
-    setTasks((prev) => [...created, ...prev]);
-    setShowTaskModal(false);
-    recordAdminLog(
-      adminEmail,
-      "Assigned Intern Task",
-      "Interns",
-      `Assigned "${taskTitle.trim()}" to ${targets.length} intern(s)`
-    );
-    toast.success(`Assigned "${taskTitle.trim()}" to ${targets.length} intern(s)!`);
   };
 
   const handleReviewSubmit = async (newStatus: "Completed" | "In Progress") => {
@@ -798,12 +862,65 @@ export function AdminInternsView({
   };
 
   const handleDeleteTask = async (task: CloudInternTask) => {
-    setTasks((prev) => prev.filter((t) => t.id !== task.id));
+    const remainingTasks = tasks.filter((t) => t.id !== task.id);
+    setTasks(remainingTasks);
     const ok = await deleteCloudInternTask(task.id, task.assignedTo);
+    if (
+      task.taskImageId &&
+      !remainingTasks.some((t) => !t.isDeleted && t.taskImageId === task.taskImageId)
+    ) {
+      void deleteCloudTaskImage(task.taskImageId);
+    }
     if (ok) {
       toast.success(`Task ${task.id} removed`);
     } else {
       toast.warning(`Task ${task.id} removed locally (cloud sync pending)`);
+    }
+  };
+
+  const handleBulkDeleteVisibleTasks = async () => {
+    if (isBulkDeletingTasks || filteredTasks.length === 0) return;
+    const toDelete = [...filteredTasks];
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Delete all ${toDelete.length} visible task(s)? This cannot be undone.`)
+    ) {
+      return;
+    }
+    setIsBulkDeletingTasks(true);
+    try {
+      const deleteIds = new Set(toDelete.map((t) => t.id));
+      const remainingTasks = tasks.filter((t) => !deleteIds.has(t.id));
+      setTasks(remainingTasks);
+
+      const BATCH = 15;
+      for (let i = 0; i < toDelete.length; i += BATCH) {
+        await Promise.all(
+          toDelete.slice(i, i + BATCH).map((t) => deleteCloudInternTask(t.id, t.assignedTo))
+        );
+      }
+
+      const candidateImageIds = Array.from(
+        new Set(toDelete.map((t) => t.taskImageId).filter((id): id is string => Boolean(id)))
+      );
+      const orphanImageIds = candidateImageIds.filter(
+        (imgId) => !remainingTasks.some((t) => !t.isDeleted && t.taskImageId === imgId)
+      );
+      for (let i = 0; i < orphanImageIds.length; i += BATCH) {
+        await Promise.all(orphanImageIds.slice(i, i + BATCH).map((id) => deleteCloudTaskImage(id)));
+      }
+
+      recordAdminLog(
+        adminEmail,
+        "Bulk Deleted Intern Tasks",
+        "Interns",
+        `Deleted ${toDelete.length} visible intern task(s)`
+      );
+      toast.success(`Deleted ${toDelete.length} task(s)!`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete tasks");
+    } finally {
+      setIsBulkDeletingTasks(false);
     }
   };
 
@@ -1265,6 +1382,23 @@ export function AdminInternsView({
               <option value="Under Review">Under Review</option>
               <option value="Completed">Completed</option>
             </select>
+            {filteredTasks.length > 0 && (
+              <button
+                type="button"
+                onClick={handleBulkDeleteVisibleTasks}
+                disabled={isBulkDeletingTasks}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+              >
+                {isBulkDeletingTasks ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                {isBulkDeletingTasks
+                  ? "Deleting..."
+                  : `Delete Visible (${filteredTasks.length})`}
+              </button>
+            )}
           </div>
 
           {/* Task List */}
@@ -2084,7 +2218,24 @@ export function AdminInternsView({
                   <div className="flex items-center gap-2">
                     <Filter className="h-3.5 w-3.5 text-neutral-500" />
                     <label className="text-xs font-bold text-neutral-800">
-                      Target Interns ({taskTargets.length} selected · {filteredAssignProfiles.length} of {rosterProfiles.length} shown)
+                      {(() => {
+                        const filteredSelectedCount = filteredAssignProfiles.filter((p) =>
+                          taskTargets.includes(p.key)
+                        ).length;
+                        const isFiltered =
+                          taskModalSearch.trim() !== "" ||
+                          taskModalDomainFilter !== "ALL" ||
+                          taskModalStatusFilter !== "ALL" ||
+                          taskModalDomainTypeFilter !== "ALL" ||
+                          taskModalTaskFilter !== "ALL" ||
+                          taskModalAttendanceFilter !== "ALL" ||
+                          taskModalProfileFilter !== "ALL";
+                        return `Target Interns (${
+                          isFiltered
+                            ? `${filteredSelectedCount} filtered selected`
+                            : `${taskTargets.length} selected`
+                        } · ${filteredAssignProfiles.length} of ${rosterProfiles.length} shown)`;
+                      })()}
                     </label>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -2423,6 +2574,8 @@ export function AdminInternsView({
                           <img
                             src={img.dataUrl}
                             alt={img.fileName}
+                            loading="lazy"
+                            decoding="async"
                             className="h-12 w-16 rounded border border-neutral-200 object-cover shrink-0 bg-neutral-50"
                           />
                           <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2606,16 +2759,19 @@ export function AdminInternsView({
             <div className="flex justify-end gap-2 px-6 py-4 border-t border-neutral-100 bg-neutral-50/50 shrink-0">
               <button
                 type="button"
+                disabled={isAssigningTasks}
                 onClick={() => setShowTaskModal(false)}
-                className="rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-neutral-600 cursor-pointer"
+                className="rounded-lg border border-neutral-200 bg-white px-3.5 py-2 text-xs font-medium text-neutral-600 disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800 cursor-pointer"
+                disabled={isAssigningTasks || imageScanLoading}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 px-4 py-2 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-60 cursor-pointer"
               >
-                Assign Task
+                {isAssigningTasks && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {isAssigningTasks ? assignProgressText || "Assigning..." : "Assign Task"}
               </button>
             </div>
           </form>

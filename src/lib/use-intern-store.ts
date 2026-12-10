@@ -246,12 +246,12 @@ export function useInternStore(options?: UseInternStoreOptions) {
   // Sync all intern workspace data from Supabase cloud
   const lastLocalWriteAtRef = useRef<number>(0);
 
-  const refreshFromCloud = useCallback(async () => {
+  const refreshFromCloud = useCallback(async (force = false) => {
     if (!currentEmail) return;
     setIsCloudSyncing(true);
     try {
       const [snap, directCloudProf] = await Promise.all([
-        fetchInternWorkspaceSnapshot({ includeProfiles: false, includeActivities: false }),
+        fetchInternWorkspaceSnapshot({ includeProfiles: false, includeActivities: false, force }),
         fetchCloudInternProfile(currentEmail, activeDomainLabel).catch(() => null),
       ]);
       setResourcesState(snap.resources);
@@ -321,11 +321,12 @@ export function useInternStore(options?: UseInternStoreOptions) {
         return d === activeDomain;
       };
 
-      // Tasks: isolated per domain (or global "all" tasks without a specific domain)
+      // Tasks: isolated per domain (or global/domainless tasks assigned directly to this intern)
       const myTasks = snap.tasks.filter((t) => {
-        const domainOk = t.domain ? matchesDomain(t.domain) : t.assignedTo === "all" || !activeDomain;
+        const assignedEmail = (t.assignedTo || "").trim().toLowerCase();
+        const domainOk = !t.domain || matchesDomain(t.domain);
         if (!domainOk) return false;
-        return t.assignedTo === currentEmail || t.assignedTo === "all";
+        return assignedEmail === currentEmail || assignedEmail === "all";
       });
       setTasksState(myTasks);
       saveToStorage("tasks", myTasks);
@@ -524,14 +525,17 @@ export function useInternStore(options?: UseInternStoreOptions) {
     window.addEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
     window.addEventListener("storage", onStorageUpdate);
 
-    // Track last user interaction so idle tabs (5+ mins) don't burn DB egress,
-    // and trigger one instant catch-up sync when the user returns after being idle.
+    // Track last user interaction so idle tabs don't burn DB egress,
+    // and trigger a fresh catch-up sync when returning to the tab.
     let lastInteractionAt = Date.now();
+    let lastSyncAt = Date.now();
     const markActive = () => {
-      const wasIdle = Date.now() - lastInteractionAt > 5 * 60 * 1000;
-      lastInteractionAt = Date.now();
-      if (wasIdle && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
-        refreshFromCloud();
+      const now = Date.now();
+      const shouldSync = now - lastSyncAt > 20 * 1000;
+      lastInteractionAt = now;
+      if (shouldSync && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+        lastSyncAt = now;
+        refreshFromCloud(true);
       }
     };
     const onVisibilityReturn = () => {
@@ -548,12 +552,13 @@ export function useInternStore(options?: UseInternStoreOptions) {
       }
     }
 
-    // Light 10-minute fallback poll only while tab is visible AND user was active recently
+    // Light 60-second fallback poll while tab is visible AND user was active recently
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (Date.now() - lastInteractionAt > 5 * 60 * 1000) return;
-      refreshFromCloud();
-    }, 600000);
+      lastSyncAt = Date.now();
+      refreshFromCloud(true);
+    }, 60000);
     return () => {
       if (realtimeTimer) window.clearTimeout(realtimeTimer);
       window.removeEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);

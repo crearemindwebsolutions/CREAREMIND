@@ -848,6 +848,27 @@ export async function saveCloudTaskImage(image: CloudTaskImage): Promise<string 
   return null;
 }
 
+export async function deleteCloudTaskImage(imageId: string): Promise<void> {
+  const cleanId = (imageId || "").trim();
+  if (!cleanId) return;
+  taskImageMemoryCache.delete(cleanId);
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(`${TASK_IMAGE_LS_PREFIX}${cleanId}`);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  const safeId = cleanId.replace(/[^a-zA-Z0-9_-]/g, "_");
+  try {
+    await supabasePublic.storage
+      .from(TASK_IMAGES_BUCKET)
+      .remove([`tasks/${safeId}.webp`, `tasks/${safeId}.jpg`, `tasks/${safeId}.png`]);
+  } catch {
+    // Ignore if already removed or mock doesn't support remove
+  }
+}
+
 export async function fetchCloudTaskImage(imageId: string): Promise<CloudTaskImage | null> {
   const cleanId = imageId.trim();
   if (!cleanId) return null;

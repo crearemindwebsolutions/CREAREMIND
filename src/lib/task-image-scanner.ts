@@ -78,8 +78,8 @@ function loadImageElement(file: File): Promise<HTMLImageElement> {
 
 export async function compressTaskImageFile(
   file: File,
-  maxWidth = 1280,
-  quality = 0.82
+  maxWidth = 1080,
+  quality = 0.78
 ): Promise<{ dataUrl: string; width: number; height: number; headerCanvas?: HTMLCanvasElement }> {
   if (typeof document === "undefined") {
     throw new Error("Image compression requires a browser environment");
@@ -105,10 +105,10 @@ export async function compressTaskImageFile(
     dataUrl = canvas.toDataURL("image/jpeg", quality);
   }
 
-  // Prepare an upscaled header crop (top 30%) for fast & accurate OCR of Task ID + Title
+  // Compact top 22% header crop capped at 900px wide for fast, non-laggy OCR
   const headerCanvas = document.createElement("canvas");
-  const cropH = Math.max(1, Math.round(img.height * 0.30));
-  const ocrScale = img.width < 1100 ? 1100 / img.width : 1;
+  const cropH = Math.max(1, Math.round(img.height * 0.22));
+  const ocrScale = img.width > 900 ? 900 / img.width : img.width < 750 ? 750 / img.width : 1;
   headerCanvas.width = Math.max(1, Math.round(img.width * ocrScale));
   headerCanvas.height = Math.max(1, Math.round(cropH * ocrScale));
   const hCtx = headerCanvas.getContext("2d");
@@ -211,6 +211,10 @@ export async function scanTaskImageBatch(
       );
       results.push(res);
       onProgress?.(i + 1, files.length);
+      // Yield to browser paint loop so the UI never freezes on large batches
+      if (typeof window !== "undefined") {
+        await new Promise((r) => window.setTimeout(r, 0));
+      }
     }
   } finally {
     if (worker) {

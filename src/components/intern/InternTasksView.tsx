@@ -107,11 +107,11 @@ export function InternTasksView({
           </div>
 
           {/* Controls: Filters & Toggle */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700 focus:border-neutral-900 focus:outline-hidden"
+              className="w-full sm:w-auto rounded-lg border border-neutral-200 bg-white px-2.5 py-2 sm:py-1.5 text-xs text-neutral-700 focus:border-neutral-900 focus:outline-hidden"
             >
               <option value="All">All Statuses</option>
               <option value="Not Started">Not Started</option>
@@ -123,7 +123,7 @@ export function InternTasksView({
             <select
               value={selectedPriority}
               onChange={(e) => setSelectedPriority(e.target.value)}
-              className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700 focus:border-neutral-900 focus:outline-hidden"
+              className="w-full sm:w-auto rounded-lg border border-neutral-200 bg-white px-2.5 py-2 sm:py-1.5 text-xs text-neutral-700 focus:border-neutral-900 focus:outline-hidden"
             >
               <option value="All">All Priorities</option>
               <option value="High">High</option>
@@ -134,7 +134,7 @@ export function InternTasksView({
             <select
               value={selectedProject}
               onChange={(e) => setSelectedProject(e.target.value)}
-              className="rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700 focus:border-neutral-900 focus:outline-hidden max-w-[150px] truncate"
+              className="col-span-2 sm:col-span-1 w-full sm:w-auto sm:max-w-[160px] truncate rounded-lg border border-neutral-200 bg-white px-2.5 py-2 sm:py-1.5 text-xs text-neutral-700 focus:border-neutral-900 focus:outline-hidden"
             >
               <option value="All">All Projects</option>
               {uniqueProjects.map((p) => (
@@ -144,8 +144,8 @@ export function InternTasksView({
               ))}
             </select>
 
-            {/* List / Card Toggle */}
-            <div className="flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
+            {/* List / Card Toggle (desktop) */}
+            <div className="hidden md:flex items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5">
               <button
                 onClick={() => setViewMode("list")}
                 title="List view"
@@ -196,8 +196,86 @@ export function InternTasksView({
 
       {/* Task Content: List View vs. Card View */}
       {viewMode === "list" ? (
-        /* LIST VIEW */
-        <div className="overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-xs">
+        /* LIST VIEW (clean stacked cards on mobile, table on md+) */
+        <>
+          <div className="md:hidden space-y-3">
+            {filteredTasks.length === 0 ? (
+              <div className="rounded-xl border border-neutral-200/80 bg-white p-8 text-center text-xs text-neutral-400">
+                No tasks found matching your filter criteria.
+              </div>
+            ) : (
+              filteredTasks.map((task) => {
+                const priorityColor = {
+                  High: "bg-rose-50 text-rose-700 border-rose-200",
+                  Medium: "bg-amber-50 text-amber-700 border-amber-200",
+                  Low: "bg-neutral-100 text-neutral-600 border-neutral-200",
+                }[task.priority];
+
+                const statusBadge = {
+                  "Not Started": "bg-neutral-100 text-neutral-600 border border-neutral-200",
+                  "In Progress": "bg-neutral-100 text-neutral-800 font-semibold border border-neutral-200",
+                  "Under Review": "bg-amber-50 text-amber-800 font-semibold border border-amber-200",
+                  Completed: "bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200",
+                }[task.status];
+
+                return (
+                  <div
+                    key={task.id}
+                    onClick={() => onOpenTaskModal(task)}
+                    className="rounded-xl border border-neutral-200/80 bg-white p-4 shadow-xs space-y-3 active:scale-[0.99] transition-transform cursor-pointer"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {task.taskCode && (
+                          <span className="rounded bg-neutral-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                            {task.taskCode}
+                          </span>
+                        )}
+                        <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${priorityColor}`}>
+                          {task.priority}
+                        </span>
+                        {task.submission && (
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-700 border border-emerald-200">
+                            Submitted
+                          </span>
+                        )}
+                      </div>
+                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] ${statusBadge}`}>
+                        {task.status}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-sm font-bold text-neutral-900 leading-snug">
+                        {task.title}
+                      </h3>
+                      <p className="mt-1 text-[11px] text-neutral-500">
+                        <span className="font-mono text-neutral-400">{task.id}</span> · {task.project}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-neutral-100">
+                      <span className="text-[11px] font-mono text-neutral-500">
+                        Due: <strong className="text-neutral-800">{task.dueDate}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenTaskModal(task);
+                        }}
+                        className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors cursor-pointer"
+                      >
+                        View &amp; Submit
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-neutral-200/80 bg-neutral-50/70 text-neutral-500 font-mono text-[10px] uppercase tracking-wider">
@@ -301,7 +379,8 @@ export function InternTasksView({
               </tbody>
             </table>
           </div>
-        </div>
+          </div>
+        </>
       ) : (
         /* CARD / GRID VIEW */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
