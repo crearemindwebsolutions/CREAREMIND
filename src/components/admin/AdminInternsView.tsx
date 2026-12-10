@@ -798,9 +798,13 @@ export function AdminInternsView({
   };
 
   const handleDeleteTask = async (task: CloudInternTask) => {
-    await deleteCloudInternTask(task.id, task.assignedTo);
     setTasks((prev) => prev.filter((t) => t.id !== task.id));
-    toast.success(`Task ${task.id} removed`);
+    const ok = await deleteCloudInternTask(task.id, task.assignedTo);
+    if (ok) {
+      toast.success(`Task ${task.id} removed`);
+    } else {
+      toast.warning(`Task ${task.id} removed locally (cloud sync pending)`);
+    }
   };
 
   const openEditIntern = (intern: ManagedUser) => {

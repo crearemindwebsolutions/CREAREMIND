@@ -1,4 +1,5 @@
 import { supabasePublic } from "@/lib/supabase-public";
+import { addLocalDeletedId, getLocalDeletedIds } from "@/lib/deletion-sync";
 import {
   INITIAL_RESOURCES,
   type InternTask,
@@ -230,14 +231,26 @@ let inFlightLiteSnapshot: Promise<InternWorkspaceSnapshot> | null = null;
 let cachedFullSnapshot: { data: InternWorkspaceSnapshot; at: number } | null = null;
 let cachedLiteSnapshot: { data: InternWorkspaceSnapshot; at: number } | null = null;
 
-function dedupeById<T extends { id: string; isDeleted?: boolean }>(rows: T[]): T[] {
+const DELETED_TASKS_KEY = "creare_deleted_intern_tasks";
+
+function dedupeById<T extends { id: string; isDeleted?: boolean }>(
+  rows: T[],
+  extraDeletedIds?: Set<string>
+): T[] {
+  // Collect all tombstones first so a deleted record never loses to an older row with the same timestamp
+  const deletedIds = new Set<string>(extraDeletedIds || []);
+  for (const row of rows) {
+    if (row?.id && row.isDeleted) {
+      deletedIds.add(row.id);
+    }
+  }
   const seen = new Set<string>();
   const result: T[] = [];
   for (const row of rows) {
     if (!row || !row.id) continue;
+    if (deletedIds.has(row.id)) continue;
     if (seen.has(row.id)) continue;
     seen.add(row.id);
-    if (row.isDeleted) continue;
     result.push(row);
   }
   return result;
@@ -427,7 +440,8 @@ export async function fetchInternWorkspaceSnapshot(
       }
     }
 
-    snapshot.tasks = dedupeById(rawTasks);
+    const localDeletedTaskIds = new Set<string>(getLocalDeletedIds(DELETED_TASKS_KEY));
+    snapshot.tasks = dedupeById(rawTasks, localDeletedTaskIds);
     snapshot.projects = dedupeById(rawProjects);
     snapshot.schedule = dedupeById(rawSchedule);
     const cloudAnnouncements = dedupeById(rawAnnouncements);
@@ -509,6 +523,11 @@ export async function saveCloudInternTask(task: CloudInternTask): Promise<boolea
 }
 
 export async function deleteCloudInternTask(taskId: string, assignedTo = ""): Promise<boolean> {
+  addLocalDeletedId(DELETED_TASKS_KEY, taskId);
+  cachedFullSnapshot = null;
+  cachedLiteSnapshot = null;
+  inFlightFullSnapshot = null;
+  inFlightLiteSnapshot = null;
   return upsertMediaRecord("intern_task", `CREARE_INTERN_TASK_${taskId}`, `DELETED_${taskId}`, {
     id: taskId,
     assignedTo,
