@@ -1329,9 +1329,11 @@ export function AdminInternsView({
                       {task.project} · Due: {task.dueDate}
                     </p>
                     {task.submission && (
-                      <div className="mt-1.5 inline-flex items-center gap-2 rounded-lg bg-indigo-50/70 border border-indigo-200/80 px-2.5 py-1 text-[11px] text-indigo-800">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-indigo-50/70 border border-indigo-200/80 px-2.5 py-1 text-[11px] text-indigo-800">
                         <CheckCircle2 className="h-3 w-3 shrink-0" />
-                        <span className="truncate max-w-xs">{task.submission.notes}</span>
+                        {task.submission.notes && (
+                          <span className="truncate max-w-xs">{task.submission.notes}</span>
+                        )}
                         {task.submission.link && (
                           <a
                             href={task.submission.link}
@@ -1342,6 +1344,23 @@ export function AdminInternsView({
                             Link <ExternalLink className="h-2.5 w-2.5" />
                           </a>
                         )}
+                        {task.submission.files?.map((f, idx) => (
+                          <a
+                            key={idx}
+                            href={sanitizeExternalUrl(f.url) || f.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={f.name}
+                            className="inline-flex items-center gap-1 rounded bg-white border border-indigo-200 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-900 hover:bg-indigo-100"
+                          >
+                            <FileText className="h-2.5 w-2.5" />
+                            <span>{f.name}</span>
+                            <span className="uppercase font-mono text-[9px] text-indigo-600">
+                              ({f.type})
+                            </span>
+                            <Download className="h-2.5 w-2.5" />
+                          </a>
+                        ))}
                       </div>
                     )}
                     {task.feedback && (
@@ -2616,9 +2635,13 @@ export function AdminInternsView({
               <p className="font-bold text-neutral-900">{reviewingTask.title}</p>
               <p className="text-neutral-500">Intern: {getInternName(reviewingTask.assignedTo)}</p>
               {reviewingTask.submission ? (
-                <div className="pt-1.5 border-t border-neutral-200 mt-1.5 space-y-1">
-                  <p className="font-semibold text-indigo-700">Submission Notes:</p>
-                  <p className="text-neutral-700">{reviewingTask.submission.notes}</p>
+                <div className="pt-1.5 border-t border-neutral-200 mt-1.5 space-y-2">
+                  {reviewingTask.submission.notes && (
+                    <div>
+                      <p className="font-semibold text-indigo-700">Submission Notes:</p>
+                      <p className="text-neutral-700">{reviewingTask.submission.notes}</p>
+                    </div>
+                  )}
                   {reviewingTask.submission.link && (
                     <a
                       href={reviewingTask.submission.link}
@@ -2628,6 +2651,44 @@ export function AdminInternsView({
                     >
                       Open Deliverable Link <ExternalLink className="h-3 w-3" />
                     </a>
+                  )}
+                  {reviewingTask.submission.files && reviewingTask.submission.files.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="font-semibold text-indigo-700">
+                        Submitted PPTX / PDF Files:
+                      </p>
+                      <div className="space-y-1.5">
+                        {reviewingTask.submission.files.map((f, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileText className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                              <span className="font-semibold text-neutral-900 truncate">
+                                {f.name}
+                              </span>
+                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase text-indigo-700">
+                                {f.type}
+                              </span>
+                              <span className="font-mono text-[10px] text-neutral-400">
+                                {f.size}
+                              </span>
+                            </div>
+                            <a
+                              href={sanitizeExternalUrl(f.url) || f.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              download={f.name}
+                              className="inline-flex items-center gap-1 rounded-md bg-neutral-900 px-2.5 py-1 text-[10.5px] font-semibold text-white hover:bg-neutral-800 shrink-0"
+                            >
+                              <Download className="h-3 w-3" />
+                              Open / Download
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
               ) : (

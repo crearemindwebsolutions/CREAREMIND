@@ -311,6 +311,13 @@ export function buildAcceptedInternSnapshot(
   };
 }
 
+export interface SubmittedDeliverableFile {
+  name: string;
+  url: string;
+  size: string;
+  type: "pptx" | "pdf";
+}
+
 export interface InternTask {
   id: string;
   taskCode?: string;
@@ -331,6 +338,7 @@ export interface InternTask {
     link: string;
     submittedAt: string;
     fileCount: number;
+    files?: SubmittedDeliverableFile[];
   };
   feedback?: {
     mentorName: string;

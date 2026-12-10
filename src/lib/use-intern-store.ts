@@ -656,7 +656,15 @@ export function useInternStore(options?: UseInternStoreOptions) {
     });
   };
 
-  const submitTaskWork = (taskId: string, submissionData: { notes: string; link: string; fileCount?: number }) => {
+  const submitTaskWork = (
+    taskId: string,
+    submissionData: {
+      notes: string;
+      link: string;
+      fileCount?: number;
+      files?: Array<{ name: string; url: string; size: string; type: "pptx" | "pdf" }>;
+    }
+  ) => {
     if (isAdminReadOnlyPreview()) {
       toast.info("Read-only preview mode: changes cannot be saved.");
       return;
@@ -677,7 +685,8 @@ export function useInternStore(options?: UseInternStoreOptions) {
                 hour: "2-digit",
                 minute: "2-digit",
               }),
-              fileCount: submissionData.fileCount || 1,
+              fileCount: submissionData.files?.length || submissionData.fileCount || 1,
+              files: submissionData.files,
             },
           };
           saveCloudInternTask({

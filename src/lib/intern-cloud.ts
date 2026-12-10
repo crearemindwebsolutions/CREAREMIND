@@ -868,3 +868,72 @@ export async function fetchCloudTaskImage(imageId: string): Promise<CloudTaskIma
     return null;
   }
 }
+
+const INTERN_SUBMISSIONS_BUCKET = "intern-submissions";
+const MAX_SUBMISSION_FILE_BYTES = 5 * 1024 * 1024; // 5 MB max to keep storage lightweight
+
+export interface UploadedSubmissionFile {
+  name: string;
+  url: string;
+  size: string;
+  type: "pptx" | "pdf";
+}
+
+export async function uploadSubmissionDocumentToStorage(
+  file: File,
+  taskId: string
+): Promise<UploadedSubmissionFile> {
+  const lower = file.name.toLowerCase();
+  const isPdf = lower.endsWith(".pdf") || file.type === "application/pdf";
+  const isPptx =
+    lower.endsWith(".pptx") ||
+    file.type ===
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+  if (!isPdf && !isPptx) {
+    throw new Error(`"${file.name}" is not supported. Upload .PPTX or .PDF files only.`);
+  }
+  if (file.size > MAX_SUBMISSION_FILE_BYTES) {
+    const mb = (file.size / (1024 * 1024)).toFixed(1);
+    throw new Error(`"${file.name}" is ${mb} MB. Maximum allowed size is 5 MB.`);
+  }
+
+  const safeTask = (taskId || "TASK").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const storagePath = `submissions/${safeTask}/${Date.now().toString(36)}_${safeName}`;
+  const contentType = isPdf
+    ? "application/pdf"
+    : "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+  const { error } = await supabasePublic.storage
+    .from(INTERN_SUBMISSIONS_BUCKET)
+    .upload(storagePath, file, {
+      upsert: true,
+      contentType,
+      cacheControl: "31536000",
+    });
+
+  if (error) {
+    throw new Error(error.message || "Failed to upload file to cloud storage.");
+  }
+
+  const { data } = supabasePublic.storage
+    .from(INTERN_SUBMISSIONS_BUCKET)
+    .getPublicUrl(storagePath);
+
+  if (!data?.publicUrl) {
+    throw new Error("Could not generate file download URL.");
+  }
+
+  const sizeLabel =
+    file.size >= 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+      : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+
+  return {
+    name: file.name,
+    url: data.publicUrl,
+    size: sizeLabel,
+    type: isPdf ? "pdf" : "pptx",
+  };
+}
