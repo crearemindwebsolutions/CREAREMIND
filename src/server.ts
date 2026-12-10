@@ -53,12 +53,13 @@ function isH3SwallowedErrorBody(body: string): boolean {
 
 const SECURITY_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://fonts.googleapis.com",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://fonts.googleapis.com https://cdn.jsdelivr.net",
+  "worker-src 'self' blob: https://cdn.jsdelivr.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob: https:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://storage.googleapis.com https://api.cloudinary.com https://res.cloudinary.com https://api.resend.com https://formsubmit.co",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://storage.googleapis.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://api.cloudinary.com https://res.cloudinary.com https://api.resend.com https://formsubmit.co",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self' https://accounts.google.com",

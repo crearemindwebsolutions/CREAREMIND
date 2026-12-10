@@ -105,9 +105,9 @@ export async function compressTaskImageFile(
     dataUrl = canvas.toDataURL("image/jpeg", quality);
   }
 
-  // Prepare an upscaled header crop (top 24%) for fast & accurate OCR of Task ID + Title
+  // Prepare an upscaled header crop (top 30%) for fast & accurate OCR of Task ID + Title
   const headerCanvas = document.createElement("canvas");
-  const cropH = Math.max(1, Math.round(img.height * 0.24));
+  const cropH = Math.max(1, Math.round(img.height * 0.30));
   const ocrScale = img.width < 1100 ? 1100 / img.width : 1;
   headerCanvas.width = Math.max(1, Math.round(img.width * ocrScale));
   headerCanvas.height = Math.max(1, Math.round(cropH * ocrScale));
@@ -163,8 +163,8 @@ export async function scanAndCompressTaskImage(
       if (ocrTitle) {
         suggestedTitle = ocrTitle;
       }
-    } catch {
-      // OCR unavailable or failed — admin can still fill Task ID/Title manually
+    } catch (err) {
+      console.warn("[task-image-scanner] OCR failed:", err);
     }
   }
 
@@ -195,7 +195,8 @@ export async function scanTaskImageBatch(
     try {
       const { createWorker } = await import("tesseract.js");
       worker = await createWorker("eng");
-    } catch {
+    } catch (err) {
+      console.warn("[task-image-scanner] Worker init failed:", err);
       worker = null;
     }
   }
