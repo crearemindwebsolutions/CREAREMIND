@@ -80,10 +80,11 @@ export function InternAttendanceView({
               <button
                 type="button"
                 disabled
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs cursor-default"
+                aria-label="Checked In Today"
+                title="Checked In Today"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-white shadow-xs cursor-default"
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Checked In Today
+                <CheckCircle2 className="h-5 w-5" />
               </button>
             ) : (
               <button
