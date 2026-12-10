@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import type { ScheduleItem } from "@/lib/intern-data";
+import type { InternTask, ScheduleItem } from "@/lib/intern-data";
 import { getTodayIstIsoDate } from "@/lib/intern-cloud";
 import { TearOffCalendar, type CalendarNotes } from "@/components/ui/tear-off-calendar";
 
 interface InternCalendarViewProps {
   schedule: ScheduleItem[];
+  tasks?: InternTask[];
 }
 
 const PERSONAL_NOTES_KEY = "creare_intern_calendar_notes_v1";
@@ -25,7 +26,7 @@ function parseIsoToLocalDate(iso: string): Date {
   return new Date(y, m - 1, d);
 }
 
-export function InternCalendarView({ schedule }: InternCalendarViewProps) {
+export function InternCalendarView({ schedule, tasks = [] }: InternCalendarViewProps) {
   const todayIso = getTodayIstIsoDate();
   const istTodayDate = useMemo(() => parseIsoToLocalDate(todayIso), [todayIso]);
   const [personalNotes, setPersonalNotes] = useState<CalendarNotes>(() => loadPersonalNotes());
@@ -46,8 +47,21 @@ export function InternCalendarView({ schedule }: InternCalendarViewProps) {
         };
       }
     }
+    for (const task of tasks) {
+      const due = (task.dueDate || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) continue;
+      const prefix = task.taskCode ? `[${task.taskCode}] ` : "";
+      const label = `Due: ${prefix}${task.title}`;
+      if (!map[due]) {
+        map[due] = {
+          text: label.slice(0, 84),
+          color: "pink",
+          locked: true,
+        };
+      }
+    }
     return map;
-  }, [schedule, todayIso]);
+  }, [schedule, tasks, todayIso]);
 
   const mergedNotes = useMemo<CalendarNotes>(() => {
     return {

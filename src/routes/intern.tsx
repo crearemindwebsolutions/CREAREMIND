@@ -814,7 +814,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           )}
 
           {(currentTab === "calendar" || currentTab === "planner") && (
-            <InternCalendarView schedule={store.schedule} />
+            <InternCalendarView schedule={store.schedule} tasks={visibleTasks} />
           )}
 
           {(currentTab === "attendance" || currentTab === "leave") && (

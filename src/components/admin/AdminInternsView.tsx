@@ -558,12 +558,8 @@ export function AdminInternsView({
       taskModalProfileFilter !== "ALL";
     const filteredSet = new Set(filteredAssignProfiles.map((p) => p.key));
     const targets = hasNonSelectionFilter
-      ? taskTargets.length > 0
-        ? taskTargets.filter((k) => filteredSet.has(k))
-        : filteredAssignProfiles.map((p) => p.key)
-      : taskTargets.length > 0
-        ? taskTargets
-        : rosterProfiles.map((p) => p.key);
+      ? taskTargets.filter((k) => filteredSet.has(k))
+      : taskTargets;
     if (targets.length === 0) {
       toast.error(
         hasNonSelectionFilter

@@ -514,6 +514,10 @@ export async function fetchInternWorkspaceSnapshot(
 // --- Save / Delete Helpers ---
 
 export async function saveCloudInternTask(task: CloudInternTask): Promise<boolean> {
+  cachedFullSnapshot = null;
+  cachedLiteSnapshot = null;
+  inFlightFullSnapshot = null;
+  inFlightLiteSnapshot = null;
   const clean: CloudInternTask = {
     ...task,
     assignedTo: task.assignedTo.trim().toLowerCase(),
