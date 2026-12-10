@@ -110,13 +110,23 @@ export interface CloudInternProfile extends Partial<Omit<InternProfile, "email">
 
 import { getLocalIsoDate } from "./date-time";
 
-/** Returns YYYY-MM-DD in the user's current local timezone. */
-export function getTodayLocalIsoDate(): string {
-  return getLocalIsoDate();
+/** Returns YYYY-MM-DD strictly in IST (Asia/Kolkata, UTC+05:30) for all countries. */
+export function getTodayIstIsoDate(date: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  } catch {
+    const istMs = date.getTime() + 5.5 * 60 * 60 * 1000;
+    return new Date(istMs).toISOString().slice(0, 10);
+  }
 }
 
-/** @deprecated Use getTodayLocalIsoDate; kept as alias for compatibility. */
-export function getTodayIstIsoDate(): string {
+/** @deprecated Use getTodayIstIsoDate for IST-aligned attendance & schedules. */
+export function getTodayLocalIsoDate(): string {
   return getLocalIsoDate();
 }
 

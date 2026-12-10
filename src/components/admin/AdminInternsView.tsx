@@ -339,7 +339,7 @@ export function AdminInternsView({
 
   // Attendance Override Form State
   const [attEmail, setAttEmail] = useState("");
-  const [attDate, setAttDate] = useState(() => new Date().toISOString().split("T")[0] || "");
+  const [attDate, setAttDate] = useState(() => getTodayIstIsoDate());
   const [attStatus, setAttStatus] = useState<CloudAttendanceDay["status"]>("present");
   const [attCheckIn, setAttCheckIn] = useState("09:30 AM");
   const [attCheckOut, setAttCheckOut] = useState("06:00 PM");
