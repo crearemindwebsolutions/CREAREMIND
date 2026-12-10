@@ -301,6 +301,8 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   const [offerLetters, setOfferLetters] = useState<OfferLetterRecord[]>(() =>
     isAdminTestMode ? [] : getStoredOfferLetters()
   );
+  const [offersLoaded, setOffersLoaded] = useState<boolean>(isAdminTestMode);
+  const [dismissedOfferPopup, setDismissedOfferPopup] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<InternAccountOption | null>(null);
   const [multiDomainHold, setMultiDomainHold] = useState<boolean>(() =>
     getStoredMultiDomainHold()
@@ -347,6 +349,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     if (isAdminTestMode) {
       setApplications([]);
       setOfferLetters([]);
+      setOffersLoaded(true);
       return;
     }
     const email = (user?.email || managedUser?.email || "").trim().toLowerCase();
@@ -361,7 +364,10 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
         setApplications(apps);
         setOfferLetters(offers);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setOffersLoaded(true);
+      });
     return () => {
       active = false;
     };
@@ -422,6 +428,16 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   }, [isAdminTestMode, offerLetters, effectiveAccount, store.profile.domain]);
 
   const visibleTasks = hasAcceptedOffer ? store.tasks : [];
+
+  const showOfferUnlockPopup =
+    !isAdminTestMode &&
+    !showIntro &&
+    Boolean(effectiveAccount) &&
+    offersLoaded &&
+    !hasAcceptedOffer &&
+    !dismissedOfferPopup &&
+    currentTab !== "profile" &&
+    currentTab !== "offer-letter";
 
   const openTasksCount = visibleTasks.filter((t) => t.status !== "Completed").length;
   const completionPct = visibleTasks.length
@@ -893,6 +909,45 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
             </main>
           </div>
         </div>
+
+        {/* Offer Acceptance & Profile Completion Reminder Popup */}
+        {showOfferUnlockPopup && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-xs p-4">
+            <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl space-y-4">
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                  Tasks Are Assigned
+                </span>
+                <h3 className="text-base sm:text-lg font-bold text-neutral-900">
+                  Complete Profile &amp; Accept Offer Letter
+                </h3>
+                <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed">
+                  Your internship tasks are assigned, but your profile strength is still incomplete or your Offer Letter has not been accepted yet. Complete your profile and accept your Offer Letter to view your assigned tasks.
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
+                <button
+                  type="button"
+                  onClick={() => setDismissedOfferPopup(true)}
+                  className="rounded-lg border border-neutral-200 bg-white px-4 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+                >
+                  Ignore
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDismissedOfferPopup(true);
+                    setCurrentTab("profile");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="rounded-lg bg-neutral-900 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800 cursor-pointer"
+                >
+                  Open Profile
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Task Details & Work Submission Modal */}
         {selectedTaskModal && (
