@@ -472,14 +472,30 @@ export async function handleUploadResumeRequest(
       return Response.json({ ok: false, reason: "Resume file must be under 5 MB." }, { status: 400 });
     }
 
+    const safeBase = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
+    const objectKey = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeBase}`;
+    const bytes = await file.arrayBuffer();
+
+    // Prefer Google Cloud Storage when HMAC credentials are configured
+    const { uploadBufferToGcs } = await import("./server-gcp-db");
+    const gcsUrl = await uploadBufferToGcs(
+      env as Record<string, unknown>,
+      "resumes",
+      objectKey,
+      Buffer.from(bytes),
+      safeContentType
+    );
+    if (gcsUrl) {
+      return Response.json(
+        { ok: true, resumeUrl: gcsUrl, resumeFilename: file.name },
+        { status: 200 }
+      );
+    }
+
     const serviceKey = await getServiceRoleKey(env, projectId);
     if (!serviceKey) {
       return Response.json({ ok: false, reason: "Storage credentials not configured" }, { status: 501 });
     }
-
-    const safeBase = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
-    const objectKey = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeBase}`;
-    const bytes = await file.arrayBuffer();
 
     const upRes = await fetch(
       `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/resumes/${encodeURIComponent(objectKey)}`,

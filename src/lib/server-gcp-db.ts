@@ -1,0 +1,457 @@
+import crypto from "node:crypto";
+import { Storage } from "@google-cloud/storage";
+import pg from "pg";
+
+const { Pool } = pg;
+
+type EnvMap = Record<string, unknown> | undefined;
+
+function readEnv(env: EnvMap, key: string): string {
+  const fromEnv = env && typeof env[key] === "string" ? String(env[key]) : "";
+  if (fromEnv) return fromEnv;
+  if (typeof process !== "undefined" && process.env?.[key]) {
+    return String(process.env[key]);
+  }
+  return "";
+}
+
+let cachedPool: pg.Pool | null = null;
+let cachedPoolUrl = "";
+
+export function getCloudSqlPool(env?: EnvMap): pg.Pool | null {
+  const url =
+    readEnv(env, "GCP_DATABASE_URL") ||
+    readEnv(env, "DATABASE_URL");
+  if (!url) return null;
+  if (cachedPool && cachedPoolUrl === url) return cachedPool;
+  cachedPoolUrl = url;
+  cachedPool = new Pool({
+    connectionString: url,
+    ssl: { rejectUnauthorized: false },
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  });
+  return cachedPool;
+}
+
+const TABLE_COLUMNS: Record<string, Set<string>> = {
+  media: new Set(["id", "public_id", "resource_type", "url", "original_filename", "created_at"]),
+  profiles: new Set([
+    "id",
+    "full_name",
+    "plan",
+    "billing",
+    "plan_selected_at",
+    "created_at",
+    "updated_at",
+  ]),
+};
+
+function sanitizeColumns(table: string, cols?: string): string[] {
+  const allowed = TABLE_COLUMNS[table];
+  if (!allowed) throw new Error(`Unsupported table: ${table}`);
+  if (!cols || cols.trim() === "*") return Array.from(allowed);
+  const parsed = cols
+    .split(",")
+    .map((c) => c.trim())
+    .filter((c) => allowed.has(c));
+  return parsed.length > 0 ? parsed : Array.from(allowed);
+}
+
+interface FilterSpec {
+  op: "eq" | "in" | "neq";
+  column: string;
+  value: unknown;
+}
+
+interface DbRequestBody {
+  action: "select" | "insert" | "upsert" | "update" | "delete";
+  table: "media" | "profiles";
+  columns?: string;
+  filters?: FilterSpec[];
+  order?: { column: string; ascending: boolean } | null;
+  limit?: number | null;
+  range?: { from: number; to: number } | null;
+  payload?: unknown;
+  single?: boolean;
+}
+
+function buildWhereClause(
+  table: string,
+  filters: FilterSpec[] = [],
+  startIndex = 1
+): { sql: string; values: unknown[] } {
+  const allowed = TABLE_COLUMNS[table];
+  const clauses: string[] = [];
+  const values: unknown[] = [];
+  let idx = startIndex;
+
+  for (const f of filters) {
+    if (!allowed.has(f.column)) continue;
+    if (f.op === "eq") {
+      clauses.push(`"${f.column}" = $${idx++}`);
+      values.push(f.value);
+    } else if (f.op === "neq") {
+      clauses.push(`"${f.column}" IS DISTINCT FROM $${idx++}`);
+      values.push(f.value);
+    } else if (f.op === "in" && Array.isArray(f.value)) {
+      clauses.push(`"${f.column}" = ANY($${idx++})`);
+      values.push(f.value);
+    }
+  }
+
+  return {
+    sql: clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "",
+    values,
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8" },
+  });
+}
+
+export async function handleGcpDbRequest(request: Request, env?: EnvMap): Promise<Response> {
+  if (request.method !== "POST") {
+    return jsonResponse({ data: null, error: { message: "Method not allowed" } }, 405);
+  }
+
+  const pool = getCloudSqlPool(env);
+  if (!pool) {
+    return jsonResponse(
+      { data: null, error: { message: "GCP_DATABASE_URL is not configured on server" } },
+      500
+    );
+  }
+
+  try {
+    const body = (await request.json()) as DbRequestBody;
+    const table = body.table;
+    if (!TABLE_COLUMNS[table]) {
+      return jsonResponse({ data: null, error: { message: `Invalid table: ${table}` } }, 400);
+    }
+    const allowed = TABLE_COLUMNS[table];
+
+    if (body.action === "select") {
+      const cols = sanitizeColumns(table, body.columns).map((c) => `"${c}"`).join(", ");
+      const where = buildWhereClause(table, body.filters, 1);
+      let orderSql = "";
+      if (body.order && allowed.has(body.order.column)) {
+        orderSql = `ORDER BY "${body.order.column}" ${body.order.ascending ? "ASC" : "DESC"}`;
+      }
+      let limitSql = "";
+      if (body.range && typeof body.range.from === "number" && typeof body.range.to === "number") {
+        const limit = Math.max(1, body.range.to - body.range.from + 1);
+        const offset = Math.max(0, body.range.from);
+        limitSql = `LIMIT ${limit} OFFSET ${offset}`;
+      } else if (typeof body.limit === "number" && body.limit > 0) {
+        limitSql = `LIMIT ${Math.min(10_000, Math.floor(body.limit))}`;
+      }
+
+      const sql = `SELECT ${cols} FROM public."${table}" ${where.sql} ${orderSql} ${limitSql}`;
+      const result = await pool.query(sql, where.values);
+      const data = body.single ? result.rows[0] ?? null : result.rows;
+      return jsonResponse({ data, error: null });
+    }
+
+    if (body.action === "insert" || body.action === "upsert") {
+      const rows = Array.isArray(body.payload) ? body.payload : [body.payload];
+      const inserted: unknown[] = [];
+
+      for (const rawRow of rows) {
+        if (!rawRow || typeof rawRow !== "object") continue;
+        const row = rawRow as Record<string, unknown>;
+        const keys = Object.keys(row).filter((k) => allowed.has(k) && row[k] !== undefined);
+        if (keys.length === 0) continue;
+        const colsSql = keys.map((k) => `"${k}"`).join(", ");
+        const placeholders = keys.map((_, i) => `$${i + 1}`).join(", ");
+        const vals = keys.map((k) => row[k]);
+
+        let conflictSql = "";
+        if (body.action === "upsert" && keys.includes("id")) {
+          const updates = keys
+            .filter((k) => k !== "id")
+            .map((k) => `"${k}" = EXCLUDED."${k}"`)
+            .join(", ");
+          conflictSql = updates
+            ? `ON CONFLICT ("id") DO UPDATE SET ${updates}`
+            : `ON CONFLICT ("id") DO NOTHING`;
+        }
+
+        const sql = `INSERT INTO public."${table}" (${colsSql}) VALUES (${placeholders}) ${conflictSql} RETURNING *`;
+        const res = await pool.query(sql, vals);
+        if (res.rows[0]) inserted.push(res.rows[0]);
+      }
+
+      return jsonResponse({
+        data: body.single ? inserted[0] ?? null : inserted,
+        error: null,
+      });
+    }
+
+    if (body.action === "update") {
+      const row = (body.payload || {}) as Record<string, unknown>;
+      const keys = Object.keys(row).filter((k) => allowed.has(k) && row[k] !== undefined);
+      if (keys.length === 0) {
+        return jsonResponse({ data: [], error: null });
+      }
+      const setSql = keys.map((k, i) => `"${k}" = $${i + 1}`).join(", ");
+      const setVals = keys.map((k) => row[k]);
+      const where = buildWhereClause(table, body.filters, keys.length + 1);
+      const sql = `UPDATE public."${table}" SET ${setSql} ${where.sql} RETURNING *`;
+      const res = await pool.query(sql, [...setVals, ...where.values]);
+      return jsonResponse({ data: res.rows, error: null });
+    }
+
+    if (body.action === "delete") {
+      const where = buildWhereClause(table, body.filters, 1);
+      if (!where.sql) {
+        return jsonResponse(
+          { data: null, error: { message: "Delete requires at least one filter" } },
+          400
+        );
+      }
+      const sql = `DELETE FROM public."${table}" ${where.sql}`;
+      await pool.query(sql, where.values);
+      return jsonResponse({ data: [], error: null });
+    }
+
+    return jsonResponse({ data: null, error: { message: "Unsupported action" } }, 400);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Database operation failed";
+    console.error("[/api/gcp-db] error:", message);
+    return jsonResponse({ data: null, error: { message } }, 500);
+  }
+}
+
+let cachedStorage: Storage | null = null;
+let cachedCredKey = "";
+
+export function getGcsClient(env?: EnvMap): { storage: Storage; bucketName: string } | null {
+  const bucketName = readEnv(env, "GCP_BUCKET_NAME") || "crearemind-media-prod";
+  const rawJson = readEnv(env, "GCP_SERVICE_ACCOUNT_JSON");
+  const credPath = readEnv(env, "GOOGLE_APPLICATION_CREDENTIALS");
+
+  if (!rawJson && !credPath) return null;
+
+  const keyFingerprint = rawJson ? rawJson.slice(0, 64) : credPath;
+  if (!cachedStorage || cachedCredKey !== keyFingerprint) {
+    cachedCredKey = keyFingerprint;
+    if (rawJson) {
+      const credentials = JSON.parse(rawJson);
+      cachedStorage = new Storage({
+        projectId: credentials.project_id,
+        credentials,
+      });
+    } else {
+      cachedStorage = new Storage({ keyFilename: credPath });
+    }
+  }
+  return { storage: cachedStorage, bucketName };
+}
+
+async function gcsHmacRequest(
+  method: "PUT" | "DELETE",
+  bucketName: string,
+  objectKey: string,
+  accessKey: string,
+  secretKey: string,
+  body?: Buffer,
+  contentType = "application/octet-stream",
+  cacheControl = "public, max-age=31536000"
+): Promise<Response> {
+  const host = "storage.googleapis.com";
+  const region = "auto";
+  const service = "s3";
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const payload = body || Buffer.alloc(0);
+  const payloadHash = crypto.createHash("sha256").update(payload).digest("hex");
+  const encodedKey = objectKey
+    .split("/")
+    .map((seg) => encodeURIComponent(seg))
+    .join("/");
+  const canonicalUri = `/${bucketName}/${encodedKey}`;
+
+  const headerEntries: Array<[string, string]> =
+    method === "PUT"
+      ? [
+          ["cache-control", cacheControl],
+          ["content-type", contentType],
+          ["host", host],
+          ["x-amz-content-sha256", payloadHash],
+          ["x-amz-date", amzDate],
+        ]
+      : [
+          ["host", host],
+          ["x-amz-content-sha256", payloadHash],
+          ["x-amz-date", amzDate],
+        ];
+
+  const canonicalHeaders = headerEntries.map(([k, v]) => `${k}:${v}\n`).join("");
+  const signedHeaders = headerEntries.map(([k]) => k).join(";");
+  const canonicalRequest = `${method}\n${canonicalUri}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
+  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+  const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${credentialScope}\n${crypto
+    .createHash("sha256")
+    .update(canonicalRequest)
+    .digest("hex")}`;
+
+  const hmac = (k: Buffer | string, d: string) => crypto.createHmac("sha256", k).update(d).digest();
+  const kDate = hmac(`AWS4${secretKey}`, dateStamp);
+  const kRegion = hmac(kDate, region);
+  const kService = hmac(kRegion, service);
+  const kSigning = hmac(kService, "aws4_request");
+  const signature = crypto.createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+  const authorization = `AWS4-HMAC-SHA256 Credential=${accessKey}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const reqHeaders: Record<string, string> = {
+    "x-amz-content-sha256": payloadHash,
+    "x-amz-date": amzDate,
+    Authorization: authorization,
+  };
+  if (method === "PUT") {
+    reqHeaders["Cache-Control"] = cacheControl;
+    reqHeaders["Content-Type"] = contentType;
+  }
+
+  return fetch(`https://${host}${canonicalUri}`, {
+    method,
+    headers: reqHeaders,
+    body: method === "PUT" ? payload : undefined,
+  });
+}
+
+export async function uploadBufferToGcs(
+  env: EnvMap,
+  folder: string,
+  objectPath: string,
+  buffer: Buffer,
+  contentType = "application/octet-stream",
+  cacheControl = "public, max-age=31536000"
+): Promise<string | null> {
+  const bucketName = readEnv(env, "GCP_BUCKET_NAME") || "crearemind-media-prod";
+  const accessKey = readEnv(env, "GCP_STORAGE_ACCESS_KEY");
+  const secretKey = readEnv(env, "GCP_STORAGE_SECRET_KEY");
+  if (!accessKey || !secretKey) return null;
+
+  const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const cleanPath = objectPath.replace(/^\/+/, "");
+  const fullPath = cleanPath.startsWith(`${cleanFolder}/`)
+    ? cleanPath
+    : `${cleanFolder}/${cleanPath}`;
+
+  const res = await gcsHmacRequest(
+    "PUT",
+    bucketName,
+    fullPath,
+    accessKey,
+    secretKey,
+    buffer,
+    contentType,
+    cacheControl
+  );
+  if (!res.ok) {
+    throw new Error(`GCS PUT failed (${res.status}): ${await res.text()}`);
+  }
+  return `https://storage.googleapis.com/${bucketName}/${fullPath
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/")}`;
+}
+
+export async function handleGcpStorageRequest(
+  request: Request,
+  env?: EnvMap
+): Promise<Response> {
+  const bucketName = readEnv(env, "GCP_BUCKET_NAME") || "crearemind-media-prod";
+  const accessKey = readEnv(env, "GCP_STORAGE_ACCESS_KEY");
+  const secretKey = readEnv(env, "GCP_STORAGE_SECRET_KEY");
+  const gcs = !accessKey || !secretKey ? getGcsClient(env) : null;
+
+  if (!accessKey && !secretKey && !gcs) {
+    return jsonResponse(
+      { error: { message: "GCP Storage credentials are not configured on server" } },
+      500
+    );
+  }
+
+  try {
+    const formData = await request.formData();
+    const action = String(formData.get("action") || "upload");
+    const folder = String(formData.get("folder") || "uploads").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const objectPath = String(formData.get("path") || "").replace(/^\/+/, "");
+    const fullPath = objectPath.startsWith(`${folder}/`) ? objectPath : `${folder}/${objectPath}`;
+
+    if (action === "upload") {
+      const file = formData.get("file");
+      if (!(file instanceof Blob)) {
+        return jsonResponse({ error: { message: "Missing file blob" } }, 400);
+      }
+      const contentType =
+        String(formData.get("contentType") || file.type || "application/octet-stream");
+      const cacheControl =
+        String(formData.get("cacheControl") || "public, max-age=31536000");
+      const buffer = Buffer.from(await file.arrayBuffer());
+
+      if (accessKey && secretKey) {
+        const res = await gcsHmacRequest(
+          "PUT",
+          bucketName,
+          fullPath,
+          accessKey,
+          secretKey,
+          buffer,
+          contentType,
+          cacheControl
+        );
+        if (!res.ok) {
+          throw new Error(`GCS HMAC PUT failed (${res.status}): ${await res.text()}`);
+        }
+      } else if (gcs) {
+        await gcs.storage.bucket(gcs.bucketName).file(fullPath).save(buffer, {
+          resumable: false,
+          contentType,
+          metadata: { cacheControl },
+        });
+      }
+
+      const publicUrl = `https://storage.googleapis.com/${bucketName}/${fullPath
+        .split("/")
+        .map(encodeURIComponent)
+        .join("/")}`;
+
+      return jsonResponse({
+        data: { path: fullPath, publicUrl },
+        error: null,
+      });
+    }
+
+    if (action === "remove") {
+      const pathsRaw = String(formData.get("paths") || "[]");
+      const paths = JSON.parse(pathsRaw) as string[];
+      await Promise.all(
+        paths.map(async (p) => {
+          const clean = String(p).replace(/^\/+/, "");
+          const target = clean.startsWith(`${folder}/`) ? clean : `${folder}/${clean}`;
+          if (accessKey && secretKey) {
+            await gcsHmacRequest("DELETE", bucketName, target, accessKey, secretKey);
+          } else if (gcs) {
+            await gcs.storage.bucket(gcs.bucketName).file(target).delete({ ignoreNotFound: true });
+          }
+        })
+      );
+      return jsonResponse({ data: { removed: paths.length }, error: null });
+    }
+
+    return jsonResponse({ error: { message: "Unsupported storage action" } }, 400);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "GCS operation failed";
+    console.error("[/api/gcp-storage] error:", message);
+    return jsonResponse({ data: null, error: { message } }, 500);
+  }
+}

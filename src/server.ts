@@ -4,6 +4,7 @@ import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleSendOfferLetterRequest, handleSyncOfferEmailStatusRequest } from "./lib/server-email";
 import { handleDbStatusRequest, handleUploadResumeRequest } from "./lib/server-db-status";
+import { handleGcpDbRequest, handleGcpStorageRequest } from "./lib/server-gcp-db";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -53,7 +54,7 @@ const SECURITY_CSP = [
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob: https:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.cloudinary.com https://res.cloudinary.com https://api.resend.com https://formsubmit.co",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://storage.googleapis.com https://api.cloudinary.com https://res.cloudinary.com https://api.resend.com https://formsubmit.co",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self' https://accounts.google.com",
@@ -96,6 +97,12 @@ export default {
       }
       if (url.pathname === "/api/upload-resume") {
         return withSecurityHeaders(await handleUploadResumeRequest(request, env), url);
+      }
+      if (url.pathname === "/api/gcp-db") {
+        return withSecurityHeaders(await handleGcpDbRequest(request, env), url);
+      }
+      if (url.pathname === "/api/gcp-storage") {
+        return withSecurityHeaders(await handleGcpStorageRequest(request, env), url);
       }
 
       const handler = await getServerEntry();

@@ -11,21 +11,204 @@ const SUPABASE_PUBLISHABLE_KEY =
   process.env["SUPABASE_PUBLISHABLE_KEY"] ||
   "sb_publishable_WRtxVxpsaL2ubSXPACevbg_cMrCYFjA";
 
-/**
- * Public, unauthenticated Supabase client.
- *
- * CRITICAL ARCHITECTURAL PURPOSE:
- * The 'media' table serves as the global synchronized store for site assets,
- * client inquiries, and user directories. When an admin logs in, the standard
- * supabase client attaches an authenticated Bearer JWT token, which causes Postgres
- * Row-Level Security (RLS) to restrict rows to 'user_id = auth.uid()', hiding all
- * customer accounts, inquiries, and public assets.
- *
- * By using this public client (with persistSession: false), requests are executed
- * under the 'anon' role using the publishable apikey, guaranteeing complete, unrestricted
- * visibility into all synchronized cloud user accounts, inquiries, and media assets.
- */
-export const supabasePublic = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+const USE_GCP_BACKEND =
+  (import.meta.env["VITE_USE_GCP_BACKEND"] ||
+    (typeof process !== "undefined" ? process.env?.["VITE_USE_GCP_BACKEND"] : "")) === "true";
+
+const GCS_BUCKET =
+  import.meta.env["VITE_GCP_BUCKET_NAME"] ||
+  (typeof process !== "undefined" ? process.env?.["GCP_BUCKET_NAME"] : "") ||
+  "crearemind-media-prod";
+
+function getApiBaseUrl(): string {
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin;
+  }
+  return (
+    (typeof process !== "undefined" && process.env?.["APP_ORIGIN"]) ||
+    "http://127.0.0.1:3000"
+  );
+}
+
+function createGcpQueryBuilder(table: string) {
+  const state = {
+    action: "select" as "select" | "insert" | "upsert" | "update" | "delete",
+    table,
+    columns: "*",
+    filters: [] as Array<{ op: "eq" | "in" | "neq"; column: string; value: unknown }>,
+    order: null as { column: string; ascending: boolean } | null,
+    limit: null as number | null,
+    range: null as { from: number; to: number } | null,
+    payload: undefined as unknown,
+    single: false,
+  };
+
+  const execute = async (): Promise<{ data: any; error: any }> => {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/api/gcp-db`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(state),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        return { data: null, error: json?.error || { message: `HTTP ${res.status}` } };
+      }
+      return { data: json?.data ?? null, error: json?.error ?? null };
+    } catch (err) {
+      return {
+        data: null,
+        error: { message: err instanceof Error ? err.message : "Network error" },
+      };
+    }
+  };
+
+  const builder: any = {
+    select(columns = "*") {
+      if (state.action === "select") {
+        state.columns = columns;
+      }
+      return builder;
+    },
+    insert(payload: unknown) {
+      state.action = "insert";
+      state.payload = payload;
+      return builder;
+    },
+    upsert(payload: unknown) {
+      state.action = "upsert";
+      state.payload = payload;
+      return builder;
+    },
+    update(payload: unknown) {
+      state.action = "update";
+      state.payload = payload;
+      return builder;
+    },
+    delete() {
+      state.action = "delete";
+      return builder;
+    },
+    eq(column: string, value: unknown) {
+      state.filters.push({ op: "eq", column, value });
+      return builder;
+    },
+    neq(column: string, value: unknown) {
+      state.filters.push({ op: "neq", column, value });
+      return builder;
+    },
+    in(column: string, value: unknown[]) {
+      state.filters.push({ op: "in", column, value });
+      return builder;
+    },
+    order(column: string, opts?: { ascending?: boolean }) {
+      state.order = { column, ascending: opts?.ascending !== false };
+      return builder;
+    },
+    limit(n: number) {
+      state.limit = n;
+      return builder;
+    },
+    range(from: number, to: number) {
+      state.range = { from, to };
+      return builder;
+    },
+    single() {
+      state.single = true;
+      return builder;
+    },
+    maybeSingle() {
+      state.single = true;
+      return builder;
+    },
+    then(onFulfilled: (v: any) => any, onRejected?: (e: any) => any) {
+      return execute().then(onFulfilled, onRejected);
+    },
+  };
+
+  return builder;
+}
+
+function createGcpClient() {
+  const noopChannel: any = {
+    on() {
+      return noopChannel;
+    },
+    subscribe() {
+      return noopChannel;
+    },
+    track() {
+      return Promise.resolve("ok");
+    },
+    presenceState() {
+      return {};
+    },
+  };
+
+  return {
+    from(table: string) {
+      return createGcpQueryBuilder(table);
+    },
+    channel() {
+      return noopChannel;
+    },
+    removeChannel() {
+      return Promise.resolve("ok");
+    },
+    storage: {
+      from(bucket: string) {
+        return {
+          async upload(
+            path: string,
+            file: Blob,
+            opts?: { contentType?: string; cacheControl?: string }
+          ) {
+            const form = new FormData();
+            form.append("action", "upload");
+            form.append("folder", bucket);
+            form.append("path", path);
+            if (opts?.contentType) form.append("contentType", opts.contentType);
+            if (opts?.cacheControl) {
+              const sec = String(opts.cacheControl).replace(/[^0-9]/g, "") || "31536000";
+              form.append("cacheControl", `public, max-age=${sec}`);
+            }
+            form.append("file", file);
+            const res = await fetch(`${getApiBaseUrl()}/api/gcp-storage`, {
+              method: "POST",
+              body: form,
+            });
+            const json = await res.json();
+            return { data: json?.data ?? null, error: json?.error ?? null };
+          },
+          getPublicUrl(path: string) {
+            const clean = String(path).replace(/^\/+/, "");
+            const fullPath = clean.startsWith(`${bucket}/`) ? clean : `${bucket}/${clean}`;
+            const encoded = fullPath.split("/").map(encodeURIComponent).join("/");
+            return {
+              data: {
+                publicUrl: `https://storage.googleapis.com/${GCS_BUCKET}/${encoded}`,
+              },
+            };
+          },
+          async remove(paths: string[]) {
+            const form = new FormData();
+            form.append("action", "remove");
+            form.append("folder", bucket);
+            form.append("paths", JSON.stringify(paths));
+            const res = await fetch(`${getApiBaseUrl()}/api/gcp-storage`, {
+              method: "POST",
+              body: form,
+            });
+            const json = await res.json();
+            return { data: json?.data ?? null, error: json?.error ?? null };
+          },
+        };
+      },
+    },
+  };
+}
+
+const rawSupabasePublic = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     persistSession: false,
     autoRefreshToken: false,
@@ -33,3 +216,15 @@ export const supabasePublic = createClient<Database>(SUPABASE_URL, SUPABASE_PUBL
   },
 });
 
+const isTestEnv =
+  typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
+
+/**
+ * Global synchronized store client.
+ * Routes all data & storage traffic to Google Cloud SQL + Google Cloud Storage
+ * when VITE_USE_GCP_BACKEND=true, while preserving Supabase Auth separately.
+ */
+export const supabasePublic: typeof rawSupabasePublic =
+  USE_GCP_BACKEND && !isTestEnv
+    ? (createGcpClient() as unknown as typeof rawSupabasePublic)
+    : rawSupabasePublic;
