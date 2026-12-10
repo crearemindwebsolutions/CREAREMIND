@@ -174,18 +174,24 @@ export function getStoredUsers(): ManagedUser[] {
  */
 export function saveUsersToLocalStorage(users: ManagedUser[]): void {
   if (typeof window === "undefined") return;
+  const cleaned = sanitizeAndDedupeUsers(users);
   try {
-    const cleaned = sanitizeAndDedupeUsers(users);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
-    window.dispatchEvent(new CustomEvent("creare_users_updated", { detail: cleaned }));
+  } catch {
+    // Evict bloated offer-letter cache if localStorage quota was exceeded and retry once
     try {
-      const bc = new BroadcastChannel("creare_admin_channel");
-      bc.postMessage({ type: "users_updated", users: cleaned });
-      bc.close();
-    } catch {}
-  } catch (e) {
-    console.error("Failed to save users to localStorage:", e);
+      localStorage.removeItem("creare_intern_offer_letters");
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+    } catch (e) {
+      console.warn("Failed to save users to localStorage:", e);
+    }
   }
+  try {
+    window.dispatchEvent(new CustomEvent("creare_users_updated", { detail: cleaned }));
+    const bc = new BroadcastChannel("creare_admin_channel");
+    bc.postMessage({ type: "users_updated", users: cleaned });
+    bc.close();
+  } catch {}
 }
 
 const USERS_CACHE_TTL_MS = 30_000;
@@ -212,10 +218,14 @@ export async function fetchUsersFromCloud(force = false): Promise<ManagedUser[]>
       .eq("resource_type", "user_account")
       .order("created_at", { ascending: false });
 
+    if (error || !Array.isArray(data)) {
+      const localFallback = getStoredUsers();
+      return localFallback.length > 0 ? localFallback : DEFAULT_MANAGED_USERS;
+    }
+
     const rowsByEmail = new Map<string, (ManagedUser & { isDeleted?: boolean; isPurged?: boolean; orig_fn?: string | null })[]>();
 
-    if (!error && Array.isArray(data)) {
-      for (const row of data) {
+    for (const row of data) {
         try {
           if (row.url) {
             const parsed = JSON.parse(row.url) as ManagedUser & { isDeleted?: boolean; isPurged?: boolean };
@@ -233,7 +243,6 @@ export async function fetchUsersFromCloud(force = false): Promise<ManagedUser[]>
           }
         } catch {}
       }
-    }
 
     const cloudUsers: ManagedUser[] = [];
     const deletedEmails = new Set<string>(getLocalDeletedIds(DELETED_USERS_KEY));

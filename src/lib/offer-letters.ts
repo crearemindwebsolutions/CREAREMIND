@@ -125,9 +125,23 @@ export function getStoredOfferLetters(): OfferLetterRecord[] {
 export function saveStoredOfferLetters(list: OfferLetterRecord[]): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    // Strip large base64 data-URLs from localStorage cache to stay well under the 5 MB quota
+    const compact = list.map((o) => {
+      const av = o.acceptedInternSnapshot?.avatarUrl;
+      if (av && av.startsWith("data:")) {
+        return {
+          ...o,
+          acceptedInternSnapshot: { ...o.acceptedInternSnapshot, avatarUrl: "" },
+        };
+      }
+      return o;
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
     window.dispatchEvent(new CustomEvent("creare_offer_letters_updated", { detail: list }));
   } catch (e) {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
     console.warn("Error saving offer letters:", e);
   }
 }

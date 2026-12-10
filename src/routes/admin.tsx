@@ -656,7 +656,9 @@ function AdminPage() {
         try {
           const parsed = JSON.parse(saved);
           const cleaned = sanitizeAndDedupeUsers(parsed);
-          localStorage.setItem("creare_admin_users_list", JSON.stringify(cleaned));
+          try {
+            localStorage.setItem("creare_admin_users_list", JSON.stringify(cleaned));
+          } catch {}
           return cleaned;
         } catch {
           return DEFAULT_MANAGED_USERS;
@@ -720,7 +722,9 @@ function AdminPage() {
           role: asyncRole ? realRole : updated[existingIndex].role || realRole,
         };
         const sanitized = sanitizeAndDedupeUsers(updated);
-        localStorage.setItem("creare_admin_users_list", JSON.stringify(sanitized));
+        try {
+          localStorage.setItem("creare_admin_users_list", JSON.stringify(sanitized));
+        } catch {}
         return sanitized;
       } else {
         const newUser: ManagedUser = {
@@ -733,7 +737,9 @@ function AdminPage() {
           joinedDate: realJoinDate,
         };
         const sanitized = sanitizeAndDedupeUsers([newUser, ...prev]);
-        localStorage.setItem("creare_admin_users_list", JSON.stringify(sanitized));
+        try {
+          localStorage.setItem("creare_admin_users_list", JSON.stringify(sanitized));
+        } catch {}
         return sanitized;
       }
     });
