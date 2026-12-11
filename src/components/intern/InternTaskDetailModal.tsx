@@ -370,7 +370,7 @@ export function InternTaskDetailModal({
                 const displayDeliverables =
                   deliverablesList.length > 0
                     ? deliverablesList
-                    : ["Completed implementation", "Submission notes"];
+                    : ["Completed implementation", "Live Working Prototype Link", "Submission notes"];
                 return (
                   <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-2.5">
                     <h4 className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 font-mono">

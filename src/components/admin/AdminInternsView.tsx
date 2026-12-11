@@ -615,7 +615,7 @@ export function AdminInternsView({
                   ? tpl.deliverables
                   : deliverablesList.length > 0
                     ? deliverablesList
-                    : ["Completed implementation", "Submission notes"],
+                    : ["Completed implementation", "Live Working Prototype Link", "Submission notes"],
               attachments: [],
               assignedTo: rawEmail.trim().toLowerCase(),
               domain: rawDomain?.trim() || undefined,
@@ -715,7 +715,7 @@ export function AdminInternsView({
               deliverables:
                 deliverablesList.length > 0
                   ? deliverablesList
-                  : ["Completed implementation", "Submission notes"],
+                  : ["Completed implementation", "Live Working Prototype Link", "Submission notes"],
               attachments: [{ name: img.fileName, size: "Task Image", type: "image" }],
               assignedTo: rawEmail.trim().toLowerCase(),
               domain: rawDomain?.trim() || undefined,
@@ -810,7 +810,7 @@ export function AdminInternsView({
           priority: taskPriority,
           status: "Not Started",
           description: taskDesc.trim() || "Complete the assigned deliverable and submit repository/preview link.",
-          deliverables: deliverablesList.length > 0 ? deliverablesList : ["Completed implementation", "Submission notes"],
+          deliverables: deliverablesList.length > 0 ? deliverablesList : ["Completed implementation", "Live Working Prototype Link", "Submission notes"],
           attachments: [],
           assignedTo: rawEmail.trim().toLowerCase(),
           domain: rawDomain?.trim() || undefined,
@@ -2761,7 +2761,7 @@ export function AdminInternsView({
                   rows={3}
                   value={taskDeliverables}
                   onChange={(e) => setTaskDeliverables(e.target.value)}
-                  placeholder="Working React component&#10;GitHub PR link"
+                  placeholder="GitHub Repository Link&#10;Live Working Prototype Link&#10;PowerPoint Presentation (PPT/PPTX)"
                   className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
                 />
               </div>
