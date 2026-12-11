@@ -26,8 +26,8 @@ export function AdminInternAnnouncementsView({
   const [expandedViewsId, setExpandedViewsId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState("");
   const [titleText, setTitleText] = useState("");
-  const [category, setCategory] = useState<CloudAnnouncementItem["category"]>("General");
-  const [priority, setPriority] = useState<CloudAnnouncementItem["priority"]>("Normal");
+  const [category, setCategory] = useState<CloudAnnouncementItem["category"]>("Company");
+  const [priority, setPriority] = useState<"Normal" | "Urgent">("Normal");
   const [sending, setSending] = useState(false);
 
   const loadAnnouncements = async () => {
@@ -189,7 +189,7 @@ export function AdminInternAnnouncementsView({
                         <div className="space-y-1">
                           <p className="font-semibold text-white/90">Viewed by:</p>
                           <div className="flex flex-wrap gap-1.5">
-                            {announcementViews[item.id].map((v) => (
+                            {(announcementViews[item.id] ?? []).map((v) => (
                               <span
                                 key={v.email}
                                 className="rounded bg-white/10 px-2 py-0.5 text-[10px] text-neutral-200"
