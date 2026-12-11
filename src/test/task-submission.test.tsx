@@ -184,6 +184,9 @@ describe("Task Submission, Compression & Admin Undo", () => {
     const saveSpy = vi
       .spyOn(internCloudLib, "saveCloudInternTask")
       .mockResolvedValue(true);
+    const emailSpy = vi
+      .spyOn(internCloudLib, "sendTaskRejectionEmailToIntern")
+      .mockResolvedValue({ sent: true });
 
     render(
       <AdminInternsView
@@ -208,6 +211,13 @@ describe("Task Submission, Compression & Admin Undo", () => {
           id: "TSK-101",
           status: "In Progress",
           submission: undefined,
+        })
+      );
+      expect(emailSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          internEmail: "intern@example.com",
+          taskId: "TSK-101",
+          taskTitle: "Build Client Analytics Dashboard",
         })
       );
     });

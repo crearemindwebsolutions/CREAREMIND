@@ -1082,3 +1082,53 @@ export async function uploadSubmissionDocumentToStorage(
     type: fileKind,
   };
 }
+
+export async function sendTaskRejectionEmailToIntern(params: {
+  internEmail: string;
+  internName?: string;
+  taskId: string;
+  taskCode?: string;
+  taskTitle: string;
+  reason?: string;
+}): Promise<{ sent: boolean; reason?: string }> {
+  let accessToken = "";
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data } = await supabase.auth.getSession();
+    accessToken = data.session?.access_token || "";
+    if (!accessToken) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      accessToken = refreshed.session?.access_token || "";
+    }
+  } catch {
+    // Unauthenticated fallback will be rejected by server endpoint
+  }
+
+  try {
+    const res = await fetch("/api/send-task-rejection", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify(params),
+    });
+    const json = (await res.json().catch(() => null)) as { sent?: unknown; reason?: string } | null;
+    if (res.ok && json?.sent === true) {
+      return { sent: true };
+    }
+    return {
+      sent: false,
+      reason:
+        typeof json?.reason === "string" && json.reason
+          ? json.reason
+          : "Email delivery could not be completed",
+    };
+  } catch (err) {
+    return {
+      sent: false,
+      reason: err instanceof Error ? err.message : "Network error sending rejection email",
+    };
+  }
+}

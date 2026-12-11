@@ -2,7 +2,11 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
-import { handleSendOfferLetterRequest, handleSyncOfferEmailStatusRequest } from "./lib/server-email";
+import {
+  handleSendOfferLetterRequest,
+  handleSendTaskRejectionRequest,
+  handleSyncOfferEmailStatusRequest,
+} from "./lib/server-email";
 import { handleDbStatusRequest, handleUploadResumeRequest } from "./lib/server-db-status";
 import {
   handleGcpDbRequest,
@@ -93,6 +97,9 @@ export default {
     try {
       if (url.pathname === "/api/send-offer-letter") {
         return withSecurityHeaders(await handleSendOfferLetterRequest(request, env), url);
+      }
+      if (url.pathname === "/api/send-task-rejection") {
+        return withSecurityHeaders(await handleSendTaskRejectionRequest(request, env), url);
       }
       if (url.pathname === "/api/sync-offer-email-status") {
         return withSecurityHeaders(await handleSyncOfferEmailStatusRequest(request, env), url);

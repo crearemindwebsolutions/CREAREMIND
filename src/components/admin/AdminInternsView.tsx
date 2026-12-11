@@ -64,6 +64,7 @@ import {
   deleteCloudResource,
   saveCloudLeaveRequest,
   saveInternPanelConfig,
+  sendTaskRejectionEmailToIntern,
   getTodayIstIsoDate,
   DEFAULT_INTERN_PANEL_CONFIG,
   type CloudInternTask,
@@ -884,6 +885,7 @@ export function AdminInternsView({
   };
 
   const handleUndoSubmission = async (task: CloudInternTask) => {
+    const reasonNote = reviewingTask?.id === task.id ? reviewComment.trim() : "";
     const updated: CloudInternTask = {
       ...task,
       status: "In Progress",
@@ -896,9 +898,29 @@ export function AdminInternsView({
       setReviewingTask(null);
       setReviewComment("");
     }
-    recordAdminLog(adminEmail, "Undid Task Submission", "Interns", `Reset submission for ${updated.id} (${updated.assignedTo})`);
-    if (ok) {
-      toast.success(`Submission undone for ${updated.id}. Task reset to In Progress.`);
+    recordAdminLog(
+      adminEmail,
+      "Undid Task Submission",
+      "Interns",
+      `Reset submission for ${updated.id} (${updated.assignedTo})`
+    );
+    const mailResult = await sendTaskRejectionEmailToIntern({
+      internEmail: updated.assignedTo,
+      internName: getInternName(updated.assignedTo),
+      taskId: updated.id,
+      taskCode: updated.taskCode,
+      taskTitle: updated.title,
+      reason: reasonNote || undefined,
+    }).catch(() => ({ sent: false, reason: "Email request failed" }));
+
+    if (ok && mailResult.sent) {
+      toast.success(
+        `Submission undone for ${updated.id} & rejection email sent to ${updated.assignedTo}.`
+      );
+    } else if (ok) {
+      toast.success(
+        `Submission undone for ${updated.id}. (${mailResult.reason || "Email skipped"})`
+      );
     } else {
       toast.warning(`Submission undone locally for ${updated.id} (cloud sync pending).`);
     }

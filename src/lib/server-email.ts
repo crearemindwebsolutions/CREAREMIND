@@ -348,6 +348,162 @@ export async function handleSendOfferLetterRequest(
   }
 }
 
+export interface TaskRejectionEmailPayload {
+  internEmail: string;
+  internName?: string;
+  taskId: string;
+  taskCode?: string;
+  taskTitle: string;
+  reason?: string;
+}
+
+/** Handles server-side Task Rejection email delivery via Resend when Admin undoes a submission. */
+export async function handleSendTaskRejectionRequest(
+  request: Request,
+  env?: unknown
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return Response.json({ sent: false, reason: "Method not allowed" }, { status: 405 });
+  }
+
+  const authCheck = await verifyAdminRequest(request, env);
+  if (!authCheck.authorized) {
+    return Response.json({ sent: false, reason: authCheck.reason }, { status: authCheck.status });
+  }
+
+  if (!checkEmailRateLimit(authCheck.email)) {
+    return Response.json(
+      { sent: false, reason: "Rate limit exceeded. Please wait before sending more emails." },
+      { status: 429, headers: { "Retry-After": "60" } }
+    );
+  }
+
+  const contentLength = Number(request.headers.get("content-length") || "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_EMAIL_BODY_BYTES) {
+    return Response.json({ sent: false, reason: "Request payload too large" }, { status: 413 });
+  }
+
+  let body: TaskRejectionEmailPayload;
+  try {
+    body = (await request.json()) as TaskRejectionEmailPayload;
+  } catch {
+    return Response.json({ sent: false, reason: "Invalid request payload" }, { status: 400 });
+  }
+
+  const recipient = body?.internEmail?.trim().toLowerCase();
+  if (!recipient || !recipient.includes("@")) {
+    return Response.json({ sent: false, reason: "Valid intern email is required" }, { status: 400 });
+  }
+
+  const resendApiKey = readEnvValue(env, "RESEND_API_KEY");
+  if (!resendApiKey) {
+    return Response.json(
+      {
+        sent: false,
+        reason: "Server email provider (RESEND_API_KEY) is not configured",
+      } satisfies ServerEmailResult,
+      { status: 200 }
+    );
+  }
+
+  const fromEmail =
+    readEnvValue(env, "RESEND_FROM_EMAIL") || "Creare Mind Careers <career@crearemind.in>";
+  const safeName = escapeHtml(body.internName || "Intern");
+  const safeTitle = escapeHtml(body.taskTitle || "Assigned Task");
+  const safeTaskId = escapeHtml(body.taskId || "");
+  const safeTaskCode = body.taskCode ? escapeHtml(body.taskCode) : "";
+  const safeReason = body.reason ? escapeHtml(body.reason) : "";
+  const subject = `Submission Rejected — Please Fix & Resubmit: ${body.taskTitle || body.taskId}`;
+
+  const html = `
+    <div style="margin:0;padding:24px 12px;background-color:#0b0d12;font-family:Inter,Arial,Helvetica,sans-serif;color:#f3f4f6;">
+      <div style="max-width:560px;margin:0 auto;border-radius:14px;overflow:hidden;border:1px solid #262b36;background-color:#11141b;">
+        <div style="background-color:#8B122B;padding:24px;text-align:center;">
+          <h1 style="margin:0;font-size:21px;line-height:1.3;font-weight:800;color:#ffffff;">
+            CREARE MIND &bull; Submission Rejected
+          </h1>
+        </div>
+        <div style="padding:26px 24px;font-size:14.5px;line-height:1.65;color:#e5e7eb;">
+          <p style="margin:0 0 14px;font-size:15.5px;color:#ffffff;">Dear <strong>${safeName}</strong>,</p>
+          <p style="margin:0 0 16px;">
+            Your recent task submission for <strong style="color:#ffffff;">${safeTitle}</strong>
+            (<span style="font-family:monospace;color:#f9a8b8;">${safeTaskCode || safeTaskId}</span>)
+            has been <strong style="color:#fda4af;">rejected</strong> during admin review and its submission has been reset.
+          </p>
+          ${
+            safeReason
+              ? `<p style="margin:0 0 16px;padding:12px 14px;border-left:3px solid #8B122B;background-color:#191d27;border-radius:6px;font-size:13.5px;color:#e5e7eb;"><strong>Reviewer Note:</strong> ${safeReason}</p>`
+              : ""
+          }
+          <p style="margin:0 0 16px;">
+            Please review your work, fix any missing or incomplete deliverables (<strong>GitHub Repository Link</strong>, <strong>Live Working Prototype Link</strong>, <strong>Detailed Implementation Notes</strong>, and <strong>.PPT / .PPTX / .PDF Presentation</strong>), and submit again from your Intern Dashboard.
+          </p>
+          <div style="margin:22px 0;text-align:center;">
+            <a href="https://crearemind.in/intern" target="_blank" rel="noopener noreferrer"
+               style="display:inline-block;background-color:#ffffff;color:#11141b;font-weight:700;font-size:13.5px;padding:11px 22px;border-radius:8px;text-decoration:none;">
+              Open Intern Dashboard &amp; Resubmit
+            </a>
+          </div>
+          <p style="margin:18px 0 0;font-size:12px;color:#9ca3af;">
+            Regards,<br />
+            <strong style="color:#e5e7eb;">Creare Mind Internship Team</strong><br />
+            career@crearemind.in
+          </p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  try {
+    const resendRes = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        reply_to: "career@crearemind.in",
+        to: [recipient],
+        subject,
+        html,
+      }),
+    });
+
+    const data = (await resendRes.json().catch(() => null)) as {
+      id?: string;
+      message?: string;
+    } | null;
+
+    if (!resendRes.ok) {
+      return Response.json(
+        {
+          sent: false,
+          reason: data?.message || `Email API rejected request (${resendRes.status})`,
+        } satisfies ServerEmailResult,
+        { status: 200 }
+      );
+    }
+
+    return Response.json(
+      {
+        sent: true,
+        provider: "resend",
+        id: data?.id,
+      } satisfies ServerEmailResult,
+      { status: 200 }
+    );
+  } catch (err) {
+    return Response.json(
+      {
+        sent: false,
+        reason: err instanceof Error ? err.message : "Network failure calling email provider",
+      } satisfies ServerEmailResult,
+      { status: 200 }
+    );
+  }
+}
+
 export interface ResendSyncResult {
   ok: boolean;
   reason?: string;
