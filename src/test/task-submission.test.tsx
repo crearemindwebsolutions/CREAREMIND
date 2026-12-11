@@ -490,4 +490,47 @@ describe("Task Submission, Compression & Admin Undo", () => {
     expect(screen.queryByText(/Submit Your 4 Deliverables/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /Resubmit Deliverables/i })).toBeNull();
   });
+
+  it("hides resubmission form while task is Under Review until Admin allows resubmit (In Progress)", () => {
+    const submittedPayload = {
+      link: "https://github.com/crearemind/analytics",
+      prototypeLink: "https://analytics-demo.vercel.app",
+      notes: "Done",
+      submittedAt: "11 Dec 2026",
+      fileCount: 1,
+    };
+    const { rerender } = render(
+      <InternTaskDetailModal
+        task={{
+          ...BASE_TASK,
+          status: "Under Review",
+          submission: submittedPayload,
+        }}
+        onClose={vi.fn()}
+        onUpdateStatus={vi.fn()}
+        submissionLocked={false}
+        onSubmitWork={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Submission Under Review/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Resubmit Deliverables/i })).toBeNull();
+
+    // Admin requests changes / allows resubmit -> status becomes In Progress
+    rerender(
+      <InternTaskDetailModal
+        task={{
+          ...BASE_TASK,
+          status: "In Progress",
+          submission: submittedPayload,
+        }}
+        onClose={vi.fn()}
+        onUpdateStatus={vi.fn()}
+        submissionLocked={false}
+        onSubmitWork={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: /Resubmit Deliverables/i })).toBeTruthy();
+  });
 });

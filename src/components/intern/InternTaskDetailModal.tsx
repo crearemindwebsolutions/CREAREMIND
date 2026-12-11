@@ -543,6 +543,22 @@ export function InternTaskDetailModal({
                     </div>
                   </div>
                 </div>
+              ) : (task.status === "Under Review" || submitSuccess) ? (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 sm:p-5 shadow-2xs">
+                  <div className="flex items-start gap-3">
+                    <div className="grid h-9 w-9 place-items-center rounded-lg bg-indigo-100 text-indigo-700 shrink-0">
+                      <Lock className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs sm:text-sm font-bold text-indigo-950">
+                        Submission Under Review
+                      </h4>
+                      <p className="text-[11px] sm:text-xs text-indigo-900/80 mt-1 leading-relaxed">
+                        Your 4 deliverables have been submitted. Resubmission is hidden until the Admin reviews your work or requests changes.
+                      </p>
+                    </div>
+                  </div>
+                </div>
               ) : submissionLocked ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5 space-y-3 shadow-2xs">
                   <div className="flex items-start gap-3">
