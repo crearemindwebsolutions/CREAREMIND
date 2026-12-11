@@ -6,7 +6,9 @@ import * as internCloudLib from "@/lib/intern-cloud";
 import { supabasePublic } from "@/lib/supabase-public";
 import { InternTaskDetailModal } from "@/components/intern/InternTaskDetailModal";
 import { AdminInternsView } from "@/components/admin/AdminInternsView";
+import { AdminApprovedInternsView } from "@/components/admin/AdminApprovedInternsView";
 import type { InternTask } from "@/lib/intern-data";
+import type { OfferLetterRecord } from "@/lib/offer-letters";
 
 const BASE_TASK: InternTask = {
   id: "TSK-101",
@@ -141,7 +143,7 @@ describe("Task Submission, Compression & Admin Undo", () => {
       });
     });
 
-    expect(screen.getByText(/Submitted Successfully/i)).toBeTruthy();
+    expect(screen.getByText(/Submitted Successfully • Under Review/i)).toBeTruthy();
   });
 
   it("lets admins view all 4 deliverables and Undo a task submission", async () => {
@@ -371,5 +373,83 @@ describe("Task Submission, Compression & Admin Undo", () => {
     fireEvent.click(screen.getByRole("button", { name: /Resources & Panel/i }));
     expect(screen.getByText("Self Check-In")).toBeTruthy();
     expect(screen.getByText("Task Submissions")).toBeTruthy();
+  });
+
+  it("shows green tick and Task Completed filter in AdminApprovedInternsView", async () => {
+    const offerDone: OfferLetterRecord = {
+      id: "CM-OFR-101",
+      internId: "11111111",
+      candidateName: "Chibuye Banda",
+      candidateEmail: "chibuye@example.com",
+      candidatePhone: "9876543210",
+      collegeName: "Copperbelt University",
+      domain: "Web Development",
+      roleTitle: "Web Development Intern",
+      duration: "1 Month",
+      startDate: "10-Dec-2026",
+      endDate: "10-Jan-2027",
+      workMode: "Virtual",
+      stipend: "Performance based",
+      mentorName: "Gowthaman PR",
+      status: "issued",
+      acceptedByIntern: true,
+      acceptedAt: 1796900000000,
+      timestamp: 1796900000000,
+    };
+    const offerPending: OfferLetterRecord = {
+      ...offerDone,
+      id: "CM-OFR-102",
+      internId: "22222222",
+      candidateName: "Lojana Sarma",
+      candidateEmail: "lojana@example.com",
+    };
+
+    vi.spyOn(internCloudLib, "fetchInternWorkspaceSnapshot").mockResolvedValue({
+      tasks: [
+        {
+          ...BASE_TASK,
+          id: "TSK-901",
+          assignedTo: "chibuye@example.com",
+          domain: "Web Development",
+          status: "Completed",
+        },
+        {
+          ...BASE_TASK,
+          id: "TSK-902",
+          assignedTo: "lojana@example.com",
+          domain: "Web Development",
+          status: "In Progress",
+        },
+      ],
+      projects: [],
+      schedule: [],
+      announcements: [],
+      announcementViews: {},
+      attendance: [],
+      resources: [],
+      leaveRequests: [],
+      activities: [],
+      profiles: {},
+      panelConfig: { ...internCloudLib.DEFAULT_INTERN_PANEL_CONFIG },
+    });
+
+    render(
+      <AdminApprovedInternsView
+        offerLetters={[offerDone, offerPending]}
+        onOfferLettersChange={vi.fn()}
+        teams={[]}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Task Completed badge for Chibuye Banda")).toBeTruthy();
+    });
+    expect(screen.queryByLabelText("Task Completed badge for Lojana Sarma")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Filter approved interns by task completion"), {
+      target: { value: "COMPLETED" },
+    });
+    expect(screen.getByText("Chibuye Banda")).toBeTruthy();
+    expect(screen.queryByText("Lojana Sarma")).toBeNull();
   });
 });

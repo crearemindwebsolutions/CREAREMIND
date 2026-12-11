@@ -4,6 +4,7 @@ import {
   Search,
   RefreshCw,
   Download,
+  Check,
   CheckCircle2,
   Mail,
   Phone,
@@ -45,6 +46,7 @@ import {
   fetchCloudInternProfile,
   fetchInternWorkspaceSnapshot,
   type CloudInternProfile,
+  type CloudInternTask,
 } from "@/lib/intern-cloud";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
 import { generateUniqueId } from "@/lib/user-id";
@@ -72,6 +74,7 @@ export function AdminApprovedInternsView({
   const [referralFilter, setReferralFilter] = useState("ALL");
   const [genderFilter, setGenderFilter] = useState("ALL");
   const [countryFilter, setCountryFilter] = useState("ALL");
+  const [taskFilter, setTaskFilter] = useState<"ALL" | "COMPLETED" | "NOT_COMPLETED">("ALL");
   const [applicationsList, setApplicationsList] = useState<InternshipApplication[]>(() =>
     getStoredApplications()
   );
@@ -79,6 +82,7 @@ export function AdminApprovedInternsView({
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<OfferLetterRecord | null>(null);
   const [cloudProfiles, setCloudProfiles] = useState<Record<string, CloudInternProfile>>({});
+  const [cloudTasks, setCloudTasks] = useState<CloudInternTask[]>([]);
   const [selectedLiveProfile, setSelectedLiveProfile] = useState<CloudInternProfile | null>(null);
   const [previewAvatar, setPreviewAvatar] = useState<{
     url: string;
@@ -104,7 +108,10 @@ export function AdminApprovedInternsView({
 
   useEffect(() => {
     fetchInternWorkspaceSnapshot()
-      .then((snap) => setCloudProfiles(snap.profiles || {}))
+      .then((snap) => {
+        setCloudProfiles(snap.profiles || {});
+        setCloudTasks(snap.tasks || []);
+      })
       .catch(() => {});
     fetchApplicationsFromCloud()
       .then((apps) => setApplicationsList(apps))
@@ -388,12 +395,41 @@ export function AdminApprovedInternsView({
     [acceptedInterns, cloudProfiles, appLookup]
   );
 
+  const completedTasksLookup = useMemo(() => {
+    const byEmailDomain = new Set<string>();
+    const byEmailAny = new Set<string>();
+    for (const t of cloudTasks) {
+      if (!t || t.isDeleted || t.status !== "Completed") continue;
+      const em = (t.assignedTo || "").trim().toLowerCase();
+      if (!em) continue;
+      const dom = (t.domain || "").trim().toLowerCase();
+      if (dom) byEmailDomain.add(`${em}__${dom}`);
+      else byEmailAny.add(em);
+    }
+    return { byEmailDomain, byEmailAny };
+  }, [cloudTasks]);
+
+  const isInternTaskCompleted = (o: OfferLetterRecord) => {
+    const em = (o.candidateEmail || "").trim().toLowerCase();
+    const dom = (o.domain || "").trim().toLowerCase();
+    return (
+      completedTasksLookup.byEmailDomain.has(`${em}__${dom}`) ||
+      completedTasksLookup.byEmailAny.has(em)
+    );
+  };
+
+  const taskCompletedCount = useMemo(
+    () => acceptedInterns.filter((o) => isInternTaskCompleted(o)).length,
+    [acceptedInterns, completedTasksLookup]
+  );
+
   const hasActiveFilters =
     domainFilter !== "ALL" ||
     collegeFilter !== "ALL" ||
     referralFilter !== "ALL" ||
     genderFilter !== "ALL" ||
     countryFilter !== "ALL" ||
+    taskFilter !== "ALL" ||
     search.trim() !== "";
 
   const resetFilters = () => {
@@ -403,6 +439,7 @@ export function AdminApprovedInternsView({
     setReferralFilter("ALL");
     setGenderFilter("ALL");
     setCountryFilter("ALL");
+    setTaskFilter("ALL");
   };
 
   const filtered = useMemo(() => {
@@ -414,6 +451,8 @@ export function AdminApprovedInternsView({
       if (referralFilter !== "ALL" && meta.referralSource !== referralFilter) return false;
       if (genderFilter !== "ALL" && meta.gender !== genderFilter) return false;
       if (countryFilter !== "ALL" && meta.country !== countryFilter) return false;
+      if (taskFilter === "COMPLETED" && !isInternTaskCompleted(o)) return false;
+      if (taskFilter === "NOT_COMPLETED" && isInternTaskCompleted(o)) return false;
       if (!q) return true;
       return (
         o.candidateName.toLowerCase().includes(q) ||
@@ -432,9 +471,11 @@ export function AdminApprovedInternsView({
     referralFilter,
     genderFilter,
     countryFilter,
+    taskFilter,
     search,
     cloudProfiles,
     appLookup,
+    completedTasksLookup,
   ]);
 
   const handleRefresh = async () => {
@@ -447,6 +488,7 @@ export function AdminApprovedInternsView({
       ]);
       onOfferLettersChange(live);
       if (snap?.profiles) setCloudProfiles(snap.profiles);
+      if (snap?.tasks) setCloudTasks(snap.tasks);
       if (liveTeams) updateTeams(liveTeams);
       const count = live.filter((o) => !o.isDeleted && o.acceptedByIntern).length;
       toast.success(`Synced ${count} approved intern acceptance record(s)`);
@@ -681,6 +723,21 @@ export function AdminApprovedInternsView({
               </option>
             ))}
           </select>
+
+          <select
+            aria-label="Filter approved interns by task completion"
+            value={taskFilter}
+            onChange={(e) =>
+              setTaskFilter(e.target.value as "ALL" | "COMPLETED" | "NOT_COMPLETED")
+            }
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-800"
+          >
+            <option value="ALL">All Task Statuses</option>
+            <option value="COMPLETED">Task Completed ({taskCompletedCount})</option>
+            <option value="NOT_COMPLETED">
+              Task Not Completed ({acceptedInterns.length - taskCompletedCount})
+            </option>
+          </select>
         </div>
       </div>
 
@@ -712,6 +769,7 @@ export function AdminApprovedInternsView({
               t.members.some((m) => m.offerId === offer.id)
             );
             const isSelected = selectedOfferIds.includes(offer.id);
+            const hasCompletedTask = isInternTaskCompleted(offer);
 
             return (
               <div
@@ -730,35 +788,54 @@ export function AdminApprovedInternsView({
                     aria-label={`Select ${offer.candidateName} for team assignment`}
                     className="mt-1.5 h-4 w-4 rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer shrink-0"
                   />
-                  {snap?.avatarUrl ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPreviewAvatar({
-                          url: snap.avatarUrl!,
-                          name: offer.candidateName,
-                          role: offer.roleTitle,
-                        })
-                      }
-                      title="Click to enlarge photo"
-                      aria-label={`Enlarge profile image of ${offer.candidateName}`}
-                      className="shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-zoom-in"
-                    >
-                      <img
-                        src={snap.avatarUrl}
-                        alt={offer.candidateName}
-                        className="h-12 w-12 rounded-xl object-cover border border-neutral-200 hover:opacity-90 transition-opacity"
-                      />
-                    </button>
-                  ) : (
-                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-neutral-900 text-white text-sm font-bold font-mono shrink-0">
-                      {initials}
-                    </div>
-                  )}
+                  <div className="relative shrink-0">
+                    {snap?.avatarUrl ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewAvatar({
+                            url: snap.avatarUrl!,
+                            name: offer.candidateName,
+                            role: offer.roleTitle,
+                          })
+                        }
+                        title="Click to enlarge photo"
+                        aria-label={`Enlarge profile image of ${offer.candidateName}`}
+                        className="shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-zoom-in"
+                      >
+                        <img
+                          src={snap.avatarUrl}
+                          alt={offer.candidateName}
+                          className="h-12 w-12 rounded-xl object-cover border border-neutral-200 hover:opacity-90 transition-opacity"
+                        />
+                      </button>
+                    ) : (
+                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-neutral-900 text-white text-sm font-bold font-mono shrink-0">
+                        {initials}
+                      </div>
+                    )}
+                    {hasCompletedTask && (
+                      <span
+                        title="Task Completed"
+                        aria-label={`Task Completed badge for ${offer.candidateName}`}
+                        className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-emerald-600 text-white ring-2 ring-white shadow-xs"
+                      >
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
 
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="text-sm font-bold text-neutral-900">{offer.candidateName}</h4>
+                      <h4 className="text-sm font-bold text-neutral-900 inline-flex items-center gap-1.5">
+                        {offer.candidateName}
+                        {hasCompletedTask && (
+                          <CheckCircle2
+                            className="h-4 w-4 text-emerald-600 shrink-0"
+                            aria-label="Task Completed"
+                          />
+                        )}
+                      </h4>
                       {offer.internId && (
                         <span className="font-mono text-[10px] rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600">
                           #{offer.internId}

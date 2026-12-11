@@ -758,7 +758,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
         if (t.id === taskId) {
           const updatedTask: InternTask = {
             ...t,
-            status: "Completed" as const,
+            status: "Under Review" as const,
             submission: {
               notes: submissionData.notes,
               link: submissionData.link,

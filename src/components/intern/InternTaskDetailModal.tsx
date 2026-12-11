@@ -248,7 +248,7 @@ export function InternTaskDetailModal({
       setIsSubmitting(false);
       setShowConfirmModal(false);
       setSubmitSuccess(true);
-      toast.success("Submitted Successfully! Your task is now marked as Completed.");
+      toast.success("Submitted Successfully! Your task is now Under Review.");
     }, 300);
   };
 
@@ -456,7 +456,9 @@ export function InternTaskDetailModal({
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-xs text-emerald-900 flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      Submitted Successfully &bull; Task Completed
+                      {task.status === "Completed"
+                        ? "Submitted Successfully • Approved & Completed"
+                        : "Submitted Successfully • Under Review"}
                     </span>
                     {task.submission?.submittedAt && (
                       <span className="text-[10px] text-emerald-700 font-mono">
@@ -695,8 +697,8 @@ export function InternTaskDetailModal({
               <p className="text-xs text-neutral-500 leading-relaxed">
                 This will submit all 4 deliverables for{" "}
                 <strong className="text-neutral-800">{task.id}</strong> to your assigned mentor (
-                {task.feedback?.mentorName || "Gowthaman PR"}) and mark the task as{" "}
-                <strong className="text-emerald-700">&ldquo;Completed&rdquo;</strong>.
+                {task.feedback?.mentorName || "Gowthaman PR"}) and move the task to{" "}
+                <strong className="text-amber-800">&ldquo;Under Review&rdquo;</strong>.
               </p>
               <div className="pt-2 flex items-center justify-center gap-2">
                 <button
