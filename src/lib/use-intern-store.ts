@@ -394,14 +394,30 @@ export function useInternStore(options?: UseInternStoreOptions) {
       });
 
       // Attendance: isolated per (email, domain) while allowing legacy records without domain;
-      // auto-mark missed past days as Absent and keep local today check-in if cloud sync is in flight
-      const baseAttendance = snap.attendance
-        .filter((a) => a.email === currentEmail && (!a.domain || matchesDomain(a.domain)))
-        .sort((a, b) => b.date.localeCompare(a.date));
+      // deduplicate by date (always preferring 'present' over 'absent') and never overwrite a present day
+      const attByDate = new Map<string, (typeof snap.attendance)[number]>();
+      for (const a of snap.attendance) {
+        if (a.email !== currentEmail) continue;
+        if (a.domain && !matchesDomain(a.domain)) continue;
+        const existing = attByDate.get(a.date);
+        if (!existing || (existing.status !== "present" && a.status === "present")) {
+          attByDate.set(a.date, a);
+        }
+      }
+      const baseAttendance = Array.from(attByDate.values()).sort((a, b) =>
+        b.date.localeCompare(a.date)
+      );
 
       const todayStr = getTodayIstIsoDate();
       const recordedDates = new Set(baseAttendance.map((a) => a.date));
-      const missedDates = activeAccount ? getMissedAttendanceDates(recordedDates, todayStr) : [];
+      const anyPresentDates = new Set(
+        snap.attendance
+          .filter((a) => a.email === currentEmail && a.status === "present")
+          .map((a) => a.date)
+      );
+      const missedDates = activeAccount
+        ? getMissedAttendanceDates(recordedDates, todayStr).filter((d) => !anyPresentDates.has(d))
+        : [];
       const absentRows: AttendanceDay[] = missedDates.map((d) => ({
         date: d,
         status: "absent",
