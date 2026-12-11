@@ -229,11 +229,18 @@ export function InternTaskDetailModal({
     }
   };
 
+  const isValidHttpUrl = (val: string) => /^https?:\/\/\S+\.\S+/i.test(val.trim());
+  const isGithubReady = isValidHttpUrl(link);
+  const isPrototypeReady = isValidHttpUrl(prototypeLink);
+  const isNotesReady = notes.trim().length > 0;
+  const isFileReady = uploadedFiles.length > 0;
+  const completedDeliverableCount =
+    Number(isGithubReady) +
+    Number(isPrototypeReady) +
+    Number(isNotesReady) +
+    Number(isFileReady);
   const allFourDeliverablesReady =
-    Boolean(link.trim()) &&
-    Boolean(prototypeLink.trim()) &&
-    Boolean(notes.trim()) &&
-    uploadedFiles.length > 0;
+    isGithubReady && isPrototypeReady && isNotesReady && isFileReady;
 
   const handleConfirmSubmit = () => {
     setIsSubmitting(true);
@@ -371,7 +378,12 @@ export function InternTaskDetailModal({
                 const displayDeliverables =
                   deliverablesList.length > 0
                     ? deliverablesList
-                    : ["Completed implementation", "Live Working Prototype Link", "Submission notes"];
+                    : [
+                        "GitHub Repository Link",
+                        "Live Working Prototype Link",
+                        "Detailed Implementation Notes",
+                        "PowerPoint Presentation (PPT/PPTX/PDF)",
+                      ];
                 return (
                   <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-2.5">
                     <h4 className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 font-mono">
@@ -515,7 +527,23 @@ export function InternTaskDetailModal({
               )}
 
               {/* Submission Card */}
-              {submissionLocked ? (
+              {task.status === "Completed" ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 sm:p-5 shadow-2xs">
+                  <div className="flex items-start gap-3">
+                    <div className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+                      <CheckCircle2 className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs sm:text-sm font-bold text-emerald-950">
+                        Task Approved &amp; Completed
+                      </h4>
+                      <p className="text-[11px] sm:text-xs text-emerald-900/80 mt-1 leading-relaxed">
+                        Your submission has been approved by the Admin. Resubmission is now closed for this task.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : submissionLocked ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5 space-y-3 shadow-2xs">
                   <div className="flex items-start gap-3">
                     <div className="grid h-9 w-9 place-items-center rounded-lg bg-amber-100 text-amber-800 shrink-0">
@@ -543,10 +571,20 @@ export function InternTaskDetailModal({
                       Complete all 4 deliverables (GitHub, Live Prototype, Notes, and .PPT/.PPTX/.PDF).
                     </p>
                   </div>
-                  {(submitSuccess || task.submission) && (
+                  {(submitSuccess || task.submission) ? (
                     <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-800 flex items-center gap-1 shrink-0">
                       <Check className="h-3 w-3" />
                       Submitted!
+                    </span>
+                  ) : (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold shrink-0 ${
+                        allFourDeliverablesReady
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {completedDeliverableCount}/4 Compulsory
                     </span>
                   )}
                 </div>
@@ -670,7 +708,15 @@ export function InternTaskDetailModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowConfirmModal(true)}
+                    onClick={() => {
+                      if (!allFourDeliverablesReady) {
+                        toast.error(
+                          "All 4 deliverables are compulsory: enter valid GitHub & Prototype URLs (https://...), implementation notes, and upload a .PPT/.PPTX/.PDF file."
+                        );
+                        return;
+                      }
+                      setShowConfirmModal(true);
+                    }}
                     disabled={uploadingFiles || !allFourDeliverablesReady}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors cursor-pointer"
                   >

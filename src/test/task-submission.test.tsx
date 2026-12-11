@@ -202,6 +202,8 @@ describe("Task Submission, Compression & Admin Undo", () => {
     });
     expect(screen.getByText("presentation.pptx")).toBeTruthy();
     expect(screen.getByText("Prototype")).toBeTruthy();
+    expect(screen.getByText("Approved")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Review \/ Grade/i })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /^Undo$/i }));
 
@@ -461,5 +463,31 @@ describe("Task Submission, Compression & Admin Undo", () => {
     });
     expect(screen.getByText("Chibuye Banda")).toBeTruthy();
     expect(screen.queryByText("Lojana Sarma")).toBeNull();
+  });
+
+  it("hides resubmission form once task status is Completed by Admin", () => {
+    render(
+      <InternTaskDetailModal
+        task={{
+          ...BASE_TASK,
+          status: "Completed",
+          submission: {
+            link: "https://github.com/crearemind/analytics",
+            prototypeLink: "https://analytics-demo.vercel.app",
+            notes: "Done",
+            submittedAt: "11 Dec 2026",
+            fileCount: 1,
+          },
+        }}
+        onClose={vi.fn()}
+        onUpdateStatus={vi.fn()}
+        submissionLocked={false}
+        onSubmitWork={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Task Approved & Completed/i)).toBeTruthy();
+    expect(screen.queryByText(/Submit Your 4 Deliverables/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Resubmit Deliverables/i })).toBeNull();
   });
 });

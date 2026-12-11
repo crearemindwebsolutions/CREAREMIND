@@ -642,7 +642,7 @@ export function AdminInternsView({
                   ? tpl.deliverables
                   : deliverablesList.length > 0
                     ? deliverablesList
-                    : ["Completed implementation", "Live Working Prototype Link", "Submission notes"],
+                    : ["GitHub Repository Link", "Live Working Prototype Link", "Detailed Implementation Notes", "PowerPoint Presentation (PPT/PPTX/PDF)"],
               attachments: [],
               assignedTo: rawEmail.trim().toLowerCase(),
               domain: rawDomain?.trim() || undefined,
@@ -742,7 +742,7 @@ export function AdminInternsView({
               deliverables:
                 deliverablesList.length > 0
                   ? deliverablesList
-                  : ["Completed implementation", "Live Working Prototype Link", "Submission notes"],
+                  : ["GitHub Repository Link", "Live Working Prototype Link", "Detailed Implementation Notes", "PowerPoint Presentation (PPT/PPTX/PDF)"],
               attachments: [{ name: img.fileName, size: "Task Image", type: "image" }],
               assignedTo: rawEmail.trim().toLowerCase(),
               domain: rawDomain?.trim() || undefined,
@@ -776,7 +776,7 @@ export function AdminInternsView({
                 deliverables:
                   deliverablesList.length > 0
                     ? deliverablesList
-                    : ["Completed implementation", "Submission notes"],
+                    : ["GitHub Repository Link", "Live Working Prototype Link", "Detailed Implementation Notes", "PowerPoint Presentation (PPT/PPTX/PDF)"],
                 attachments: [{ name: img.fileName, size: "Task Image", type: "image" }],
                 assignedTo: rawEmail.trim().toLowerCase(),
                 domain: rawDomain?.trim() || undefined,
@@ -837,7 +837,7 @@ export function AdminInternsView({
           priority: taskPriority,
           status: getDefaultTaskStatus(rawEmail),
           description: taskDesc.trim() || "Complete the assigned deliverable and submit repository/preview link.",
-          deliverables: deliverablesList.length > 0 ? deliverablesList : ["Completed implementation", "Live Working Prototype Link", "Submission notes"],
+          deliverables: deliverablesList.length > 0 ? deliverablesList : ["GitHub Repository Link", "Live Working Prototype Link", "Detailed Implementation Notes", "PowerPoint Presentation (PPT/PPTX/PDF)"],
           attachments: [],
           assignedTo: rawEmail.trim().toLowerCase(),
           domain: rawDomain?.trim() || undefined,
@@ -1920,7 +1920,9 @@ export function AdminInternsView({
                   key={task.id}
                   className={`rounded-xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors ${
                     isSelected
-                      ? "border-emerald-400 bg-emerald-50/25"
+                      ? "border-emerald-500 bg-emerald-50/70"
+                      : task.status === "Completed"
+                      ? "border-emerald-300 bg-emerald-50/45"
                       : "border-neutral-200 bg-white hover:border-neutral-300"
                   }`}
                 >
@@ -2048,18 +2050,25 @@ export function AdminInternsView({
                         Undo
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReviewingTask(task);
-                        setReviewRating(task.feedback?.rating || 5);
-                        setReviewComment(task.feedback?.comment || "");
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-50 cursor-pointer"
-                    >
-                      <Star className="h-3.5 w-3.5 text-amber-500" />
-                      Review / Grade
-                    </button>
+                    {task.status === "Completed" ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-100 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                        Approved
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReviewingTask(task);
+                          setReviewRating(task.feedback?.rating || 5);
+                          setReviewComment(task.feedback?.comment || "");
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-800 hover:bg-neutral-50 cursor-pointer"
+                      >
+                        <Star className="h-3.5 w-3.5 text-amber-500" />
+                        Review / Grade
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleDeleteTask(task)}
