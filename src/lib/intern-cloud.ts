@@ -476,7 +476,17 @@ export async function fetchInternWorkspaceSnapshot(
       }
     }
     snapshot.announcementViews = viewsMap;
-    snapshot.attendance = dedupeById(rawAttendance).map(({ id: _id, ...rest }) => rest);
+    // Never allow a later 'absent' auto-record to overwrite a 'present' record for the same day
+    const dedupedAttendanceMap = new Map<string, (CloudAttendanceDay & { id: string })>();
+    for (const row of rawAttendance) {
+      const existing = dedupedAttendanceMap.get(row.id);
+      if (!existing) {
+        dedupedAttendanceMap.set(row.id, row);
+      } else if (existing.status !== "present" && row.status === "present") {
+        dedupedAttendanceMap.set(row.id, row);
+      }
+    }
+    snapshot.attendance = Array.from(dedupedAttendanceMap.values()).map(({ id: _id, ...rest }) => rest);
     snapshot.leaveRequests = dedupeById(rawLeaveRequests);
     snapshot.activities = dedupeById(rawActivities);
     snapshot.profiles = profilesMap;

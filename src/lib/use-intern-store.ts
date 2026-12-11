@@ -401,7 +401,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
 
       const todayStr = getTodayIstIsoDate();
       const recordedDates = new Set(baseAttendance.map((a) => a.date));
-      const missedDates = getMissedAttendanceDates(recordedDates, todayStr);
+      const missedDates = activeAccount ? getMissedAttendanceDates(recordedDates, todayStr) : [];
       const absentRows: AttendanceDay[] = missedDates.map((d) => ({
         date: d,
         status: "absent",
