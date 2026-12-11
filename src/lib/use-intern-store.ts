@@ -707,36 +707,8 @@ export function useInternStore(options?: UseInternStoreOptions) {
       toast.info("Read-only preview mode: changes cannot be saved.");
       return;
     }
-    if (!panelConfig.allowTaskStatusChange) {
-      toast.error("Task status updates are currently locked by the administrator.");
-      return;
-    }
-    setTasksState((prev) => {
-      const next = prev.map((t) => {
-        if (t.id === taskId) {
-          const updatedTask = { ...t, status: newStatus };
-          saveCloudInternTask({
-            ...updatedTask,
-            assignedTo: (updatedTask as any).assignedTo || currentEmail,
-            domain: (updatedTask as any).domain || activeDomainLabel,
-          }).then((ok) => {
-            if (!ok) toast.error("Failed to sync task status to cloud.");
-          });
-          return updatedTask;
-        }
-        return t;
-      });
-      saveToStorage("tasks", next);
-      return next;
-    });
-
-    addActivity({
-      id: "ACT-" + Date.now(),
-      title: `Task status updated: ${newStatus}`,
-      type: newStatus === "Completed" ? "task_completed" : "project_updated",
-      timestamp: "Just now",
-      detail: `Task ${taskId} moved to ${newStatus}.`,
-    });
+    toast.info("Task status is managed by Admin.");
+    return;
   };
 
   const submitTaskWork = (
