@@ -395,9 +395,17 @@ export function useInternStore(options?: UseInternStoreOptions) {
 
       // Attendance: isolated per (email, domain) while allowing legacy records without domain;
       // deduplicate by date (always preferring 'present' over 'absent') and never overwrite a present day
+      const localStoredAtt = getFromStorage<AttendanceDay[]>("attendance", []);
+      if (snap.fetchFailed) {
+        if (localStoredAtt.length > 0) {
+          setAttendanceState(localStoredAtt);
+        }
+        return;
+      }
+
       const attByDate = new Map<string, (typeof snap.attendance)[number]>();
       for (const a of snap.attendance) {
-        if (a.email !== currentEmail) continue;
+        if ((a.email || "").trim().toLowerCase() !== currentEmail) continue;
         if (a.domain && !matchesDomain(a.domain)) continue;
         const existing = attByDate.get(a.date);
         if (!existing || (existing.status !== "present" && a.status === "present")) {
@@ -411,10 +419,16 @@ export function useInternStore(options?: UseInternStoreOptions) {
       const todayStr = getTodayIstIsoDate();
       const recordedDates = new Set(baseAttendance.map((a) => a.date));
       const anyPresentDates = new Set(
-        snap.attendance
-          .filter((a) => a.email === currentEmail && a.status === "present")
-          .map((a) => a.date)
+        [
+          ...snap.attendance
+            .filter((a) => (a.email || "").trim().toLowerCase() === currentEmail && a.status === "present")
+            .map((a) => a.date),
+          ...localStoredAtt
+            .filter((a) => a.status === "present")
+            .map((a) => a.date),
+        ]
       );
+      // Compute virtual missed-day absent rows for UI display only (never auto-write 'absent' from intern client)
       const missedDates = activeAccount
         ? getMissedAttendanceDates(recordedDates, todayStr).filter((d) => !anyPresentDates.has(d))
         : [];
@@ -426,24 +440,12 @@ export function useInternStore(options?: UseInternStoreOptions) {
         totalHours: "Absent",
       }));
 
-      for (const absRow of absentRows) {
-        saveCloudAttendance({
-          ...absRow,
-          email: currentEmail,
-          domain: activeDomainLabel,
-        }).catch(() => {});
-      }
-
-      // Preserve a locally recorded present check-in for today if cloud snapshot doesn't have it yet
-      const localStoredAtt = getFromStorage<AttendanceDay[]>("attendance", []);
-      const localTodayPresent = localStoredAtt.find(
-        (a) => a.date === todayStr && a.status === "present"
-      );
-      const cloudTodayRow = baseAttendance.find((a) => a.date === todayStr);
-
+      // Preserve any locally recorded present check-ins if cloud snapshot doesn't have them yet
       const mergedList = [...baseAttendance, ...absentRows];
-      if (!cloudTodayRow && localTodayPresent) {
-        mergedList.unshift(localTodayPresent);
+      for (const localRow of localStoredAtt) {
+        if (localRow.status === "present" && !recordedDates.has(localRow.date)) {
+          mergedList.push(localRow);
+        }
       }
 
       const myAttendance = mergedList.sort((a, b) =>

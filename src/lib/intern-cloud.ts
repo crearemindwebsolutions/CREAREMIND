@@ -178,6 +178,7 @@ export interface InternWorkspaceSnapshot {
   activities: CloudInternActivity[];
   profiles: Record<string, CloudInternProfile>;
   panelConfig: InternPanelConfig;
+  fetchFailed?: boolean;
 }
 
 const INTERN_CORE_RESOURCE_TYPES = [
@@ -331,6 +332,7 @@ export async function fetchInternWorkspaceSnapshot(
         .order("created_at", { ascending: false });
 
       if (error || !Array.isArray(coreData)) {
+        snapshot.fetchFailed = true;
         if (isFull) {
           cachedFullSnapshot = { data: snapshot, at: Date.now() };
         } else if (isLite) {
@@ -699,6 +701,35 @@ export async function saveCloudAttendance(day: CloudAttendanceDay): Promise<bool
   const key = cleanDomain
     ? `CREARE_INTERN_ATT_${cleanEmail.replace(/[^a-z0-9]/g, "_")}__${cleanDomain}_${day.date}`
     : `CREARE_INTERN_ATT_${cleanEmail.replace(/[^a-z0-9]/g, "_")}_${day.date}`;
+
+  // Never allow an 'absent' write to overwrite an existing 'present' record for the same (email, date)
+  if (day.status === "absent") {
+    try {
+      const existingQuery = supabasePublic
+        .from("media")
+        .select?.("url")
+        .eq?.("resource_type", "intern_attendance")
+        .eq?.("original_filename", cleanEmail);
+      if (existingQuery) {
+        const { data: existingRows } = await existingQuery;
+        if (Array.isArray(existingRows)) {
+          const alreadyPresent = existingRows.some((r: { url?: string }) => {
+            if (!r?.url) return false;
+            try {
+              const p = JSON.parse(r.url) as CloudAttendanceDay;
+              return p?.date === day.date && p?.status === "present";
+            } catch {
+              return false;
+            }
+          });
+          if (alreadyPresent) return true;
+        }
+      }
+    } catch {
+      // Proceed if minimal mock doesn't support select
+    }
+  }
+
   return upsertMediaRecord("intern_attendance", key, cleanEmail, {
     ...day,
     email: cleanEmail,

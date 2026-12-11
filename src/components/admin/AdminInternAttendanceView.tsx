@@ -13,12 +13,12 @@ import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import { supabasePublic } from "@/lib/supabase-public";
 import {
   getMissedAttendanceDates,
+  getTodayIstIsoDate,
   saveCloudAttendance,
   type CloudAttendanceDay,
 } from "@/lib/intern-cloud";
 import type { ManagedUser } from "@/lib/admin-users";
 import type { OfferLetterRecord } from "@/lib/offer-letters";
-import { getLocalIsoDate } from "@/lib/date-time";
 
 interface AdminInternAttendanceViewProps {
   users: ManagedUser[];
@@ -26,19 +26,20 @@ interface AdminInternAttendanceViewProps {
 }
 
 function dedupeAttendance(rows: CloudAttendanceDay[]): CloudAttendanceDay[] {
-  const seen = new Set<string>();
-  const out: CloudAttendanceDay[] = [];
+  const byKey = new Map<string, CloudAttendanceDay>();
   for (const row of rows) {
     if (!row || row.isDeleted || !row.email || !row.date) continue;
-    const key = `${row.email.trim().toLowerCase()}__${(row.domain || "").trim().toLowerCase()}__${row.date}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
-      ...row,
-      email: row.email.trim().toLowerCase(),
-    });
+    const cleanEmail = row.email.trim().toLowerCase();
+    const key = `${cleanEmail}__${(row.domain || "").trim().toLowerCase()}__${row.date}`;
+    const existing = byKey.get(key);
+    if (!existing || (existing.status !== "present" && row.status === "present")) {
+      byKey.set(key, {
+        ...row,
+        email: cleanEmail,
+      });
+    }
   }
-  return out.sort((a, b) => {
+  return Array.from(byKey.values()).sort((a, b) => {
     const dateCmp = b.date.localeCompare(a.date);
     if (dateCmp !== 0) return dateCmp;
     return (b.updatedAt || 0) - (a.updatedAt || 0);
@@ -49,7 +50,7 @@ export function AdminInternAttendanceView({
   users,
   offerLetters,
 }: AdminInternAttendanceViewProps) {
-  const todayIso = getLocalIsoDate();
+  const todayIso = getTodayIstIsoDate();
   const [records, setRecords] = useState<CloudAttendanceDay[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -168,7 +169,8 @@ export function AdminInternAttendanceView({
           .filter(
             (r) =>
               r.email === intern.email &&
-              (r.domain || "").trim().toLowerCase() === intern.domain.toLowerCase()
+              (r.status === "present" ||
+                (r.domain || "").trim().toLowerCase() === intern.domain.toLowerCase())
           )
           .map((r) => r.date)
       );
