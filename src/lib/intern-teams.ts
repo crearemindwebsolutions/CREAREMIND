@@ -161,14 +161,18 @@ export async function saveInternTeamToCloud(team: InternTeam): Promise<InternTea
     } catch {
       // Ignore delete error before insert
     }
-    await supabasePublic.from("media").insert({
+    const insertRes = await supabasePublic.from("media").insert({
       public_id: pubId,
       resource_type: "intern_team",
       url: JSON.stringify(updated),
       original_filename: updated.name,
     });
+    if (insertRes?.error) {
+      throw new Error(insertRes.error.message || "Failed to save intern team to cloud");
+    }
   } catch (err) {
     console.warn("Failed to save intern team to cloud:", err);
+    throw err;
   }
 
   return updated;
@@ -192,4 +196,23 @@ export async function deleteInternTeamFromCloud(teamId: string): Promise<void> {
     payload: { id: cleanId, isDeleted: true, deletedAt: Date.now() },
     deletedFilename: `deleted-team-${cleanId}`,
   });
+}
+
+/** Returns the existing team an intern belongs to (by offerId or email), excluding `excludeTeamId`. */
+export function findAssignedTeamForMember(
+  teams: InternTeam[],
+  offerId: string,
+  email: string,
+  excludeTeamId?: string | null
+): InternTeam | undefined {
+  const cleanEmail = email.trim().toLowerCase();
+  return teams.find(
+    (t) =>
+      (!excludeTeamId || t.id !== excludeTeamId) &&
+      t.members.some(
+        (m) =>
+          (Boolean(offerId) && m.offerId === offerId) ||
+          (cleanEmail && (m.email || "").trim().toLowerCase() === cleanEmail)
+      )
+  );
 }

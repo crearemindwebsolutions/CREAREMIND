@@ -32,6 +32,7 @@ import {
   getStoredInternTeams,
   saveInternTeamToCloud,
   deleteInternTeamFromCloud,
+  findAssignedTeamForMember,
   type InternTeam,
 } from "@/lib/intern-teams";
 import {
@@ -176,9 +177,16 @@ export function AdminApprovedInternsView({
     setTeamName("");
     setTeamProject("");
     setTeamMentor("Gowthaman PR");
-    const initialIds = preselectedIds ?? selectedOfferIds;
-    setTeamMemberIds(initialIds);
-    const firstMember = acceptedInterns.find((o) => initialIds.includes(o.id));
+    const rawIds = preselectedIds ?? selectedOfferIds;
+    const eligibleIds = rawIds.filter((id) => {
+      const offer = acceptedInterns.find((o) => o.id === id);
+      return offer ? !findAssignedTeamForMember(teams, offer.id, offer.candidateEmail) : false;
+    });
+    if (rawIds.length > eligibleIds.length) {
+      toast.info("Interns already assigned to another team were skipped (1 team per intern).");
+    }
+    setTeamMemberIds(eligibleIds);
+    const firstMember = acceptedInterns.find((o) => eligibleIds.includes(o.id));
     setTeamLeadEmail(firstMember?.candidateEmail || "");
     setMemberSearch("");
     setShowTeamModal(true);
@@ -203,6 +211,23 @@ export function AdminApprovedInternsView({
     }
     if (teamMemberIds.length === 0) {
       toast.error("Select at least one Approved Intern for the team.");
+      return;
+    }
+    const conflictingOffer = acceptedInterns.find(
+      (o) =>
+        teamMemberIds.includes(o.id) &&
+        Boolean(findAssignedTeamForMember(teams, o.id, o.candidateEmail, editingTeamId))
+    );
+    if (conflictingOffer) {
+      const existingTeam = findAssignedTeamForMember(
+        teams,
+        conflictingOffer.id,
+        conflictingOffer.candidateEmail,
+        editingTeamId
+      );
+      toast.error(
+        `${conflictingOffer.candidateName} is already in "${existingTeam?.name}". Remove them from that team first.`
+      );
       return;
     }
     setSavingTeam(true);
@@ -943,10 +968,24 @@ export function AdminApprovedInternsView({
                 <div className="flex items-center gap-2 text-[11px]">
                   <button
                     type="button"
-                    onClick={() => setTeamMemberIds(acceptedInterns.map((o) => o.id))}
+                    onClick={() =>
+                      setTeamMemberIds(
+                        acceptedInterns
+                          .filter(
+                            (o) =>
+                              !findAssignedTeamForMember(
+                                teams,
+                                o.id,
+                                o.candidateEmail,
+                                editingTeamId
+                              )
+                          )
+                          .map((o) => o.id)
+                      )
+                    }
                     className="text-indigo-600 hover:underline cursor-pointer"
                   >
-                    Select all
+                    Select available
                   </button>
                   <button
                     type="button"
@@ -979,22 +1018,35 @@ export function AdminApprovedInternsView({
                   })
                   .map((o) => {
                     const checked = teamMemberIds.includes(o.id);
+                    const assignedElsewhere = findAssignedTeamForMember(
+                      teams,
+                      o.id,
+                      o.candidateEmail,
+                      editingTeamId
+                    );
+                    const disabled = Boolean(assignedElsewhere);
                     return (
                       <label
                         key={o.id}
-                        className="flex items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-neutral-50 cursor-pointer"
+                        className={`flex items-center justify-between gap-3 px-3 py-2 text-xs ${
+                          disabled
+                            ? "bg-neutral-50/70 opacity-60 cursor-not-allowed"
+                            : "hover:bg-neutral-50 cursor-pointer"
+                        }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={() =>
+                            disabled={disabled}
+                            onChange={() => {
+                              if (disabled) return;
                               setTeamMemberIds((prev) =>
                                 prev.includes(o.id)
                                   ? prev.filter((id) => id !== o.id)
                                   : [...prev, o.id]
-                              )
-                            }
+                              );
+                            }}
                             className="h-3.5 w-3.5 rounded border-neutral-300 text-indigo-600"
                           />
                           <div className="min-w-0">
@@ -1006,21 +1058,27 @@ export function AdminApprovedInternsView({
                             </p>
                           </div>
                         </div>
-                        {checked && (
-                          <button
-                            type="button"
-                            onClick={(ev) => {
-                              ev.preventDefault();
-                              setTeamLeadEmail(o.candidateEmail);
-                            }}
-                            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
-                              teamLeadEmail === o.candidateEmail
-                                ? "bg-indigo-600 text-white"
-                                : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
-                            }`}
-                          >
-                            {teamLeadEmail === o.candidateEmail ? "Team Lead" : "Make Lead"}
-                          </button>
+                        {assignedElsewhere ? (
+                          <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800 shrink-0">
+                            In {assignedElsewhere.name}
+                          </span>
+                        ) : (
+                          checked && (
+                            <button
+                              type="button"
+                              onClick={(ev) => {
+                                ev.preventDefault();
+                                setTeamLeadEmail(o.candidateEmail);
+                              }}
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                                teamLeadEmail === o.candidateEmail
+                                  ? "bg-indigo-600 text-white"
+                                  : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+                              }`}
+                            >
+                              {teamLeadEmail === o.candidateEmail ? "Team Lead" : "Make Lead"}
+                            </button>
+                          )
                         )}
                       </label>
                     );

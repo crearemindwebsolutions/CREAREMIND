@@ -35,9 +35,9 @@ export function InternTeamView({ profile }: InternTeamViewProps) {
 
   useEffect(() => {
     let active = true;
-    const sync = () => {
+    const sync = (force = false) => {
       Promise.all([
-        fetchInternTeamsFromCloud().catch(() => getStoredInternTeams()),
+        fetchInternTeamsFromCloud(force).catch(() => getStoredInternTeams()),
         fetchOfferLettersFromCloud().catch(() => getStoredOfferLetters()),
       ])
         .then(([cloudTeams, cloudOffers]) => {
@@ -50,7 +50,15 @@ export function InternTeamView({ profile }: InternTeamViewProps) {
         });
     };
 
-    sync();
+    sync(true);
+
+    const onFocusOrVisible = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        sync(true);
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
 
     const channel = supabasePublic
       .channel(`intern_team_sync_${(profile.email || "guest").replace(/[^a-z0-9]/g, "_")}`)
@@ -60,7 +68,7 @@ export function InternTeamView({ profile }: InternTeamViewProps) {
         (payload) => {
           const rec = payload.new as { resource_type?: string } | undefined;
           if (rec?.resource_type === "intern_team") {
-            sync();
+            sync(true);
           }
         }
       )
@@ -68,6 +76,8 @@ export function InternTeamView({ profile }: InternTeamViewProps) {
 
     return () => {
       active = false;
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
       supabasePublic.removeChannel(channel);
     };
   }, [profile.email, profile.id]);
@@ -79,7 +89,7 @@ export function InternTeamView({ profile }: InternTeamViewProps) {
       teams.filter((t) =>
         t.members.some(
           (m) =>
-            (myEmailLower && m.email.trim().toLowerCase() === myEmailLower) ||
+            (myEmailLower && (m.email || "").trim().toLowerCase() === myEmailLower) ||
             (profile.id && m.internId === profile.id)
         )
       ),
@@ -138,8 +148,8 @@ export function InternTeamView({ profile }: InternTeamViewProps) {
                         <Users className="h-3 w-3" />
                         Assigned Team
                       </span>
-                      <span className="font-mono text-[10px] rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600">
-                        {team.id}
+                      <span className="font-mono text-[10px] rounded bg-neutral-100 px-2 py-0.5 text-neutral-700 font-semibold">
+                        Team ID: {team.id}
                       </span>
                       {isLead && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">

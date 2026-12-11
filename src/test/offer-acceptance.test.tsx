@@ -384,6 +384,7 @@ describe("Offer Letter Acceptance & Admin Approved Interns", () => {
     await waitFor(() => {
       expect(screen.getByText("Phoenix Product Squad")).toBeTruthy();
     });
+    expect(screen.getByText(/Team ID:\s*TEAM-2002/)).toBeTruthy();
     expect(screen.getByText("Unified Intern Portal")).toBeTruthy();
     expect(screen.getByText(/Mentor Priya/)).toBeTruthy();
     expect(screen.getByText("Ananya Verma")).toBeTruthy();
@@ -447,5 +448,91 @@ describe("Offer Letter Acceptance & Admin Approved Interns", () => {
       expect(result.current.profile.pincode).toBe(COMPLETE_PROFILE.pincode);
       expect(result.current.profile.resumeUrl).toBe(COMPLETE_PROFILE.resumeUrl);
     });
+  });
+
+  it("enforces 1-intern-1-team rule in AdminInternTeamsView until removed from existing team", () => {
+    const firstOffer = { ...MOCK_OFFER, acceptedByIntern: true };
+    const secondOffer = {
+      ...MOCK_OFFER,
+      id: "CM-OFR-2026-002",
+      internId: "INT-002",
+      candidateName: "Ananya Verma",
+      candidateEmail: "ananya@example.com",
+      acceptedByIntern: true,
+    };
+    const existingTeams: internTeamsLib.InternTeam[] = [
+      {
+        id: "TEAM-101",
+        name: "Alpha Squad",
+        members: [
+          {
+            offerId: firstOffer.id,
+            internId: firstOffer.internId,
+            name: firstOffer.candidateName,
+            email: firstOffer.candidateEmail,
+            domain: firstOffer.domain,
+            roleTitle: firstOffer.roleTitle,
+          },
+        ],
+        createdAt: 1796755000000,
+        updatedAt: 1796755000000,
+      },
+    ];
+
+    render(
+      <AdminInternTeamsView
+        teams={existingTeams}
+        onTeamsChange={vi.fn()}
+        offerLetters={[firstOffer, secondOffer]}
+        adminEmail="gowtham@crearemind.in"
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Create Team/i }));
+
+    // Intern already in Alpha Squad has checkbox disabled and shows badge
+    const checkboxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    expect(checkboxes[0].disabled).toBe(true);
+    expect(checkboxes[1].disabled).toBe(false);
+    expect(screen.getByText("In Alpha Squad")).toBeTruthy();
+
+    // Once removed from Alpha Squad, the intern becomes assignable again
+    expect(
+      internTeamsLib.findAssignedTeamForMember(
+        [{ ...existingTeams[0], members: [] }],
+        firstOffer.id,
+        firstOffer.candidateEmail
+      )
+    ).toBeUndefined();
+  });
+
+  it("hides team details and shows No Team Assigned Yet for unassigned interns in InternTeamView", async () => {
+    vi.spyOn(internTeamsLib, "fetchInternTeamsFromCloud").mockResolvedValue([
+      {
+        id: "TEAM-2002",
+        name: "Phoenix Product Squad",
+        members: [
+          {
+            offerId: "CM-OFR-2026-002",
+            internId: "INT-002",
+            name: "Ananya Verma",
+            email: "ananya@example.com",
+            domain: "Full Stack Development",
+            roleTitle: "Full Stack Developer Intern",
+          },
+        ],
+        createdAt: 1796755000000,
+        updatedAt: 1796755000000,
+      },
+    ]);
+    vi.spyOn(offerLettersLib, "fetchOfferLettersFromCloud").mockResolvedValue([MOCK_OFFER]);
+
+    render(<InternTeamView profile={BASE_PROFILE} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("No Team Assigned Yet")).toBeTruthy();
+    });
+    expect(screen.queryByText(/Team ID:\s*TEAM-2002/)).toBeNull();
+    expect(screen.queryByText("Ananya Verma")).toBeNull();
   });
 });

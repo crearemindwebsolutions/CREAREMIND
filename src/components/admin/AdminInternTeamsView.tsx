@@ -19,6 +19,7 @@ import {
   fetchInternTeamsFromCloud,
   saveInternTeamToCloud,
   deleteInternTeamFromCloud,
+  findAssignedTeamForMember,
   type InternTeam,
 } from "@/lib/intern-teams";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
@@ -157,6 +158,23 @@ export function AdminInternTeamsView({
     }
     if (teamMemberIds.length === 0) {
       toast.error("Select at least one Approved Intern.");
+      return;
+    }
+    const conflictingOffer = acceptedInterns.find(
+      (o) =>
+        teamMemberIds.includes(o.id) &&
+        Boolean(findAssignedTeamForMember(teams, o.id, o.candidateEmail, editingTeamId))
+    );
+    if (conflictingOffer) {
+      const existingTeam = findAssignedTeamForMember(
+        teams,
+        conflictingOffer.id,
+        conflictingOffer.candidateEmail,
+        editingTeamId
+      );
+      toast.error(
+        `${conflictingOffer.candidateName} is already in "${existingTeam?.name}". Remove them from that team first.`
+      );
       return;
     }
     setSaving(true);
@@ -471,22 +489,35 @@ export function AdminInternTeamsView({
                   })
                   .map((o) => {
                     const checked = teamMemberIds.includes(o.id);
+                    const assignedElsewhere = findAssignedTeamForMember(
+                      teams,
+                      o.id,
+                      o.candidateEmail,
+                      editingTeamId
+                    );
+                    const disabled = Boolean(assignedElsewhere);
                     return (
                       <label
                         key={o.id}
-                        className="flex items-center justify-between gap-3 px-3 py-2 text-xs hover:bg-neutral-50 cursor-pointer"
+                        className={`flex items-center justify-between gap-3 px-3 py-2 text-xs ${
+                          disabled
+                            ? "bg-neutral-50/70 opacity-60 cursor-not-allowed"
+                            : "hover:bg-neutral-50 cursor-pointer"
+                        }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={() =>
+                            disabled={disabled}
+                            onChange={() => {
+                              if (disabled) return;
                               setTeamMemberIds((prev) =>
                                 prev.includes(o.id)
                                   ? prev.filter((id) => id !== o.id)
                                   : [...prev, o.id]
-                              )
-                            }
+                              );
+                            }}
                           />
                           <div className="min-w-0">
                             <p className="font-semibold text-neutral-900 truncate">{o.candidateName}</p>
@@ -495,21 +526,27 @@ export function AdminInternTeamsView({
                             </p>
                           </div>
                         </div>
-                        {checked && (
-                          <button
-                            type="button"
-                            onClick={(ev) => {
-                              ev.preventDefault();
-                              setTeamLeadEmail(o.candidateEmail);
-                            }}
-                            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
-                              teamLeadEmail === o.candidateEmail
-                                ? "bg-indigo-600 text-white"
-                                : "bg-neutral-100 text-neutral-600"
-                            }`}
-                          >
-                            {teamLeadEmail === o.candidateEmail ? "Team Lead" : "Make Lead"}
-                          </button>
+                        {assignedElsewhere ? (
+                          <span className="rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800 shrink-0">
+                            In {assignedElsewhere.name}
+                          </span>
+                        ) : (
+                          checked && (
+                            <button
+                              type="button"
+                              onClick={(ev) => {
+                                ev.preventDefault();
+                                setTeamLeadEmail(o.candidateEmail);
+                              }}
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                                teamLeadEmail === o.candidateEmail
+                                  ? "bg-indigo-600 text-white"
+                                  : "bg-neutral-100 text-neutral-600"
+                              }`}
+                            >
+                              {teamLeadEmail === o.candidateEmail ? "Team Lead" : "Make Lead"}
+                            </button>
+                          )
                         )}
                       </label>
                     );
