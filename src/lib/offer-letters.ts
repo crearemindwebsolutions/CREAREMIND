@@ -713,6 +713,25 @@ export async function acceptOfferLetterByIntern(
   };
 
   await persistOfferLetterUpdate(updated);
+  // Promote any "Not Started" tasks for this intern to "In Progress" once offer is accepted
+  try {
+    const cleanEmail = (updated.candidateEmail || "").trim().toLowerCase();
+    if (cleanEmail) {
+      const { fetchInternWorkspaceSnapshot, saveCloudInternTask } = await import("@/lib/intern-cloud");
+      const snap = await fetchInternWorkspaceSnapshot();
+      const toPromote = snap.tasks.filter(
+        (t) =>
+          !t.isDeleted &&
+          (t.assignedTo || "").trim().toLowerCase() === cleanEmail &&
+          t.status === "Not Started"
+      );
+      await Promise.all(
+        toPromote.map((t) => saveCloudInternTask({ ...t, status: "In Progress" }))
+      );
+    }
+  } catch {
+    // Non-blocking: offer acceptance still succeeds even if task promotion fails
+  }
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("creare:offer-status-changed"));
   }
@@ -735,6 +754,25 @@ export async function undoOfferLetterAcceptance(
   };
 
   await persistOfferLetterUpdate(updated);
+  // Promote any "Not Started" tasks for this intern to "In Progress" once offer is accepted
+  try {
+    const cleanEmail = (updated.candidateEmail || "").trim().toLowerCase();
+    if (cleanEmail) {
+      const { fetchInternWorkspaceSnapshot, saveCloudInternTask } = await import("@/lib/intern-cloud");
+      const snap = await fetchInternWorkspaceSnapshot();
+      const toPromote = snap.tasks.filter(
+        (t) =>
+          !t.isDeleted &&
+          (t.assignedTo || "").trim().toLowerCase() === cleanEmail &&
+          t.status === "Not Started"
+      );
+      await Promise.all(
+        toPromote.map((t) => saveCloudInternTask({ ...t, status: "In Progress" }))
+      );
+    }
+  } catch {
+    // Non-blocking: offer acceptance still succeeds even if task promotion fails
+  }
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("creare:offer-status-changed"));
   }

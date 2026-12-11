@@ -594,6 +594,17 @@ export function AdminInternsView({
       year: "numeric",
     });
 
+    const acceptedEmailSet = new Set(
+      [
+        ...rosterProfiles.filter((p) => p.hasAcceptedOffer).map((p) => p.emailLower),
+        ...offerLetters
+          .filter((o) => !o.isDeleted && o.acceptedByIntern && o.candidateEmail)
+          .map((o) => o.candidateEmail.trim().toLowerCase()),
+      ]
+    );
+    const getDefaultTaskStatus = (email: string): CloudInternTask["status"] =>
+      acceptedEmailSet.has(email.trim().toLowerCase()) ? "In Progress" : "Not Started";
+
     setIsAssigningTasks(true);
     setAssignProgressText("Preparing tasks...");
 
@@ -620,7 +631,7 @@ export function AdminInternsView({
               assignedDate,
               dueDate: tpl.dueDate || taskDueDate || "This Week",
               priority: tpl.priority || taskPriority,
-              status: "Not Started",
+              status: getDefaultTaskStatus(rawEmail),
               description:
                 tpl.description ||
                 taskDesc.trim() ||
@@ -723,7 +734,7 @@ export function AdminInternsView({
               assignedDate,
               dueDate: taskDueDate || "This Week",
               priority: taskPriority,
-              status: "Not Started",
+              status: getDefaultTaskStatus(rawEmail),
               description:
                 taskDesc.trim() ||
                 "Open or download the attached task image to view your complete task instructions and requirements.",
@@ -757,7 +768,7 @@ export function AdminInternsView({
                 assignedDate,
                 dueDate: taskDueDate || "This Week",
                 priority: taskPriority,
-                status: "Not Started",
+                status: getDefaultTaskStatus(rawEmail),
                 description:
                   taskDesc.trim() ||
                   "Open or download the attached task image to view your complete task instructions and requirements.",
@@ -823,7 +834,7 @@ export function AdminInternsView({
           assignedDate,
           dueDate: taskDueDate || "This Week",
           priority: taskPriority,
-          status: "Not Started",
+          status: getDefaultTaskStatus(rawEmail),
           description: taskDesc.trim() || "Complete the assigned deliverable and submit repository/preview link.",
           deliverables: deliverablesList.length > 0 ? deliverablesList : ["Completed implementation", "Live Working Prototype Link", "Submission notes"],
           attachments: [],
@@ -1456,24 +1467,177 @@ export function AdminInternsView({
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-neutral-200/80 bg-white p-4">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">Appointed Interns</p>
-          <p className="text-2xl font-bold text-neutral-900 mt-1">{rosterProfiles.length}</p>
-        </div>
-        <div className="rounded-xl border border-neutral-200/80 bg-white p-4">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-neutral-400">Active Tasks</p>
-          <p className="text-2xl font-bold text-neutral-900 mt-1">{activeTaskCount}</p>
-        </div>
-        <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-amber-700">Pending Review</p>
-          <p className="text-2xl font-bold text-amber-700 mt-1">{pendingReviewCount}</p>
-        </div>
-        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-4">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-emerald-700">Checked-In Today</p>
-          <p className="text-2xl font-bold text-emerald-700 mt-1">{checkedInTodayCount}</p>
-        </div>
-      </div>
+      {/* Dynamic KPI Summary Boxes per Active Section */}
+      {(() => {
+        const todayIst = getTodayIstIsoDate();
+        const kpis: Array<{
+          label: string;
+          value: string | number;
+          tone?: "neutral" | "amber" | "emerald";
+        }> =
+          subTab === "tasks"
+            ? [
+                { label: "Total Tasks", value: tasks.length, tone: "neutral" },
+                {
+                  label: "In Progress",
+                  value: tasks.filter((t) => t.status === "In Progress").length,
+                  tone: "neutral",
+                },
+                {
+                  label: "Submitted / Review",
+                  value: tasks.filter((t) => Boolean(t.submission) || t.status === "Under Review").length,
+                  tone: "amber",
+                },
+                {
+                  label: "Completed",
+                  value: tasks.filter((t) => t.status === "Completed").length,
+                  tone: "emerald",
+                },
+              ]
+            : subTab === "roster"
+            ? [
+                { label: "Appointed Interns", value: rosterProfiles.length, tone: "neutral" },
+                {
+                  label: "Offer Accepted",
+                  value: rosterProfiles.filter((p) => p.hasAcceptedOffer).length,
+                  tone: "neutral",
+                },
+                {
+                  label: "Suspended",
+                  value: rosterProfiles.filter((p) =>
+                    panelConfig.suspendedEmails.includes(p.emailLower)
+                  ).length,
+                  tone: "amber",
+                },
+                { label: "Checked-In Today", value: checkedInTodayCount, tone: "emerald" },
+              ]
+            : subTab === "projects"
+            ? [
+                { label: "Total Projects", value: projects.length, tone: "neutral" },
+                {
+                  label: "Active Projects",
+                  value: projects.filter(
+                    (p) => p.status === "Active" || p.status === "In Progress"
+                  ).length,
+                  tone: "neutral",
+                },
+                {
+                  label: "Pending / Other",
+                  value: projects.filter(
+                    (p) =>
+                      p.status !== "Completed" &&
+                      p.status !== "Active" &&
+                      p.status !== "In Progress"
+                  ).length,
+                  tone: "amber",
+                },
+                {
+                  label: "Completed",
+                  value: projects.filter((p) => p.status === "Completed").length,
+                  tone: "emerald",
+                },
+              ]
+            : subTab === "schedule"
+            ? [
+                { label: "Total Events", value: schedule.length, tone: "neutral" },
+                {
+                  label: "Meetings & Reviews",
+                  value: schedule.filter((s) => s.type !== "Deadline").length,
+                  tone: "neutral",
+                },
+                {
+                  label: "Deadlines",
+                  value: schedule.filter((s) => s.type === "Deadline").length,
+                  tone: "amber",
+                },
+                {
+                  label: "Today (IST)",
+                  value: schedule.filter((s) => s.date === todayIst).length,
+                  tone: "emerald",
+                },
+              ]
+            : subTab === "announcements"
+            ? [
+                { label: "Announcements", value: announcements.length, tone: "neutral" },
+                {
+                  label: "Normal Priority",
+                  value: announcements.filter((a) => a.priority !== "Urgent").length,
+                  tone: "neutral",
+                },
+                {
+                  label: "Urgent Alerts",
+                  value: announcements.filter((a) => a.priority === "Urgent").length,
+                  tone: "amber",
+                },
+                {
+                  label: "Unread",
+                  value: announcements.filter((a) => a.unread).length,
+                  tone: "emerald",
+                },
+              ]
+            : subTab === "attendance"
+            ? [
+                { label: "Total Logs", value: attendance.length, tone: "neutral" },
+                { label: "Present Logs", value: attendance.filter((a) => a.status === "present").length, tone: "neutral" },
+                {
+                  label: "Absent Logs",
+                  value: attendance.filter((a) => a.status === "absent").length,
+                  tone: "amber",
+                },
+                { label: "Checked-In Today", value: checkedInTodayCount, tone: "emerald" },
+              ]
+            : [
+                { label: "Resources", value: resources.length, tone: "neutral" },
+                {
+                  label: "Self Check-In",
+                  value: panelConfig.allowSelfCheckIn ? "Enabled" : "Disabled",
+                  tone: "neutral",
+                },
+                {
+                  label: "Task Submissions",
+                  value: (panelConfig.lockTaskSubmissions ?? true) ? "Locked" : "Unlocked",
+                  tone: "amber",
+                },
+                {
+                  label: "Suspended Interns",
+                  value: panelConfig.suspendedEmails.length,
+                  tone: "emerald",
+                },
+              ];
+
+        return (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {kpis.map((kpi) => {
+              const cardCls =
+                kpi.tone === "amber"
+                  ? "border-amber-200/80 bg-amber-50/40"
+                  : kpi.tone === "emerald"
+                  ? "border-emerald-200/80 bg-emerald-50/40"
+                  : "border-neutral-200/80 bg-white";
+              const labelCls =
+                kpi.tone === "amber"
+                  ? "text-amber-700"
+                  : kpi.tone === "emerald"
+                  ? "text-emerald-700"
+                  : "text-neutral-400";
+              const valCls =
+                kpi.tone === "amber"
+                  ? "text-amber-700"
+                  : kpi.tone === "emerald"
+                  ? "text-emerald-700"
+                  : "text-neutral-900";
+              return (
+                <div key={kpi.label} className={`rounded-xl border p-4 ${cardCls}`}>
+                  <p className={`text-[11px] font-mono uppercase tracking-wider ${labelCls}`}>
+                    {kpi.label}
+                  </p>
+                  <p className={`text-2xl font-bold mt-1 ${valCls}`}>{kpi.value}</p>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap gap-1.5 border-b border-neutral-200 pb-3">

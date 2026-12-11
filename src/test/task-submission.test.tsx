@@ -326,4 +326,50 @@ describe("Task Submission, Compression & Admin Undo", () => {
       );
     });
   });
+
+  it("updates top KPI boxes dynamically when switching AdminInternsView sub-tabs", async () => {
+    vi.spyOn(internCloudLib, "fetchInternWorkspaceSnapshot").mockResolvedValue({
+      tasks: [{ ...BASE_TASK, id: "TSK-301", assignedTo: "a@example.com", status: "In Progress" }],
+      projects: [],
+      schedule: [],
+      announcements: [],
+      announcementViews: {},
+      attendance: [],
+      resources: [],
+      leaveRequests: [],
+      activities: [],
+      profiles: {},
+      panelConfig: { ...internCloudLib.DEFAULT_INTERN_PANEL_CONFIG },
+    });
+
+    render(
+      <AdminInternsView
+        usersList={[]}
+        onUpdateUser={vi.fn()}
+        adminName="Gowthaman PR"
+        adminEmail="gowtham@crearemind.in"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Total Tasks")).toBeTruthy();
+    });
+    expect(screen.getByText("Submitted / Review")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Intern Roster/i }));
+    expect(screen.getByText("Appointed Interns")).toBeTruthy();
+    expect(screen.getByText("Offer Accepted")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Projects/i }));
+    expect(screen.getByText("Total Projects")).toBeTruthy();
+    expect(screen.getByText("Active Projects")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Attendance/i }));
+    expect(screen.getByText("Total Logs")).toBeTruthy();
+    expect(screen.getByText("Present Logs")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Resources & Panel/i }));
+    expect(screen.getByText("Self Check-In")).toBeTruthy();
+    expect(screen.getByText("Task Submissions")).toBeTruthy();
+  });
 });
