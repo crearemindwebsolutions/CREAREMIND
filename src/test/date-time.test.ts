@@ -4,6 +4,7 @@ import {
   getLocalIsoDate,
   formatLocalDateTime,
 } from "@/lib/date-time";
+import { getTodayIstIsoDate } from "@/lib/intern-cloud";
 
 describe("date-time international helpers", () => {
   it("parses epoch timestamps, ISO strings, and Supabase +00 timestamps", () => {
@@ -24,5 +25,14 @@ describe("date-time international helpers", () => {
     expect(formatted).not.toBe("fallback");
     expect(formatted).toContain("at");
     expect(formatLocalDateTime(null, "fallback")).toBe("fallback");
+  });
+
+  it("computes attendance date strictly in IST (Asia/Kolkata) regardless of country", () => {
+    // 2026-12-10T17:18:35Z = 22:48:35 IST on Dec 10 (even though Philippines is already Dec 11 01:18 AM)
+    expect(getTodayIstIsoDate(new Date("2026-12-10T17:18:35Z"))).toBe("2026-12-10");
+    // 2026-12-10T18:29:59Z = 23:59:59 IST on Dec 10
+    expect(getTodayIstIsoDate(new Date("2026-12-10T18:29:59Z"))).toBe("2026-12-10");
+    // 2026-12-10T18:30:00Z = 00:00:00 IST on Dec 11
+    expect(getTodayIstIsoDate(new Date("2026-12-10T18:30:00Z"))).toBe("2026-12-11");
   });
 });
