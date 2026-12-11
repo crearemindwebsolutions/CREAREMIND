@@ -258,20 +258,14 @@ export function InternTaskDetailModal({
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3.5 sm:px-5 sm:py-4 shrink-0">
           <div className="flex items-center justify-between gap-2 sm:order-2 sm:justify-end sm:shrink-0">
-            <div className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1">
+            <div
+              className="flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 py-1"
+              title="Task status is managed by Admin"
+            >
               <span className="text-[10px] font-mono uppercase text-neutral-400">Status</span>
-              <select
-                value={task.status}
-                onChange={(e) =>
-                  onUpdateStatus(task.id, e.target.value as InternTask["status"])
-                }
-                className="bg-transparent text-xs font-semibold text-neutral-900 focus:outline-hidden cursor-pointer"
-              >
-                <option value="Not Started">Not Started</option>
-                <option value="In Progress">In Progress</option>
-                <option value="Under Review">Under Review</option>
-                <option value="Completed">Completed</option>
-              </select>
+              <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusStyles}`}>
+                {task.status}
+              </span>
             </div>
             <button
               onClick={onClose}
@@ -334,7 +328,7 @@ export function InternTaskDetailModal({
                 Current Status
               </span>
               <span
-                className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-medium mt-0.5 ${statusStyles}`}
+                className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-medium mt-0.5 ${statusStyles}`}
               >
                 {task.status}
               </span>

@@ -240,7 +240,7 @@ export function InternTasksView({
                           </span>
                         )}
                       </div>
-                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] ${statusBadge}`}>
+                      <span className={`whitespace-nowrap shrink-0 rounded-full px-2.5 py-0.5 text-[10px] ${statusBadge}`}>
                         {task.status}
                       </span>
                     </div>
@@ -385,7 +385,7 @@ export function InternTasksView({
 
                         <td className="py-3.5 px-4">
                           <span
-                            className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] ${statusBadge}`}
+                            className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] ${statusBadge}`}
                           >
                             {task.status}
                           </span>
@@ -491,7 +491,7 @@ export function InternTasksView({
                     <span>{task.dueDate}</span>
                   </div>
 
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] ${statusBadge}`}>
+                  <span className={`whitespace-nowrap shrink-0 rounded-full px-2 py-0.5 text-[10px] ${statusBadge}`}>
                     {task.status}
                   </span>
                 </div>

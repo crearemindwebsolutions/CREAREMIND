@@ -1457,7 +1457,7 @@ export function AdminInternsView({
                             : task.status === "In Progress"
                             ? "bg-sky-50 text-sky-700 border border-sky-200"
                             : "bg-neutral-100 text-neutral-600"
-                        }`}
+                        } whitespace-nowrap shrink-0`}
                       >
                         {task.status}
                       </span>
