@@ -945,7 +945,43 @@ export interface UploadedSubmissionFile {
   name: string;
   url: string;
   size: string;
-  type: "pptx" | "pdf";
+  type: "ppt" | "pptx" | "pdf";
+}
+
+async function optimizeSubmissionFileForStorage(
+  file: File,
+  kind: "ppt" | "pptx" | "pdf"
+): Promise<Blob> {
+  if (kind !== "pptx") return file;
+  try {
+    const jszipMod: any = await import("jszip");
+    const JSZipCtor = jszipMod?.default || jszipMod;
+    const rawBuffer =
+      typeof file.arrayBuffer === "function"
+        ? await file.arrayBuffer()
+        : await new Promise<ArrayBuffer>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as ArrayBuffer);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsArrayBuffer(file);
+          });
+    const zip = await JSZipCtor.loadAsync(rawBuffer);
+    const compressedBytes = await zip.generateAsync({
+      type: "uint8array",
+      compression: "DEFLATE",
+      compressionOptions: { level: 9 },
+    });
+    if (compressedBytes.byteLength > 0 && compressedBytes.byteLength < file.size) {
+      return new Blob([compressedBytes as unknown as BlobPart], {
+        type:
+          file.type ||
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      });
+    }
+  } catch {
+    // Fallback to original file if client-side recompression fails
+  }
+  return file;
 }
 
 export async function uploadSubmissionDocumentToStorage(
@@ -958,12 +994,19 @@ export async function uploadSubmissionDocumentToStorage(
     lower.endsWith(".pptx") ||
     file.type ===
       "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  const isPpt =
+    !isPptx &&
+    (lower.endsWith(".ppt") || file.type === "application/vnd.ms-powerpoint");
 
-  if (!isPdf && !isPptx) {
-    throw new Error(`"${file.name}" is not supported. Upload .PPTX or .PDF files only.`);
+  if (!isPdf && !isPptx && !isPpt) {
+    throw new Error(`"${file.name}" is not supported. Upload .PPT, .PPTX, or .PDF files only.`);
   }
-  if (file.size > MAX_SUBMISSION_FILE_BYTES) {
-    const mb = (file.size / (1024 * 1024)).toFixed(1);
+
+  const fileKind: "ppt" | "pptx" | "pdf" = isPdf ? "pdf" : isPptx ? "pptx" : "ppt";
+  const optimizedBlob = await optimizeSubmissionFileForStorage(file, fileKind);
+
+  if (optimizedBlob.size > MAX_SUBMISSION_FILE_BYTES) {
+    const mb = (optimizedBlob.size / (1024 * 1024)).toFixed(1);
     throw new Error(`"${file.name}" is ${mb} MB. Maximum allowed size is 5 MB.`);
   }
 
@@ -972,11 +1015,13 @@ export async function uploadSubmissionDocumentToStorage(
   const storagePath = `submissions/${safeTask}/${Date.now().toString(36)}_${safeName}`;
   const contentType = isPdf
     ? "application/pdf"
-    : "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+    : isPptx
+      ? "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+      : "application/vnd.ms-powerpoint";
 
   const { error } = await supabasePublic.storage
     .from(INTERN_SUBMISSIONS_BUCKET)
-    .upload(storagePath, file, {
+    .upload(storagePath, optimizedBlob, {
       upsert: true,
       contentType,
       cacheControl: "31536000",
@@ -995,14 +1040,14 @@ export async function uploadSubmissionDocumentToStorage(
   }
 
   const sizeLabel =
-    file.size >= 1024 * 1024
-      ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
-      : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+    optimizedBlob.size >= 1024 * 1024
+      ? `${(optimizedBlob.size / (1024 * 1024)).toFixed(2)} MB`
+      : `${Math.max(1, Math.round(optimizedBlob.size / 1024))} KB`;
 
   return {
     name: file.name,
     url: data.publicUrl,
     size: sizeLabel,
-    type: isPdf ? "pdf" : "pptx",
+    type: fileKind,
   };
 }

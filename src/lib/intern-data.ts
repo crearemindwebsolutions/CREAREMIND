@@ -315,7 +315,7 @@ export interface SubmittedDeliverableFile {
   name: string;
   url: string;
   size: string;
-  type: "pptx" | "pdf";
+  type: "ppt" | "pptx" | "pdf";
 }
 
 export interface InternTask {
@@ -336,6 +336,7 @@ export interface InternTask {
   submission?: {
     notes: string;
     link: string;
+    prototypeLink?: string;
     submittedAt: string;
     fileCount: number;
     files?: SubmittedDeliverableFile[];

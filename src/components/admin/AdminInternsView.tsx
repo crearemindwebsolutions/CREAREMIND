@@ -386,7 +386,7 @@ export function AdminInternsView({
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       loadSnapshot(true);
-    }, 180000);
+    }, 300000);
     return () => {
       if (realtimeTimer) window.clearTimeout(realtimeTimer);
       clearInterval(interval);
@@ -855,6 +855,27 @@ export function AdminInternsView({
     setReviewComment("");
     recordAdminLog(adminEmail, "Reviewed Task", "Interns", `Marked ${updated.id} as ${newStatus} (${reviewRating}/5)`);
     toast.success(`Task marked as ${newStatus} with ${reviewRating}★ feedback!`);
+  };
+
+  const handleUndoSubmission = async (task: CloudInternTask) => {
+    const updated: CloudInternTask = {
+      ...task,
+      status: "In Progress",
+      submission: undefined,
+      feedback: undefined,
+    };
+    const ok = await saveCloudInternTask(updated);
+    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    if (reviewingTask?.id === updated.id) {
+      setReviewingTask(null);
+      setReviewComment("");
+    }
+    recordAdminLog(adminEmail, "Undid Task Submission", "Interns", `Reset submission for ${updated.id} (${updated.assignedTo})`);
+    if (ok) {
+      toast.success(`Submission undone for ${updated.id}. Task reset to In Progress.`);
+    } else {
+      toast.warning(`Submission undone locally for ${updated.id} (cloud sync pending).`);
+    }
   };
 
   const handleDeleteTask = async (task: CloudInternTask) => {
@@ -1467,12 +1488,22 @@ export function AdminInternsView({
                         )}
                         {task.submission.link && (
                           <a
-                            href={task.submission.link}
+                            href={sanitizeExternalUrl(task.submission.link) || task.submission.link}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-0.5 font-semibold underline"
                           >
-                            Link <ExternalLink className="h-2.5 w-2.5" />
+                            GitHub <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        )}
+                        {task.submission.prototypeLink && (
+                          <a
+                            href={sanitizeExternalUrl(task.submission.prototypeLink) || task.submission.prototypeLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-0.5 font-semibold text-emerald-700 underline"
+                          >
+                            Prototype <ExternalLink className="h-2.5 w-2.5" />
                           </a>
                         )}
                         {task.submission.files?.map((f, idx) => (
@@ -1502,6 +1533,16 @@ export function AdminInternsView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {task.submission && (
+                      <button
+                        type="button"
+                        onClick={() => handleUndoSubmission(task)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        title="Undo intern submission and reset task to In Progress"
+                      >
+                        Undo
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -2812,18 +2853,28 @@ export function AdminInternsView({
                   )}
                   {reviewingTask.submission.link && (
                     <a
-                      href={reviewingTask.submission.link}
+                      href={sanitizeExternalUrl(reviewingTask.submission.link) || reviewingTask.submission.link}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-indigo-600 underline font-medium"
+                      className="inline-flex items-center gap-1 text-indigo-600 underline font-medium mr-3"
                     >
-                      Open Deliverable Link <ExternalLink className="h-3 w-3" />
+                      GitHub Repository Link <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  {reviewingTask.submission.prototypeLink && (
+                    <a
+                      href={sanitizeExternalUrl(reviewingTask.submission.prototypeLink) || reviewingTask.submission.prototypeLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-emerald-700 underline font-medium"
+                    >
+                      Live Working Prototype Link <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
                   {reviewingTask.submission.files && reviewingTask.submission.files.length > 0 && (
                     <div className="space-y-1">
                       <p className="font-semibold text-indigo-700">
-                        Submitted PPTX / PDF Files:
+                        Submitted PPT / PPTX / PDF Files:
                       </p>
                       <div className="space-y-1.5">
                         {reviewingTask.submission.files.map((f, idx) => (
@@ -2895,21 +2946,34 @@ export function AdminInternsView({
               />
             </div>
 
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => handleReviewSubmit("In Progress")}
-                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
-              >
-                Request Changes
-              </button>
-              <button
-                type="button"
-                onClick={() => handleReviewSubmit("Completed")}
-                className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
-              >
-                Approve &amp; Complete
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {reviewingTask.submission ? (
+                <button
+                  type="button"
+                  onClick={() => handleUndoSubmission(reviewingTask)}
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                >
+                  Undo Submission
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleReviewSubmit("In Progress")}
+                  className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+                >
+                  Request Changes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleReviewSubmit("Completed")}
+                  className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                >
+                  Approve &amp; Complete
+                </button>
+              </div>
             </div>
           </div>
         </div>

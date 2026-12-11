@@ -168,6 +168,7 @@ interface InternTaskDetailModalProps {
     data: {
       notes: string;
       link: string;
+      prototypeLink?: string;
       fileCount?: number;
       files?: SubmittedDeliverableFile[];
     }
@@ -185,6 +186,7 @@ export function InternTaskDetailModal({
 
   const [notes, setNotes] = useState(task.submission?.notes || "");
   const [link, setLink] = useState(task.submission?.link || "");
+  const [prototypeLink, setPrototypeLink] = useState(task.submission?.prototypeLink || "");
   const [uploadedFiles, setUploadedFiles] = useState<SubmittedDeliverableFile[]>(
     task.submission?.files || []
   );
@@ -227,22 +229,27 @@ export function InternTaskDetailModal({
     }
   };
 
+  const allFourDeliverablesReady =
+    Boolean(link.trim()) &&
+    Boolean(prototypeLink.trim()) &&
+    Boolean(notes.trim()) &&
+    uploadedFiles.length > 0;
+
   const handleConfirmSubmit = () => {
     setIsSubmitting(true);
     setTimeout(() => {
       onSubmitWork(task.id, {
-        notes,
-        link,
-        fileCount: uploadedFiles.length || 1,
-        files: uploadedFiles.length > 0 ? uploadedFiles : undefined,
+        notes: notes.trim(),
+        link: link.trim(),
+        prototypeLink: prototypeLink.trim(),
+        fileCount: uploadedFiles.length,
+        files: uploadedFiles,
       });
       setIsSubmitting(false);
       setShowConfirmModal(false);
       setSubmitSuccess(true);
-      setTimeout(() => {
-        setSubmitSuccess(false);
-      }, 3000);
-    }, 600);
+      toast.success("Submitted Successfully! Your task is now marked as Completed.");
+    }, 300);
   };
 
   return (
@@ -450,18 +457,20 @@ export function InternTaskDetailModal({
               )}
 
               {/* Previous Submission Log (if present) */}
-              {task.submission && (
-                <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-4 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-indigo-950 flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                      Last Submitted Work
+              {(task.submission || submitSuccess) && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-xs text-emerald-900 flex items-center gap-1.5">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      Submitted Successfully &bull; Task Completed
                     </span>
-                    <span className="text-[10px] text-indigo-700 font-mono">
-                      {task.submission.submittedAt}
-                    </span>
+                    {task.submission?.submittedAt && (
+                      <span className="text-[10px] text-emerald-700 font-mono">
+                        {task.submission.submittedAt}
+                      </span>
+                    )}
                   </div>
-                  {sanitizeExternalUrl(task.submission.link) && (
+                  {task.submission && sanitizeExternalUrl(task.submission.link) && (
                     <a
                       href={sanitizeExternalUrl(task.submission.link)}
                       target="_blank"
@@ -469,15 +478,26 @@ export function InternTaskDetailModal({
                       className="flex items-center gap-1.5 text-xs text-indigo-700 font-mono hover:underline truncate"
                     >
                       <ExternalLink className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{task.submission.link}</span>
+                      <span className="truncate">GitHub: {task.submission.link}</span>
                     </a>
                   )}
-                  {task.submission.notes && (
+                  {task.submission?.prototypeLink && sanitizeExternalUrl(task.submission.prototypeLink) && (
+                    <a
+                      href={sanitizeExternalUrl(task.submission.prototypeLink)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 text-xs text-emerald-700 font-mono hover:underline truncate"
+                    >
+                      <ExternalLink className="h-3 w-3 shrink-0" />
+                      <span className="truncate">Prototype: {task.submission.prototypeLink}</span>
+                    </a>
+                  )}
+                  {task.submission?.notes && (
                     <p className="text-xs text-neutral-700 leading-relaxed">
                       {task.submission.notes}
                     </p>
                   )}
-                  {task.submission.files && task.submission.files.length > 0 && (
+                  {task.submission?.files && task.submission.files.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {task.submission.files.map((f, idx) => (
                         <a
@@ -521,13 +541,13 @@ export function InternTaskDetailModal({
                   <div>
                     <h4 className="text-xs sm:text-sm font-bold text-neutral-900 flex items-center gap-1.5">
                       <Sparkles className="h-4 w-4 text-neutral-900" />
-                      Submit Your Deliverable
+                      Submit Your 4 Deliverables
                     </h4>
                     <p className="text-[11px] text-neutral-500 mt-0.5">
-                      Upload your PPTX/PDF report and optional GitHub/demo link.
+                      Complete all 4 deliverables (GitHub, Live Prototype, Notes, and .PPT/.PPTX/.PDF).
                     </p>
                   </div>
-                  {submitSuccess && (
+                  {(submitSuccess || task.submission) && (
                     <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-800 flex items-center gap-1 shrink-0">
                       <Check className="h-3 w-3" />
                       Submitted!
@@ -537,7 +557,7 @@ export function InternTaskDetailModal({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
-                    Deliverable URL (GitHub / Figma / Demo)
+                    1. GitHub Repository Link <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
@@ -545,7 +565,7 @@ export function InternTaskDetailModal({
                       type="url"
                       value={link}
                       onChange={(e) => setLink(e.target.value)}
-                      placeholder="https://github.com/..."
+                      placeholder="https://github.com/username/project"
                       className="w-full rounded-lg border border-neutral-200 bg-neutral-50/50 py-2 pl-8 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:bg-white focus:outline-hidden"
                     />
                   </div>
@@ -553,7 +573,23 @@ export function InternTaskDetailModal({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
-                    Implementation Notes
+                    2. Live Working Prototype Link <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <ExternalLink className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+                    <input
+                      type="url"
+                      value={prototypeLink}
+                      onChange={(e) => setPrototypeLink(e.target.value)}
+                      placeholder="https://your-live-demo.vercel.app"
+                      className="w-full rounded-lg border border-neutral-200 bg-neutral-50/50 py-2 pl-8 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:bg-white focus:outline-hidden"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
+                    3. Detailed Implementation Notes <span className="text-rose-500">*</span>
                   </label>
                   <textarea
                     rows={3}
@@ -564,10 +600,10 @@ export function InternTaskDetailModal({
                   />
                 </div>
 
-                {/* Upload Deliverable File (PPTX / PDF Only) */}
+                {/* Upload Deliverable File (PPT / PPTX / PDF) */}
                 <div>
                   <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
-                    Presentation / Report (PPTX or PDF Only)
+                    4. Presentation / Report (.PPT, .PPTX, or .PDF) <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative flex flex-col items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 p-4 text-center hover:bg-neutral-100/70 transition-colors">
                     {uploadingFiles ? (
@@ -577,16 +613,16 @@ export function InternTaskDetailModal({
                     )}
                     <span className="text-[11px] text-neutral-600 font-medium">
                       {uploadingFiles ? (
-                        "Uploading to cloud storage..."
+                        "Compressing & uploading to cloud storage..."
                       ) : (
                         <>
-                          Drop PPTX / PDF here, or{" "}
+                          Drop PPT / PPTX / PDF here, or{" "}
                           <label className="text-neutral-900 hover:underline font-semibold cursor-pointer">
                             browse
                             <input
                               type="file"
                               multiple
-                              accept=".pptx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                              accept=".ppt,.pptx,.pdf,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
                               disabled={uploadingFiles}
                               className="hidden"
                               onChange={handleSubmissionFileUpload}
@@ -596,7 +632,7 @@ export function InternTaskDetailModal({
                       )}
                     </span>
                     <span className="text-[10px] text-neutral-400 mt-0.5">
-                      .PPTX and .PDF only &middot; Max 5 MB per file
+                      .PPT, .PPTX &amp; .PDF supported &middot; Auto-compressed &middot; Max 5 MB
                     </span>
                   </div>
 
@@ -639,14 +675,11 @@ export function InternTaskDetailModal({
                   <button
                     type="button"
                     onClick={() => setShowConfirmModal(true)}
-                    disabled={
-                      uploadingFiles ||
-                      (!notes.trim() && !link.trim() && uploadedFiles.length === 0)
-                    }
+                    disabled={uploadingFiles || !allFourDeliverablesReady}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    <span>Submit Work for Review</span>
+                    <span>{task.submission ? "Resubmit Deliverables" : "Submit Work"}</span>
                   </button>
                 </div>
               </div>
@@ -666,10 +699,10 @@ export function InternTaskDetailModal({
                 Confirm Work Submission?
               </h4>
               <p className="text-xs text-neutral-500 leading-relaxed">
-                This will submit your deliverables for{" "}
+                This will submit all 4 deliverables for{" "}
                 <strong className="text-neutral-800">{task.id}</strong> to your assigned mentor (
-                {task.feedback?.mentorName || "Gowthaman PR"}) and move the task to{" "}
-                <strong className="text-amber-800">&ldquo;Under Review&rdquo;</strong>.
+                {task.feedback?.mentorName || "Gowthaman PR"}) and mark the task as{" "}
+                <strong className="text-emerald-700">&ldquo;Completed&rdquo;</strong>.
               </p>
               <div className="pt-2 flex items-center justify-center gap-2">
                 <button

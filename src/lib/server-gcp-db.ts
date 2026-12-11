@@ -628,10 +628,10 @@ export async function handleGcpPresenceRequest(
       }
     }
 
-    // Prune stale sessions (> 3 minutes) and return active users (within 2 minutes)
-    await pool.query(`DELETE FROM public.live_presence WHERE last_seen < now() - interval '3 minutes'`);
+    // Prune stale sessions (> 5 minutes) and return active users (within 3 minutes)
+    await pool.query(`DELETE FROM public.live_presence WHERE last_seen < now() - interval '5 minutes'`);
     const res = await pool.query(
-      `SELECT payload FROM public.live_presence WHERE last_seen >= now() - interval '2 minutes' ORDER BY last_seen DESC LIMIT 500`
+      `SELECT payload FROM public.live_presence WHERE last_seen >= now() - interval '3 minutes' ORDER BY last_seen DESC LIMIT 500`
     );
     return jsonResponse({ users: res.rows.map((r) => r.payload) });
   } catch (err) {

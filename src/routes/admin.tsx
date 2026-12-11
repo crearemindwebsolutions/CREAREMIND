@@ -503,7 +503,7 @@ function AdminPage() {
       fetchUsersFromCloud().then((u) => setUsersList(u)).catch(() => {});
     };
 
-    const syncInterval = setInterval(syncUsersThrottled, 180000);
+    const syncInterval = setInterval(syncUsersThrottled, 300000);
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {

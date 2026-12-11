@@ -578,7 +578,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     let lastSyncAt = Date.now();
     const markActive = () => {
       const now = Date.now();
-      const shouldSync = now - lastSyncAt > 20 * 1000;
+      const shouldSync = now - lastSyncAt > 120 * 1000;
       lastInteractionAt = now;
       if (shouldSync && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
         lastSyncAt = now;
@@ -599,13 +599,13 @@ export function useInternStore(options?: UseInternStoreOptions) {
       }
     }
 
-    // Light 60-second fallback poll while tab is visible AND user was active recently
+    // Light 5-minute fallback poll while tab is visible AND user was active recently
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (Date.now() - lastInteractionAt > 5 * 60 * 1000) return;
       lastSyncAt = Date.now();
       refreshFromCloud(true);
-    }, 60000);
+    }, 300000);
     return () => {
       if (realtimeTimer) window.clearTimeout(realtimeTimer);
       window.removeEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
@@ -742,8 +742,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
     submissionData: {
       notes: string;
       link: string;
+      prototypeLink?: string;
       fileCount?: number;
-      files?: Array<{ name: string; url: string; size: string; type: "pptx" | "pdf" }>;
+      files?: Array<{ name: string; url: string; size: string; type: "ppt" | "pptx" | "pdf" }>;
     }
   ) => {
     if (isAdminReadOnlyPreview()) {
@@ -755,10 +756,11 @@ export function useInternStore(options?: UseInternStoreOptions) {
         if (t.id === taskId) {
           const updatedTask: InternTask = {
             ...t,
-            status: "Under Review" as const,
+            status: "Completed" as const,
             submission: {
               notes: submissionData.notes,
               link: submissionData.link,
+              prototypeLink: submissionData.prototypeLink?.trim() || undefined,
               submittedAt: new Date().toLocaleString("en-GB", {
                 day: "2-digit",
                 month: "short",

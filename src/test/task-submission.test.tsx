@@ -1,0 +1,213 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import JSZip from "jszip";
+import * as internCloudLib from "@/lib/intern-cloud";
+import { supabasePublic } from "@/lib/supabase-public";
+import { InternTaskDetailModal } from "@/components/intern/InternTaskDetailModal";
+import { AdminInternsView } from "@/components/admin/AdminInternsView";
+import type { InternTask } from "@/lib/intern-data";
+
+const BASE_TASK: InternTask = {
+  id: "TSK-101",
+  taskCode: "WEB-001",
+  title: "Build Client Analytics Dashboard",
+  project: "Creare Mind",
+  assignedDate: "10 Dec 2026",
+  dueDate: "13 Dec 2026",
+  priority: "Medium",
+  status: "In Progress",
+  description: "Build and deploy the analytics dashboard prototype.",
+  deliverables: [
+    "GitHub Repository Link",
+    "Live Working Prototype Link",
+    "Detailed Implementation Notes",
+    "PowerPoint Presentation (PPT/PPTX)",
+  ],
+  attachments: [],
+};
+
+describe("Task Submission, Compression & Admin Undo", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("supports .ppt, .pptx, and .pdf uploads and compresses .pptx to fewer bytes", async () => {
+    const uploadedSizes: number[] = [];
+    const uploadMock = vi.fn(async (_path: string, blob: Blob) => {
+      uploadedSizes.push(blob.size);
+      return { data: { path: _path }, error: null };
+    });
+    const getPublicUrlMock = vi.fn((path: string) => ({
+      data: { publicUrl: `https://storage.googleapis.com/crearemind-media-prod/${path}` },
+    }));
+
+    vi.spyOn(supabasePublic.storage, "from").mockReturnValue({
+      upload: uploadMock,
+      getPublicUrl: getPublicUrlMock,
+    } as any);
+
+    // Create an uncompressed (.STORE) PPTX zip so level-9 DEFLATE shrinks it
+    const zip = new JSZip();
+    zip.file("ppt/slides/slide1.xml", "<p:sld>" + "A".repeat(4000) + "</p:sld>");
+    const rawBuffer = await zip.generateAsync({
+      type: "uint8array",
+      compression: "STORE",
+    });
+    const pptxFile = new File([rawBuffer], "deck.pptx", {
+      type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+
+    const pptxRes = await internCloudLib.uploadSubmissionDocumentToStorage(pptxFile, "TSK-101");
+    expect(pptxRes.type).toBe("pptx");
+    expect(uploadedSizes[0]).toBeLessThan(pptxFile.size);
+
+    const pptFile = new File([new Uint8Array([1, 2, 3, 4])], "legacy.ppt", {
+      type: "application/vnd.ms-powerpoint",
+    });
+    const pptRes = await internCloudLib.uploadSubmissionDocumentToStorage(pptFile, "TSK-101");
+    expect(pptRes.type).toBe("ppt");
+
+    const pdfFile = new File([new Uint8Array([37, 80, 68, 70])], "report.pdf", {
+      type: "application/pdf",
+    });
+    const pdfRes = await internCloudLib.uploadSubmissionDocumentToStorage(pdfFile, "TSK-101");
+    expect(pdfRes.type).toBe("pdf");
+  });
+
+  it("requires all 4 deliverables in InternTaskDetailModal and shows Submitted Successfully", async () => {
+    vi.spyOn(internCloudLib, "uploadSubmissionDocumentToStorage").mockResolvedValue({
+      name: "final-deck.ppt",
+      url: "https://storage.googleapis.com/crearemind-media-prod/submissions/TSK-101/final-deck.ppt",
+      size: "120 KB",
+      type: "ppt",
+    });
+
+    const onSubmitWork = vi.fn();
+    const { container } = render(
+      <InternTaskDetailModal
+        task={BASE_TASK}
+        onClose={vi.fn()}
+        onUpdateStatus={vi.fn()}
+        submissionLocked={false}
+        onSubmitWork={onSubmitWork}
+      />
+    );
+
+    const submitBtn = screen.getByRole("button", { name: /Submit Work/i }) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+
+    fireEvent.change(screen.getByPlaceholderText("https://github.com/username/project"), {
+      target: { value: "https://github.com/crearemind/analytics" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("https://your-live-demo.vercel.app"), {
+      target: { value: "https://analytics-demo.vercel.app" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Summarize what you built and tested..."), {
+      target: { value: "Implemented all charts and API hooks." },
+    });
+
+    // Still disabled until the 4th deliverable (PPT/PPTX/PDF) is uploaded
+    expect(submitBtn.disabled).toBe(true);
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const pptFile = new File([new Uint8Array([1, 2, 3])], "final-deck.ppt", {
+      type: "application/vnd.ms-powerpoint",
+    });
+    fireEvent.change(fileInput, { target: { files: [pptFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByText("final-deck.ppt")).toBeTruthy();
+    });
+    expect(submitBtn.disabled).toBe(false);
+
+    fireEvent.click(submitBtn);
+    fireEvent.click(screen.getByRole("button", { name: /Yes, Submit Work/i }));
+
+    await waitFor(() => {
+      expect(onSubmitWork).toHaveBeenCalledWith("TSK-101", {
+        link: "https://github.com/crearemind/analytics",
+        prototypeLink: "https://analytics-demo.vercel.app",
+        notes: "Implemented all charts and API hooks.",
+        fileCount: 1,
+        files: [
+          {
+            name: "final-deck.ppt",
+            url: "https://storage.googleapis.com/crearemind-media-prod/submissions/TSK-101/final-deck.ppt",
+            size: "120 KB",
+            type: "ppt",
+          },
+        ],
+      });
+    });
+
+    expect(screen.getByText(/Submitted Successfully/i)).toBeTruthy();
+  });
+
+  it("lets admins view all 4 deliverables and Undo a task submission", async () => {
+    const submittedTask: internCloudLib.CloudInternTask = {
+      ...BASE_TASK,
+      assignedTo: "intern@example.com",
+      status: "Completed",
+      submission: {
+        link: "https://github.com/crearemind/analytics",
+        prototypeLink: "https://analytics-demo.vercel.app",
+        notes: "Completed all milestones",
+        submittedAt: "11 Dec 2026, 13:30",
+        fileCount: 1,
+        files: [
+          {
+            name: "presentation.pptx",
+            url: "https://storage.googleapis.com/crearemind-media-prod/submissions/TSK-101/presentation.pptx",
+            size: "420 KB",
+            type: "pptx",
+          },
+        ],
+      },
+    };
+
+    vi.spyOn(internCloudLib, "fetchInternWorkspaceSnapshot").mockResolvedValue({
+      tasks: [submittedTask],
+      projects: [],
+      schedule: [],
+      announcements: [],
+      announcementViews: {},
+      attendance: [],
+      resources: [],
+      leaveRequests: [],
+      activities: [],
+      profiles: {},
+      panelConfig: { ...internCloudLib.DEFAULT_INTERN_PANEL_CONFIG },
+    });
+    const saveSpy = vi
+      .spyOn(internCloudLib, "saveCloudInternTask")
+      .mockResolvedValue(true);
+
+    render(
+      <AdminInternsView
+        usersList={[]}
+        onUpdateUser={vi.fn()}
+        adminName="Gowthaman PR"
+        adminEmail="gowtham@crearemind.in"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Build Client Analytics Dashboard")).toBeTruthy();
+    });
+    expect(screen.getByText("presentation.pptx")).toBeTruthy();
+    expect(screen.getByText("Prototype")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Undo$/i }));
+
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "TSK-101",
+          status: "In Progress",
+          submission: undefined,
+        })
+      );
+    });
+  });
+});

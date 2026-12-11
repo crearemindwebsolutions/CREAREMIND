@@ -206,7 +206,7 @@ function ensureChannel(): RealtimeChannel | null {
   return ch;
 }
 
-const PRESENCE_TRACK_THROTTLE_MS = 30_000;
+const PRESENCE_TRACK_THROTTLE_MS = 60_000;
 let lastTrackedAt = 0;
 let lastTrackedIdentity = "";
 
@@ -303,7 +303,7 @@ export function trackLivePresence(input: {
         if (!currentPayload) return;
         if (Date.now() - lastUserActivityAt >= IDLE_TIMEOUT_MS) return;
         void sendGcpHeartbeat({ ...currentPayload, onlineAt: Date.now() });
-      }, 30_000);
+      }, 90_000);
     }
     return;
   }
@@ -329,8 +329,9 @@ export function subscribeLivePresence(listener: PresenceListener): () => void {
     void pollGcpPresence();
     if (!gcpPollTimer && typeof window !== "undefined") {
       gcpPollTimer = window.setInterval(() => {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
         if (listeners.size > 0) void pollGcpPresence();
-      }, 15_000);
+      }, 45_000);
     }
     listener(currentUsers);
     return () => {
