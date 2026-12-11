@@ -366,7 +366,7 @@ describe("Task Submission, Compression & Admin Undo", () => {
     await waitFor(() => {
       expect(screen.getByText("Total Tasks")).toBeTruthy();
     });
-    expect(screen.getByText("Submitted / Review")).toBeTruthy();
+    expect(screen.getAllByText("Under Review").length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: /Intern Roster/i }));
     expect(screen.getByText("Appointed Interns")).toBeTruthy();

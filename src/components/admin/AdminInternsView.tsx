@@ -1506,8 +1506,8 @@ export function AdminInternsView({
                   tone: "neutral",
                 },
                 {
-                  label: "Submitted / Review",
-                  value: tasks.filter((t) => Boolean(t.submission) || t.status === "Under Review").length,
+                  label: "Under Review",
+                  value: tasks.filter((t) => t.status === "Under Review").length,
                   tone: "amber",
                 },
                 {
