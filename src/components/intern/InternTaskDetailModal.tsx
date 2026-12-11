@@ -682,7 +682,7 @@ export function InternTaskDetailModal({
                       )}
                     </span>
                     <span className="text-[10px] text-neutral-400 mt-0.5">
-                      .PPT, .PPTX &amp; .PDF supported &middot; Auto-compressed &middot; Max 5 MB
+                      .PPT, .PPTX &amp; .PDF supported &middot; Max 4 MB
                     </span>
                   </div>
 

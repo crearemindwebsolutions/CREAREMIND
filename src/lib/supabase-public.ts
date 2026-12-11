@@ -218,12 +218,42 @@ export function createGcpClient() {
               form.append("cacheControl", `public, max-age=${sec}`);
             }
             form.append("file", file);
-            const res = await fetch(`${getApiBaseUrl()}/api/gcp-storage`, {
-              method: "POST",
-              body: form,
-            });
-            const json = await res.json();
-            return { data: json?.data ?? null, error: json?.error ?? null };
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 45_000);
+            try {
+              const res = await fetch(`${getApiBaseUrl()}/api/gcp-storage`, {
+                method: "POST",
+                body: form,
+                signal: controller.signal,
+              });
+              if (res.status === 413) {
+                return {
+                  data: null,
+                  error: { message: "File is too large for upload (max 4 MB). Please compress or export as PDF." },
+                };
+              }
+              const json = await res.json().catch(() => null);
+              if (!res.ok) {
+                return {
+                  data: null,
+                  error: json?.error || { message: `Upload failed (HTTP ${res.status})` },
+                };
+              }
+              return { data: json?.data ?? null, error: json?.error ?? null };
+            } catch (err: any) {
+              if (err?.name === "AbortError") {
+                return {
+                  data: null,
+                  error: { message: "Upload timed out after 45s. Please check your connection or use a smaller file." },
+                };
+              }
+              return {
+                data: null,
+                error: { message: err instanceof Error ? err.message : "Upload failed" },
+              };
+            } finally {
+              clearTimeout(timer);
+            }
           },
           getPublicUrl(path: string) {
             const clean = String(path).replace(/^\/+/, "");

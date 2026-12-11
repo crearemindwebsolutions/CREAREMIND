@@ -970,7 +970,7 @@ export async function fetchCloudTaskImage(imageId: string): Promise<CloudTaskIma
 }
 
 const INTERN_SUBMISSIONS_BUCKET = "intern-submissions";
-const MAX_SUBMISSION_FILE_BYTES = 5 * 1024 * 1024; // 5 MB max to keep storage lightweight
+const MAX_SUBMISSION_FILE_BYTES = 4 * 1024 * 1024; // 4 MB max (safely under Vercel 4.5 MB serverless limit)
 
 export interface UploadedSubmissionFile {
   name: string;
@@ -983,7 +983,9 @@ async function optimizeSubmissionFileForStorage(
   file: File,
   kind: "ppt" | "pptx" | "pdf"
 ): Promise<Blob> {
-  if (kind !== "pptx") return file;
+  // Skip slow client-side re-zipping for files already <= 3.5 MB (or non-pptx) so uploads stay instant;
+  // only re-compress larger .pptx files (> 3.5 MB) at level 6 to try fitting under the 4 MB limit.
+  if (kind !== "pptx" || file.size <= 3.5 * 1024 * 1024) return file;
   try {
     const jszipMod: any = await import("jszip");
     const JSZipCtor = jszipMod?.default || jszipMod;
@@ -1000,7 +1002,7 @@ async function optimizeSubmissionFileForStorage(
     const compressedBytes = await zip.generateAsync({
       type: "uint8array",
       compression: "DEFLATE",
-      compressionOptions: { level: 9 },
+      compressionOptions: { level: 6 },
     });
     if (compressedBytes.byteLength > 0 && compressedBytes.byteLength < file.size) {
       return new Blob([compressedBytes as unknown as BlobPart], {
@@ -1038,7 +1040,9 @@ export async function uploadSubmissionDocumentToStorage(
 
   if (optimizedBlob.size > MAX_SUBMISSION_FILE_BYTES) {
     const mb = (optimizedBlob.size / (1024 * 1024)).toFixed(1);
-    throw new Error(`"${file.name}" is ${mb} MB. Maximum allowed size is 5 MB.`);
+    throw new Error(
+      `"${file.name}" is ${mb} MB. Maximum allowed size is 4 MB (please compress slides or export as PDF).`
+    );
   }
 
   const safeTask = (taskId || "TASK").replace(/[^a-zA-Z0-9_-]/g, "_");

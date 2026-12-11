@@ -49,9 +49,9 @@ describe("Task Submission, Compression & Admin Undo", () => {
       getPublicUrl: getPublicUrlMock,
     } as any);
 
-    // Create an uncompressed (.STORE) PPTX zip so level-9 DEFLATE shrinks it
+    // Create an uncompressed (.STORE) PPTX > 3.5 MB so level-6 DEFLATE shrinks it under 4 MB
     const zip = new JSZip();
-    zip.file("ppt/slides/slide1.xml", "<p:sld>" + "A".repeat(4000) + "</p:sld>");
+    zip.file("ppt/slides/slide1.xml", "<p:sld>" + "A".repeat(3_750_000) + "</p:sld>");
     const rawBuffer = await zip.generateAsync({
       type: "uint8array",
       compression: "STORE",
