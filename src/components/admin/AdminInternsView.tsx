@@ -3411,31 +3411,46 @@ export function AdminInternsView({
 
       {/* MODAL: REVIEW & GRADE TASK */}
       {reviewingTask && (
-        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-neutral-900">Review &amp; Mentor Feedback</h3>
-              <button type="button" onClick={() => setReviewingTask(null)} className="text-neutral-400">
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl rounded-2xl bg-white border border-neutral-200 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-100 shrink-0">
+              <div>
+                <h3 className="text-base font-bold text-neutral-900">Review &amp; Mentor Feedback</h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  {reviewingTask.title} &bull; {getInternName(reviewingTask.assignedTo)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewingTask(null)}
+                className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 cursor-pointer"
+                aria-label="Close review modal"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="rounded-lg bg-neutral-50 border border-neutral-200 p-3 space-y-1 text-xs">
-              <p className="font-bold text-neutral-900">{reviewingTask.title}</p>
+
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 py-4 space-y-4">
+            <div className="rounded-lg bg-neutral-50 border border-neutral-200 p-4 space-y-2 text-xs">
+              <p className="font-bold text-neutral-900 text-sm">{reviewingTask.title}</p>
               <p className="text-neutral-500">Intern: {getInternName(reviewingTask.assignedTo)}</p>
               {reviewingTask.submission ? (
-                <div className="pt-1.5 border-t border-neutral-200 mt-1.5 space-y-2">
+                <div className="pt-2 border-t border-neutral-200 mt-2 space-y-2.5">
                   {reviewingTask.submission.notes && (
                     <div>
-                      <p className="font-semibold text-indigo-700">Submission Notes:</p>
-                      <p className="text-neutral-700">{reviewingTask.submission.notes}</p>
+                      <p className="font-semibold text-indigo-700 mb-1">Submission Notes:</p>
+                      <div className="rounded-md bg-white border border-neutral-200 p-3 text-neutral-700 whitespace-pre-line break-words max-h-60 overflow-y-auto leading-relaxed">
+                        {reviewingTask.submission.notes}
+                      </div>
                     </div>
                   )}
+                  <div className="flex flex-wrap gap-3">
                   {reviewingTask.submission.link && (
                     <a
                       href={sanitizeExternalUrl(reviewingTask.submission.link) || reviewingTask.submission.link}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-indigo-600 underline font-medium mr-3"
+                      className="inline-flex items-center gap-1 text-indigo-600 underline font-medium"
                     >
                       GitHub Repository Link <ExternalLink className="h-3 w-3" />
                     </a>
@@ -3450,6 +3465,7 @@ export function AdminInternsView({
                       Live Working Prototype Link <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
+                  </div>
                   {reviewingTask.submission.files && reviewingTask.submission.files.length > 0 && (
                     <div className="space-y-1">
                       <p className="font-semibold text-indigo-700">
@@ -3524,8 +3540,9 @@ export function AdminInternsView({
                 className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
               />
             </div>
+            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-4 border-t border-neutral-100 bg-neutral-50/50 shrink-0">
               {reviewingTask.submission ? (
                 <button
                   type="button"
