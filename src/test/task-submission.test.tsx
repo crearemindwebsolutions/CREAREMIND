@@ -210,4 +210,120 @@ describe("Task Submission, Compression & Admin Undo", () => {
       );
     });
   });
+
+  it("filters, sorts, selects, and bulk grades/completes selected intern tasks", async () => {
+    const t1: internCloudLib.CloudInternTask = {
+      ...BASE_TASK,
+      id: "TSK-201",
+      title: "Prompt Evaluator",
+      assignedTo: "zara@example.com",
+      domain: "Generative AI",
+      priority: "High",
+      status: "In Progress",
+    };
+    const t2: internCloudLib.CloudInternTask = {
+      ...BASE_TASK,
+      id: "TSK-202",
+      title: "RAG Pipeline",
+      assignedTo: "aarav@example.com",
+      domain: "Generative AI",
+      priority: "Medium",
+      status: "Under Review",
+      submission: {
+        link: "https://github.com/crearemind/rag",
+        prototypeLink: "https://rag-demo.vercel.app",
+        notes: "Done",
+        submittedAt: "11 Dec 2026",
+        fileCount: 1,
+      },
+    };
+    const t3: internCloudLib.CloudInternTask = {
+      ...BASE_TASK,
+      id: "TSK-203",
+      title: "Landing Page",
+      assignedTo: "rohan@example.com",
+      domain: "Web Development",
+      priority: "Low",
+      status: "In Progress",
+    };
+
+    vi.spyOn(internCloudLib, "fetchInternWorkspaceSnapshot").mockResolvedValue({
+      tasks: [t1, t2, t3],
+      projects: [],
+      schedule: [],
+      announcements: [],
+      announcementViews: {},
+      attendance: [],
+      resources: [],
+      leaveRequests: [],
+      activities: [],
+      profiles: {},
+      panelConfig: { ...internCloudLib.DEFAULT_INTERN_PANEL_CONFIG },
+    });
+    const saveSpy = vi
+      .spyOn(internCloudLib, "saveCloudInternTask")
+      .mockResolvedValue(true);
+
+    render(
+      <AdminInternsView
+        usersList={[]}
+        onUpdateUser={vi.fn()}
+        adminName="Gowthaman PR"
+        adminEmail="gowtham@crearemind.in"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Prompt Evaluator")).toBeTruthy();
+      expect(screen.getByText("RAG Pipeline")).toBeTruthy();
+      expect(screen.getByText("Landing Page")).toBeTruthy();
+    });
+
+    // Filter by Domain = Generative AI
+    fireEvent.change(screen.getByLabelText("Filter by Domain"), {
+      target: { value: "Generative AI" },
+    });
+    expect(screen.getByText("Prompt Evaluator")).toBeTruthy();
+    expect(screen.getByText("RAG Pipeline")).toBeTruthy();
+    expect(screen.queryByText("Landing Page")).toBeNull();
+
+    // Sort by Title A-Z
+    fireEvent.change(screen.getByLabelText("Sort Tasks"), {
+      target: { value: "title_az" },
+    });
+
+    // Select Filtered (2) -> Bulk Grade & Complete
+    fireEvent.click(screen.getByRole("button", { name: /Select Filtered \(2\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Bulk Grade & Complete \(2\)/i }));
+
+    fireEvent.click(screen.getByRole("button", { name: "4★" }));
+    fireEvent.change(screen.getByPlaceholderText("Great work! Approved."), {
+      target: { value: "Well tested GenAI deliverables!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Apply to 2 Intern\(s\)/i }));
+
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledTimes(2);
+      expect(saveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "TSK-201",
+          status: "Completed",
+          feedback: expect.objectContaining({
+            rating: 4,
+            comment: "Well tested GenAI deliverables!",
+          }),
+        })
+      );
+      expect(saveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "TSK-202",
+          status: "Completed",
+          feedback: expect.objectContaining({
+            rating: 4,
+            comment: "Well tested GenAI deliverables!",
+          }),
+        })
+      );
+    });
+  });
 });

@@ -248,6 +248,21 @@ export function AdminInternsView({
   const [taskSearch, setTaskSearch] = useState("");
   const [taskInternFilter, setTaskInternFilter] = useState("ALL");
   const [taskStatusFilter, setTaskStatusFilter] = useState("ALL");
+  const [taskDomainFilter, setTaskDomainFilter] = useState("ALL");
+  const [taskPriorityFilter, setTaskPriorityFilter] = useState("ALL");
+  const [taskSubmissionFilter, setTaskSubmissionFilter] = useState<
+    "ALL" | "SUBMITTED" | "NOT_SUBMITTED" | "GRADED" | "UNGRADED"
+  >("ALL");
+  const [taskSortBy, setTaskSortBy] = useState<
+    "newest" | "submitted_first" | "intern_az" | "intern_za" | "title_az" | "due_asc" | "priority_desc" | "status"
+  >("newest");
+  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+  const [showBulkGradeModal, setShowBulkGradeModal] = useState(false);
+  const [bulkGradeRating, setBulkGradeRating] = useState(5);
+  const [bulkGradeComment, setBulkGradeComment] = useState("");
+  const [bulkGradeStatus, setBulkGradeStatus] = useState<"Completed" | "Under Review" | "In Progress">("Completed");
+  const [isBulkGrading, setIsBulkGrading] = useState(false);
+  const [bulkGradeProgress, setBulkGradeProgress] = useState("");
 
   // Modals
   const [showTaskModal, setShowTaskModal] = useState(false);
@@ -878,6 +893,80 @@ export function AdminInternsView({
     }
   };
 
+  const handleBulkGradeSubmit = async () => {
+    const selectedSet = new Set(selectedTaskIds);
+    const targets = tasks.filter((t) => selectedSet.has(t.id));
+    if (targets.length === 0 || isBulkGrading) return;
+
+    setIsBulkGrading(true);
+    const dateLabel = new Date().toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+    const commentText =
+      bulkGradeComment.trim() ||
+      (bulkGradeStatus === "Completed"
+        ? "Great work! Approved."
+        : "Please address feedback and resubmit.");
+
+    try {
+      const updatedMap = new Map<string, CloudInternTask>();
+      const BATCH_SIZE = 15;
+      let syncedCount = 0;
+
+      for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+        const batch = targets.slice(i, i + BATCH_SIZE);
+        setBulkGradeProgress(
+          `Updating ${Math.min(i + batch.length, targets.length)}/${targets.length}...`
+        );
+        const results = await Promise.all(
+          batch.map(async (task) => {
+            const updated: CloudInternTask = {
+              ...task,
+              status: bulkGradeStatus,
+              feedback: {
+                mentorName: adminName,
+                rating: bulkGradeRating,
+                comment: commentText,
+                date: dateLabel,
+              },
+            };
+            const ok = await saveCloudInternTask(updated);
+            return { updated, ok };
+          })
+        );
+        for (const { updated, ok } of results) {
+          updatedMap.set(updated.id, updated);
+          if (ok) syncedCount++;
+        }
+      }
+
+      setTasks((prev) => prev.map((t) => updatedMap.get(t.id) || t));
+      setSelectedTaskIds([]);
+      setShowBulkGradeModal(false);
+      setBulkGradeComment("");
+      recordAdminLog(
+        adminEmail,
+        "Bulk Graded Tasks",
+        "Interns",
+        `Marked ${targets.length} task(s) as ${bulkGradeStatus} (${bulkGradeRating}/5)`
+      );
+      if (syncedCount === targets.length) {
+        toast.success(
+          `Updated ${targets.length} task(s) to ${bulkGradeStatus} with ${bulkGradeRating}★ grade!`
+        );
+      } else {
+        toast.warning(
+          `Updated ${targets.length} task(s) locally (${syncedCount}/${targets.length} synced to cloud).`
+        );
+      }
+    } finally {
+      setIsBulkGrading(false);
+      setBulkGradeProgress("");
+    }
+  };
+
   const handleDeleteTask = async (task: CloudInternTask) => {
     const remainingTasks = tasks.filter((t) => t.id !== task.id);
     setTasks(remainingTasks);
@@ -1113,19 +1202,84 @@ export function AdminInternsView({
     toast.success("Intern Workspace panel configuration saved!");
   };
 
-  const filteredTasks = tasks.filter((t) => {
-    if (taskInternFilter !== "ALL" && t.assignedTo !== taskInternFilter) return false;
-    if (taskStatusFilter !== "ALL" && t.status !== taskStatusFilter) return false;
-    if (taskSearch.trim()) {
-      const q = taskSearch.toLowerCase();
-      return (
-        t.title.toLowerCase().includes(q) ||
-        t.project.toLowerCase().includes(q) ||
-        t.assignedTo.toLowerCase().includes(q)
-      );
+  const taskDomainOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of tasks) {
+      if (t.domain?.trim()) set.add(t.domain.trim());
     }
-    return true;
-  });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [tasks]);
+
+  const filteredTasks = useMemo(() => {
+    const priorityRank: Record<string, number> = { High: 3, Medium: 2, Low: 1 };
+    const statusRank: Record<string, number> = {
+      "Under Review": 4,
+      "In Progress": 3,
+      "Not Started": 2,
+      Completed: 1,
+    };
+    const q = taskSearch.trim().toLowerCase();
+
+    const list = tasks.filter((t) => {
+      if (taskInternFilter !== "ALL" && t.assignedTo.toLowerCase() !== taskInternFilter) return false;
+      if (taskStatusFilter !== "ALL" && t.status !== taskStatusFilter) return false;
+      if (taskDomainFilter !== "ALL" && (t.domain || "").trim() !== taskDomainFilter) return false;
+      if (taskPriorityFilter !== "ALL" && t.priority !== taskPriorityFilter) return false;
+      if (taskSubmissionFilter === "SUBMITTED" && !t.submission) return false;
+      if (taskSubmissionFilter === "NOT_SUBMITTED" && Boolean(t.submission)) return false;
+      if (taskSubmissionFilter === "GRADED" && !t.feedback) return false;
+      if (taskSubmissionFilter === "UNGRADED" && Boolean(t.feedback)) return false;
+      if (q) {
+        const internName = getInternName(t.assignedTo).toLowerCase();
+        return (
+          t.title.toLowerCase().includes(q) ||
+          t.project.toLowerCase().includes(q) ||
+          t.assignedTo.toLowerCase().includes(q) ||
+          internName.includes(q) ||
+          (t.taskCode || "").toLowerCase().includes(q) ||
+          (t.domain || "").toLowerCase().includes(q) ||
+          t.id.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      switch (taskSortBy) {
+        case "submitted_first": {
+          const sa = a.submission ? 1 : 0;
+          const sb = b.submission ? 1 : 0;
+          if (sb !== sa) return sb - sa;
+          return (b.updatedAt || 0) - (a.updatedAt || 0);
+        }
+        case "intern_az":
+          return getInternName(a.assignedTo).localeCompare(getInternName(b.assignedTo));
+        case "intern_za":
+          return getInternName(b.assignedTo).localeCompare(getInternName(a.assignedTo));
+        case "title_az":
+          return a.title.localeCompare(b.title);
+        case "due_asc":
+          return (a.dueDate || "").localeCompare(b.dueDate || "");
+        case "priority_desc":
+          return (priorityRank[b.priority] || 0) - (priorityRank[a.priority] || 0);
+        case "status":
+          return (statusRank[b.status] || 0) - (statusRank[a.status] || 0);
+        case "newest":
+        default:
+          return (b.updatedAt || 0) - (a.updatedAt || 0);
+      }
+    });
+  }, [
+    tasks,
+    taskInternFilter,
+    taskStatusFilter,
+    taskDomainFilter,
+    taskPriorityFilter,
+    taskSubmissionFilter,
+    taskSearch,
+    taskSortBy,
+    interns,
+  ]);
 
   const domainCountByEmail = useMemo(() => {
     const counts = new Map<string, number>();
@@ -1364,58 +1518,202 @@ export function AdminInternsView({
       {/* SUBTAB 1: TASKS & REVIEWS */}
       {subTab === "tasks" && (
         <div className="space-y-4">
-          {/* Search & Filters */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
-              <input
-                type="text"
-                value={taskSearch}
-                onChange={(e) => setTaskSearch(e.target.value)}
-                placeholder="Search tasks by title, project, or intern email..."
-                className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
-              />
-            </div>
-            <select
-              value={taskInternFilter}
-              onChange={(e) => setTaskInternFilter(e.target.value)}
-              className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
-            >
-              <option value="ALL">All Interns</option>
-              {interns.map((i) => (
-                <option key={i.email} value={i.email.toLowerCase()}>
-                  {i.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={taskStatusFilter}
-              onChange={(e) => setTaskStatusFilter(e.target.value)}
-              className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="Not Started">Not Started</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Under Review">Under Review</option>
-              <option value="Completed">Completed</option>
-            </select>
-            {filteredTasks.length > 0 && (
-              <button
-                type="button"
-                onClick={handleBulkDeleteVisibleTasks}
-                disabled={isBulkDeletingTasks}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+          {/* Search, Filters & Sorting */}
+          <div className="space-y-2.5 rounded-xl border border-neutral-200 bg-neutral-50/70 p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-neutral-400" />
+                <input
+                  type="text"
+                  value={taskSearch}
+                  onChange={(e) => setTaskSearch(e.target.value)}
+                  placeholder="Search by title, task code, intern name, email, or domain..."
+                  className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+                />
+              </div>
+
+              <select
+                aria-label="Filter by Domain"
+                value={taskDomainFilter}
+                onChange={(e) => setTaskDomainFilter(e.target.value)}
+                className="rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-700"
               >
-                {isBulkDeletingTasks ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Trash2 className="h-3.5 w-3.5" />
+                <option value="ALL">Domain: All</option>
+                {taskDomainOptions.map((dom) => (
+                  <option key={dom} value={dom}>
+                    {dom}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by Status"
+                value={taskStatusFilter}
+                onChange={(e) => setTaskStatusFilter(e.target.value)}
+                className="rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-700"
+              >
+                <option value="ALL">Status: All</option>
+                <option value="Not Started">Not Started</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Under Review">Under Review</option>
+                <option value="Completed">Completed</option>
+              </select>
+
+              <select
+                aria-label="Filter by Priority"
+                value={taskPriorityFilter}
+                onChange={(e) => setTaskPriorityFilter(e.target.value)}
+                className="rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-700"
+              >
+                <option value="ALL">Priority: All</option>
+                <option value="High">High Priority</option>
+                <option value="Medium">Medium Priority</option>
+                <option value="Low">Low Priority</option>
+              </select>
+
+              <select
+                aria-label="Filter by Submission"
+                value={taskSubmissionFilter}
+                onChange={(e) =>
+                  setTaskSubmissionFilter(
+                    e.target.value as "ALL" | "SUBMITTED" | "NOT_SUBMITTED" | "GRADED" | "UNGRADED"
+                  )
+                }
+                className="rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-700"
+              >
+                <option value="ALL">Submission: All</option>
+                <option value="SUBMITTED">Submitted Only</option>
+                <option value="NOT_SUBMITTED">Not Submitted</option>
+                <option value="GRADED">Graded Only</option>
+                <option value="UNGRADED">Ungraded Only</option>
+              </select>
+
+              <select
+                aria-label="Filter by Intern"
+                value={taskInternFilter}
+                onChange={(e) => setTaskInternFilter(e.target.value)}
+                className="rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs text-neutral-700 max-w-[180px]"
+              >
+                <option value="ALL">Intern: All</option>
+                {interns.map((i) => (
+                  <option key={i.email} value={i.email.toLowerCase()}>
+                    {i.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Sort Tasks"
+                value={taskSortBy}
+                onChange={(e) => setTaskSortBy(e.target.value as typeof taskSortBy)}
+                className="rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs font-medium text-neutral-800"
+              >
+                <option value="newest">Sort: Latest Updated</option>
+                <option value="submitted_first">Sort: Submitted First</option>
+                <option value="intern_az">Sort: Intern Name (A–Z)</option>
+                <option value="intern_za">Sort: Intern Name (Z–A)</option>
+                <option value="title_az">Sort: Task Title (A–Z)</option>
+                <option value="due_asc">Sort: Due Date (Earliest)</option>
+                <option value="priority_desc">Sort: Priority (High → Low)</option>
+                <option value="status">Sort: Status</option>
+              </select>
+
+              {(taskSearch ||
+                taskDomainFilter !== "ALL" ||
+                taskStatusFilter !== "ALL" ||
+                taskPriorityFilter !== "ALL" ||
+                taskSubmissionFilter !== "ALL" ||
+                taskInternFilter !== "ALL" ||
+                taskSortBy !== "newest") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskSearch("");
+                    setTaskDomainFilter("ALL");
+                    setTaskStatusFilter("ALL");
+                    setTaskPriorityFilter("ALL");
+                    setTaskSubmissionFilter("ALL");
+                    setTaskInternFilter("ALL");
+                    setTaskSortBy("newest");
+                  }}
+                  className="rounded-lg border border-neutral-200 bg-white px-2.5 py-2 text-xs font-medium text-neutral-600 hover:bg-neutral-100 cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            {/* Bulk Selection & Actions Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200/80 pt-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-semibold text-neutral-700">
+                  Showing {filteredTasks.length} of {tasks.length}
+                </span>
+                {selectedTaskIds.length > 0 && (
+                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
+                    {selectedTaskIds.length} selected
+                  </span>
                 )}
-                {isBulkDeletingTasks
-                  ? "Deleting..."
-                  : `Delete Visible (${filteredTasks.length})`}
-              </button>
-            )}
+                {filteredTasks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const visibleIds = filteredTasks.map((t) => t.id);
+                      setSelectedTaskIds((prev) =>
+                        Array.from(new Set([...prev, ...visibleIds]))
+                      );
+                    }}
+                    className="rounded-md border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-neutral-800 hover:bg-neutral-100 cursor-pointer"
+                  >
+                    Select Filtered ({filteredTasks.length})
+                  </button>
+                )}
+                {selectedTaskIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTaskIds([])}
+                    className="rounded-md border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-600 hover:bg-neutral-100 cursor-pointer"
+                  >
+                    Clear Selection
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedTaskIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkGradeRating(5);
+                      setBulkGradeStatus("Completed");
+                      setBulkGradeComment("");
+                      setShowBulkGradeModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 shadow-xs cursor-pointer"
+                  >
+                    <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+                    Bulk Grade &amp; Complete ({selectedTaskIds.length})
+                  </button>
+                )}
+                {filteredTasks.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDeleteVisibleTasks}
+                    disabled={isBulkDeletingTasks}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isBulkDeletingTasks ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                    {isBulkDeletingTasks
+                      ? "Deleting..."
+                      : `Delete Visible (${filteredTasks.length})`}
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Task List */}
@@ -1429,11 +1727,31 @@ export function AdminInternsView({
             </div>
           ) : (
             <div className="space-y-2.5">
-              {filteredTasks.map((task) => (
+              {filteredTasks.map((task) => {
+                const isSelected = selectedTaskIds.includes(task.id);
+                return (
                 <div
                   key={task.id}
-                  className="rounded-xl border border-neutral-200 bg-white p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:border-neutral-300 transition-colors"
+                  className={`rounded-xl border p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors ${
+                    isSelected
+                      ? "border-emerald-400 bg-emerald-50/25"
+                      : "border-neutral-200 bg-white hover:border-neutral-300"
+                  }`}
                 >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select task ${task.title}`}
+                      checked={isSelected}
+                      onChange={(e) => {
+                        setSelectedTaskIds((prev) =>
+                          e.target.checked
+                            ? Array.from(new Set([...prev, task.id]))
+                            : prev.filter((id) => id !== task.id)
+                        );
+                      }}
+                      className="mt-1 h-4 w-4 rounded border-neutral-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                    />
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[10px] font-semibold text-neutral-400">{task.id}</span>
@@ -1531,6 +1849,7 @@ export function AdminInternsView({
                       </p>
                     )}
                   </div>
+                  </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {task.submission && (
@@ -1565,7 +1884,8 @@ export function AdminInternsView({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -2830,6 +3150,101 @@ export function AdminInternsView({
         </div>
       )}
 
+      {/* MODAL: BULK GRADE & COMPLETE */}
+      {showBulkGradeModal && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-neutral-900">
+                  Bulk Grade &amp; Mark Status
+                </h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Applying to <strong>{selectedTaskIds.length}</strong> selected intern task(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isBulkGrading && setShowBulkGradeModal(false)}
+                className="text-neutral-400 hover:text-neutral-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-neutral-700">Set Status</label>
+              <select
+                value={bulkGradeStatus}
+                onChange={(e) =>
+                  setBulkGradeStatus(e.target.value as "Completed" | "Under Review" | "In Progress")
+                }
+                className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-neutral-900"
+              >
+                <option value="Completed">Completed (Recommended)</option>
+                <option value="Under Review">Under Review</option>
+                <option value="In Progress">In Progress</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-neutral-700">Rating (1–5 Stars)</label>
+              <div className="flex gap-1.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setBulkGradeRating(n)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold border cursor-pointer ${
+                      bulkGradeRating >= n
+                        ? "bg-amber-50 border-amber-300 text-amber-700"
+                        : "bg-white border-neutral-200 text-neutral-400"
+                    }`}
+                  >
+                    {n}★
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-neutral-700">
+                Mentor Feedback (applied to all selected)
+              </label>
+              <textarea
+                rows={3}
+                value={bulkGradeComment}
+                onChange={(e) => setBulkGradeComment(e.target.value)}
+                placeholder="Great work! Approved."
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isBulkGrading}
+                onClick={() => setShowBulkGradeModal(false)}
+                className="rounded-lg border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isBulkGrading || selectedTaskIds.length === 0}
+                onClick={handleBulkGradeSubmit}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+              >
+                {isBulkGrading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {isBulkGrading
+                  ? bulkGradeProgress || "Updating..."
+                  : `Apply to ${selectedTaskIds.length} Intern(s)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: REVIEW & GRADE TASK */}
       {reviewingTask && (
         <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-xs grid place-items-center p-4">
@@ -3094,7 +3509,7 @@ export function AdminInternsView({
                 <option value="Discussion">Discussion</option>
               </select>
               <select value={schedTarget} onChange={(e) => setSchedTarget(e.target.value)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
-                <option value="ALL">All Interns</option>
+                <option value="ALL">Intern: All</option>
                 {interns.map((i) => <option key={i.email} value={i.email.toLowerCase()}>{i.name}</option>)}
               </select>
             </div>
