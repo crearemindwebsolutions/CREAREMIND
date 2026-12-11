@@ -432,7 +432,7 @@ export async function handleSendTaskRejectionRequest(
           </p>
           ${
             safeReason
-              ? `<p style="margin:0 0 16px;padding:12px 14px;border-left:3px solid #8B122B;background-color:#191d27;border-radius:6px;font-size:13.5px;color:#e5e7eb;"><strong>Reviewer Note:</strong> ${safeReason}</p>`
+              ? `<p style="margin:0 0 16px;padding:12px 14px;border-left:3px solid #8B122B;background-color:#191d27;border-radius:6px;font-size:13.5px;color:#e5e7eb;"><strong>Remarks:</strong> ${safeReason}</p>`
               : ""
           }
           <p style="margin:0 0 16px;">

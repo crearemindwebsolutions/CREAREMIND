@@ -207,6 +207,13 @@ describe("Task Submission, Compression & Admin Undo", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^Undo$/i }));
 
+    expect(screen.getByText(/Undo Submission & Reject/i)).toBeTruthy();
+    fireEvent.change(
+      screen.getByPlaceholderText("Enter rejection remarks for the intern email..."),
+      { target: { value: "Live prototype link returned 404" } }
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Undo & Send Email/i }));
+
     await waitFor(() => {
       expect(saveSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -220,6 +227,7 @@ describe("Task Submission, Compression & Admin Undo", () => {
           internEmail: "intern@example.com",
           taskId: "TSK-101",
           taskTitle: "Build Client Analytics Dashboard",
+          reason: "Live prototype link returned 404",
         })
       );
     });

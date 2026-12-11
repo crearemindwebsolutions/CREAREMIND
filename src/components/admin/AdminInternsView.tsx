@@ -264,6 +264,9 @@ export function AdminInternsView({
   const [bulkGradeStatus, setBulkGradeStatus] = useState<"Completed" | "Under Review" | "In Progress">("Completed");
   const [isBulkGrading, setIsBulkGrading] = useState(false);
   const [bulkGradeProgress, setBulkGradeProgress] = useState("");
+  const [undoingTask, setUndoingTask] = useState<CloudInternTask | null>(null);
+  const [undoRemarks, setUndoRemarks] = useState("");
+  const [isUndoingSubmission, setIsUndoingSubmission] = useState(false);
 
   // Modals
   const [showTaskModal, setShowTaskModal] = useState(false);
@@ -884,45 +887,63 @@ export function AdminInternsView({
     toast.success(`Task marked as ${newStatus} with ${reviewRating}★ feedback!`);
   };
 
-  const handleUndoSubmission = async (task: CloudInternTask) => {
-    const reasonNote = reviewingTask?.id === task.id ? reviewComment.trim() : "";
-    const updated: CloudInternTask = {
-      ...task,
-      status: "In Progress",
-      submission: undefined,
-      feedback: undefined,
-    };
-    const ok = await saveCloudInternTask(updated);
-    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-    if (reviewingTask?.id === updated.id) {
-      setReviewingTask(null);
-      setReviewComment("");
-    }
-    recordAdminLog(
-      adminEmail,
-      "Undid Task Submission",
-      "Interns",
-      `Reset submission for ${updated.id} (${updated.assignedTo})`
-    );
-    const mailResult = await sendTaskRejectionEmailToIntern({
-      internEmail: updated.assignedTo,
-      internName: getInternName(updated.assignedTo),
-      taskId: updated.id,
-      taskCode: updated.taskCode,
-      taskTitle: updated.title,
-      reason: reasonNote || undefined,
-    }).catch(() => ({ sent: false, reason: "Email request failed" }));
+  const openUndoSubmissionModal = (task: CloudInternTask) => {
+    setUndoingTask(task);
+    setUndoRemarks(reviewingTask?.id === task.id ? reviewComment.trim() : "");
+  };
 
-    if (ok && mailResult.sent) {
-      toast.success(
-        `Submission undone for ${updated.id} & rejection email sent to ${updated.assignedTo}.`
+  const handleConfirmUndoSubmission = async () => {
+    if (!undoingTask || isUndoingSubmission) return;
+    const remarksText = undoRemarks.trim();
+    if (!remarksText) {
+      toast.error("Please enter remarks explaining why the submission is rejected.");
+      return;
+    }
+
+    setIsUndoingSubmission(true);
+    try {
+      const updated: CloudInternTask = {
+        ...undoingTask,
+        status: "In Progress",
+        submission: undefined,
+        feedback: undefined,
+      };
+      const ok = await saveCloudInternTask(updated);
+      setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      if (reviewingTask?.id === updated.id) {
+        setReviewingTask(null);
+        setReviewComment("");
+      }
+      setUndoingTask(null);
+      setUndoRemarks("");
+      recordAdminLog(
+        adminEmail,
+        "Undid Task Submission",
+        "Interns",
+        `Reset submission for ${updated.id} (${updated.assignedTo}) — Remarks: ${remarksText}`
       );
-    } else if (ok) {
-      toast.success(
-        `Submission undone for ${updated.id}. (${mailResult.reason || "Email skipped"})`
-      );
-    } else {
-      toast.warning(`Submission undone locally for ${updated.id} (cloud sync pending).`);
+      const mailResult = await sendTaskRejectionEmailToIntern({
+        internEmail: updated.assignedTo,
+        internName: getInternName(updated.assignedTo),
+        taskId: updated.id,
+        taskCode: updated.taskCode,
+        taskTitle: updated.title,
+        reason: remarksText,
+      }).catch(() => ({ sent: false, reason: "Email request failed" }));
+
+      if (ok && mailResult.sent) {
+        toast.success(
+          `Submission undone for ${updated.id} & rejection email with remarks sent to ${updated.assignedTo}.`
+        );
+      } else if (ok) {
+        toast.success(
+          `Submission undone for ${updated.id}. (${mailResult.reason || "Email skipped"})`
+        );
+      } else {
+        toast.warning(`Submission undone locally for ${updated.id} (cloud sync pending).`);
+      }
+    } finally {
+      setIsUndoingSubmission(false);
     }
   };
 
@@ -2043,7 +2064,7 @@ export function AdminInternsView({
                     {task.submission && (
                       <button
                         type="button"
-                        onClick={() => handleUndoSubmission(task)}
+                        onClick={() => openUndoSubmissionModal(task)}
                         className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
                         title="Undo intern submission and reset task to In Progress"
                       >
@@ -3577,7 +3598,7 @@ export function AdminInternsView({
               {reviewingTask.submission ? (
                 <button
                   type="button"
-                  onClick={() => handleUndoSubmission(reviewingTask)}
+                  onClick={() => openUndoSubmissionModal(reviewingTask)}
                   className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
                 >
                   Undo Submission
@@ -3601,6 +3622,82 @@ export function AdminInternsView({
                   Approve &amp; Complete
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: UNDO SUBMISSION & REMARKS */}
+      {undoingTask && (
+        <div className="fixed inset-0 z-50 bg-neutral-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white border border-neutral-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-neutral-900">
+                  Undo Submission &amp; Reject
+                </h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  {undoingTask.title} &bull; {getInternName(undoingTask.assignedTo)}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isUndoingSubmission}
+                onClick={() => setUndoingTask(null)}
+                className="rounded-lg p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-neutral-800">
+                Remarks (sent to {undoingTask.assignedTo}) <span className="text-rose-500">*</span>
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  "Live prototype link not working",
+                  "GitHub repository link is inaccessible or incomplete",
+                  "Presentation (PPT/PPTX/PDF) needs more detail",
+                  "Incomplete deliverables — please fix and resubmit",
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setUndoRemarks(preset)}
+                    className="rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[10.5px] font-medium text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={3}
+                value={undoRemarks}
+                onChange={(e) => setUndoRemarks(e.target.value)}
+                placeholder="Enter rejection remarks for the intern email..."
+                className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isUndoingSubmission}
+                onClick={() => setUndoingTask(null)}
+                className="rounded-lg border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isUndoingSubmission || !undoRemarks.trim()}
+                onClick={handleConfirmUndoSubmission}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
+              >
+                {isUndoingSubmission && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {isUndoingSubmission ? "Sending..." : "Confirm Undo & Send Email"}
+              </button>
             </div>
           </div>
         </div>
