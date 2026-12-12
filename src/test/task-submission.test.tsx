@@ -113,6 +113,10 @@ describe("Task Submission, Compression & Admin Undo", () => {
     expect(submitBtn.disabled).toBe(true);
 
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const filePickerClick = vi.spyOn(fileInput, "click");
+    fireEvent.click(screen.getByRole("button", { name: "Choose presentation or report file" }));
+    expect(filePickerClick).toHaveBeenCalledOnce();
+
     const pptFile = new File([new Uint8Array([1, 2, 3])], "final-deck.ppt", {
       type: "application/vnd.ms-powerpoint",
     });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   X,
   Clock,
@@ -190,6 +190,7 @@ export function InternTaskDetailModal({
   const [uploadedFiles, setUploadedFiles] = useState<SubmittedDeliverableFile[]>(
     task.submission?.files || []
   );
+  const submissionFileInputRef = useRef<HTMLInputElement>(null);
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -655,35 +656,39 @@ export function InternTaskDetailModal({
                   <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
                     4. Presentation / Report (.PPT, .PPTX, or .PDF) <span className="text-rose-500">*</span>
                   </label>
-                  <div className="relative flex flex-col items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 p-4 text-center hover:bg-neutral-100/70 transition-colors">
-                    {uploadingFiles ? (
-                      <Loader2 className="h-5 w-5 text-neutral-700 mb-1 animate-spin" />
-                    ) : (
-                      <Upload className="h-5 w-5 text-neutral-400 mb-1" />
-                    )}
-                    <span className="text-[11px] text-neutral-600 font-medium">
+                  <div>
+                    <input
+                      ref={submissionFileInputRef}
+                      type="file"
+                      multiple
+                      accept=".ppt,.pptx,.pdf,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                      disabled={uploadingFiles}
+                      className="hidden"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      onChange={handleSubmissionFileUpload}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Choose presentation or report file"
+                      onClick={() => submissionFileInputRef.current?.click()}
+                      disabled={uploadingFiles}
+                      className="relative flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 p-4 text-center transition-colors hover:bg-neutral-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 active:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
+                    >
                       {uploadingFiles ? (
-                        "Compressing & uploading to cloud storage..."
+                        <Loader2 className="h-5 w-5 text-neutral-700 mb-1 animate-spin" aria-hidden="true" />
                       ) : (
-                        <>
-                          Drop PPT / PPTX / PDF here, or{" "}
-                          <label className="text-neutral-900 hover:underline font-semibold cursor-pointer">
-                            browse
-                            <input
-                              type="file"
-                              multiple
-                              accept=".ppt,.pptx,.pdf,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                              disabled={uploadingFiles}
-                              className="hidden"
-                              onChange={handleSubmissionFileUpload}
-                            />
-                          </label>
-                        </>
+                        <Upload className="h-5 w-5 text-neutral-400 mb-1" aria-hidden="true" />
                       )}
-                    </span>
-                    <span className="text-[10px] text-neutral-400 mt-0.5">
-                      .PPT, .PPTX &amp; .PDF supported &middot; Max 4 MB
-                    </span>
+                      <span className="text-[11px] text-neutral-600 font-medium">
+                        {uploadingFiles
+                          ? "Compressing & uploading to cloud storage..."
+                          : "Click anywhere to choose a PPT / PPTX / PDF file"}
+                      </span>
+                      <span className="text-[10px] text-neutral-400 mt-0.5">
+                        .PPT, .PPTX &amp; .PDF supported &middot; Max 4 MB
+                      </span>
+                    </button>
                   </div>
 
                   {uploadedFiles.length > 0 && (
