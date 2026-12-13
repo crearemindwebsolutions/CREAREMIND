@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/input-otp";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
 
-const AUTH_HERO_IMAGE = "/auth-hero.avif";
+const AUTH_HERO_IMAGE = "/auth-hero-clean.webp";
 
 const GoogleColorIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 48 48" aria-hidden="true">
