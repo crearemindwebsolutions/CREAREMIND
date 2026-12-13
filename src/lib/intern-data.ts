@@ -333,6 +333,8 @@ export interface InternTask {
   description: string;
   deliverables: string[];
   attachments: { name: string; size: string; type: string }[];
+  /** A one-time exception set by an admin for this assignment only. */
+  resubmissionUnlocked?: boolean;
   submission?: {
     notes: string;
     link: string;

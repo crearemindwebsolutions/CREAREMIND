@@ -560,7 +560,7 @@ export function InternTaskDetailModal({
                     </div>
                   </div>
                 </div>
-              ) : submissionLocked ? (
+              ) : (submissionLocked && !(task.status === "In Progress" && task.resubmissionUnlocked && !task.submission)) ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5 space-y-3 shadow-2xs">
                   <div className="flex items-start gap-3">
                     <div className="grid h-9 w-9 place-items-center rounded-lg bg-amber-100 text-amber-800 shrink-0">

@@ -893,10 +893,10 @@ export function AdminInternsView({
     setUndoRemarks(reviewingTask?.id === task.id ? reviewComment.trim() : "");
   };
 
-  const handleConfirmUndoSubmission = async () => {
+  const handleConfirmUndoSubmission = async (sendRejection: boolean) => {
     if (!undoingTask || isUndoingSubmission) return;
     const remarksText = undoRemarks.trim();
-    if (!remarksText) {
+    if (sendRejection && !remarksText) {
       toast.error("Please enter remarks explaining why the submission is rejected.");
       return;
     }
@@ -908,8 +908,13 @@ export function AdminInternsView({
         status: "In Progress",
         submission: undefined,
         feedback: undefined,
+        resubmissionUnlocked: sendRejection ? undefined : true,
       };
       const ok = await saveCloudInternTask(updated);
+      if (!ok) {
+        toast.error("The portal could not save the reset. No email was sent.");
+        return;
+      }
       setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
       if (reviewingTask?.id === updated.id) {
         setReviewingTask(null);
@@ -917,6 +922,12 @@ export function AdminInternsView({
       }
       setUndoingTask(null);
       setUndoRemarks("");
+      if (!sendRejection) {
+        recordAdminLog(adminEmail, "Reopened Task Submission", "Interns",
+          `Reset submission for ${updated.id} (${updated.assignedTo}) without email.`);
+        toast.success(`Submission reopened for ${updated.id}. No email was sent.`);
+        return;
+      }
       recordAdminLog(
         adminEmail,
         "Undid Task Submission",
@@ -3642,6 +3653,7 @@ export function AdminInternsView({
                 <p className="text-xs text-neutral-500 mt-0.5">
                   {undoingTask.title} &bull; {getInternName(undoingTask.assignedTo)}
                 </p>
+                <p className="text-xs text-neutral-500">{undoingTask.id} &bull; {undoingTask.assignedTo}</p>
               </div>
               <button
                 type="button"
@@ -3683,7 +3695,11 @@ export function AdminInternsView({
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-1">
+            <p className="text-xs text-neutral-600">
+              Both options clear this task’s current submission and grade and return it to In Progress.
+              Choose Reopen (No Email) when the intern requested a resubmission.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
               <button
                 type="button"
                 disabled={isUndoingSubmission}
@@ -3694,12 +3710,20 @@ export function AdminInternsView({
               </button>
               <button
                 type="button"
+                disabled={isUndoingSubmission}
+                onClick={() => void handleConfirmUndoSubmission(false)}
+                className="rounded-lg border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-50 cursor-pointer"
+              >
+                Reopen (No Email)
+              </button>
+              <button
+                type="button"
                 disabled={isUndoingSubmission || !undoRemarks.trim()}
-                onClick={handleConfirmUndoSubmission}
+                onClick={() => void handleConfirmUndoSubmission(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
               >
                 {isUndoingSubmission && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {isUndoingSubmission ? "Sending..." : "Confirm Undo & Send Email"}
+                {isUndoingSubmission ? "Saving..." : "Confirm Undo & Send Email"}
               </button>
             </div>
           </div>

@@ -150,91 +150,123 @@ describe("Task Submission, Compression & Admin Undo", () => {
     expect(screen.getByText(/Submitted Successfully • Under Review/i)).toBeTruthy();
   });
 
-  it("lets admins view all 4 deliverables and Undo a task submission", async () => {
-    const submittedTask: internCloudLib.CloudInternTask = {
-      ...BASE_TASK,
-      assignedTo: "intern@example.com",
-      status: "Completed",
-      submission: {
-        link: "https://github.com/crearemind/analytics",
-        prototypeLink: "https://analytics-demo.vercel.app",
-        notes: "Completed all milestones",
-        submittedAt: "11 Dec 2026, 13:30",
-        fileCount: 1,
-        files: [
-          {
-            name: "presentation.pptx",
-            url: "https://storage.googleapis.com/crearemind-media-prod/submissions/TSK-101/presentation.pptx",
-            size: "420 KB",
-            type: "pptx",
-          },
-        ],
-      },
-    };
+  it.each(["reject", "reopen", "save-fails"] as const)(
+    "handles %s for a previously graded submission without affecting other tasks",
+    async (mode) => {
+      const submittedTask: internCloudLib.CloudInternTask = {
+        ...BASE_TASK,
+        assignedTo: "intern@example.com",
+        status: "Completed",
+        feedback: { mentorName: "Mentor", rating: 5, comment: "Previous feedback", date: "11 Dec 2026" },
+        submission: {
+          link: "https://github.com/crearemind/analytics",
+          prototypeLink: "https://analytics-demo.vercel.app",
+          notes: "Completed all milestones",
+          submittedAt: "11 Dec 2026, 13:30",
+          fileCount: 1,
+          files: [
+            {
+              name: "presentation.pptx",
+              url: "https://storage.googleapis.com/crearemind-media-prod/submissions/TSK-101/presentation.pptx",
+              size: "420 KB",
+              type: "pptx",
+            },
+          ],
+        },
+      };
 
-    vi.spyOn(internCloudLib, "fetchInternWorkspaceSnapshot").mockResolvedValue({
-      tasks: [submittedTask],
-      projects: [],
-      schedule: [],
-      announcements: [],
-      announcementViews: {},
-      attendance: [],
-      resources: [],
-      leaveRequests: [],
-      activities: [],
-      profiles: {},
-      panelConfig: { ...internCloudLib.DEFAULT_INTERN_PANEL_CONFIG },
-    });
-    const saveSpy = vi
-      .spyOn(internCloudLib, "saveCloudInternTask")
-      .mockResolvedValue(true);
-    const emailSpy = vi
-      .spyOn(internCloudLib, "sendTaskRejectionEmailToIntern")
-      .mockResolvedValue({ sent: true });
+      vi.spyOn(internCloudLib, "fetchInternWorkspaceSnapshot").mockResolvedValue({
+        tasks: [submittedTask, { ...BASE_TASK, id: "TSK-OTHER", assignedTo: "other@example.com", title: "Other assignment" }],
+        projects: [],
+        schedule: [],
+        announcements: [],
+        announcementViews: {},
+        attendance: [],
+        resources: [],
+        leaveRequests: [],
+        activities: [],
+        profiles: {},
+        panelConfig: { ...internCloudLib.DEFAULT_INTERN_PANEL_CONFIG },
+      });
+      const saveSpy = vi
+        .spyOn(internCloudLib, "saveCloudInternTask")
+        .mockResolvedValue(true);
+      if (mode === "save-fails") saveSpy.mockResolvedValue(false);
+      const emailSpy = vi
+        .spyOn(internCloudLib, "sendTaskRejectionEmailToIntern")
+        .mockResolvedValue({ sent: true });
 
-    render(
-      <AdminInternsView
-        usersList={[]}
-        onUpdateUser={vi.fn()}
-        adminName="Gowthaman PR"
-        adminEmail="gowtham@crearemind.in"
-      />
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText("Build Client Analytics Dashboard")).toBeTruthy();
-    });
-    expect(screen.getByText("presentation.pptx")).toBeTruthy();
-    expect(screen.getByText("Prototype")).toBeTruthy();
-    expect(screen.getByText("Approved")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Review \/ Grade/i })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /^Undo$/i }));
-
-    expect(screen.getByText(/Undo Submission & Reject/i)).toBeTruthy();
-    fireEvent.change(
-      screen.getByPlaceholderText("Enter rejection remarks for the intern email..."),
-      { target: { value: "Live prototype link returned 404" } }
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Confirm Undo & Send Email/i }));
-
-    await waitFor(() => {
-      expect(saveSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: "TSK-101",
-          status: "In Progress",
-          submission: undefined,
-        })
+      render(
+        <AdminInternsView
+          usersList={[]}
+          onUpdateUser={vi.fn()}
+          adminName="Gowthaman PR"
+          adminEmail="gowtham@crearemind.in"
+        />
       );
-      expect(emailSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
+
+      await waitFor(() => {
+        expect(screen.getByText("Build Client Analytics Dashboard")).toBeTruthy();
+      });
+      expect(screen.getByText("presentation.pptx")).toBeTruthy();
+      expect(screen.getByText("Prototype")).toBeTruthy();
+      expect(screen.getByText("Approved")).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: /Review \/ Grade/i })).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole("button", { name: /^Undo$/i }));
+
+      expect(screen.getByText(/Undo Submission & Reject/i)).toBeTruthy();
+      if (mode !== "reopen") {
+        fireEvent.change(
+          screen.getByPlaceholderText("Enter rejection remarks for the intern email..."),
+          { target: { value: "Live prototype link returned 404" } }
+        );
+        fireEvent.click(screen.getByRole("button", { name: /Confirm Undo & Send Email/i }));
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Reopen (No Email)" }));
+      }
+
+      await waitFor(() => {
+        expect(saveSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: "TSK-101",
+            status: "In Progress",
+            submission: undefined,
+            feedback: undefined,
+            resubmissionUnlocked: mode === "reopen" ? true : undefined,
+          })
+        );
+      });
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+      if (mode === "reopen") {
+        await waitFor(() => expect(screen.queryByText("Approved")).toBeNull());
+        expect(screen.queryByText("presentation.pptx")).toBeNull();
+        expect(emailSpy).not.toHaveBeenCalled();
+      } else if (mode === "save-fails") {
+        await waitFor(() => expect(screen.getByRole("button", { name: /Confirm Undo & Send Email/i })).toBeTruthy());
+        expect(screen.getByText("presentation.pptx")).toBeTruthy();
+        expect(emailSpy).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() => expect(emailSpy).toHaveBeenCalledWith(expect.objectContaining({
           internEmail: "intern@example.com",
           taskId: "TSK-101",
           taskTitle: "Build Client Analytics Dashboard",
           reason: "Live prototype link returned 404",
-        })
-      );
-    });
+        })));
+      }
+      expect(screen.getByText("Other assignment")).toBeTruthy();
+    }
+  );
+
+  it("opens the four-deliverable form for the reopened assignment only while submissions are globally locked", () => {
+    const props = { onClose: vi.fn(), onUpdateStatus: vi.fn(), onSubmitWork: vi.fn(), submissionLocked: true };
+    const { rerender } = render(<InternTaskDetailModal {...props} task={BASE_TASK} />);
+    expect(screen.getByText("Submissions Locked")).toBeTruthy();
+    rerender(<InternTaskDetailModal {...props} task={{ ...BASE_TASK, resubmissionUnlocked: true }} />);
+    expect(screen.getByText("Submit Your 4 Deliverables")).toBeTruthy();
+    expect(screen.getAllByRole("textbox").map((element) => (element as HTMLInputElement).value)).toEqual(["", "", ""]);
+    rerender(<InternTaskDetailModal {...props} task={{ ...BASE_TASK, id: "TSK-OTHER" }} />);
+    expect(screen.getByText("Submissions Locked")).toBeTruthy();
   });
 
   it("filters, sorts, selects, and bulk grades/completes selected intern tasks", async () => {

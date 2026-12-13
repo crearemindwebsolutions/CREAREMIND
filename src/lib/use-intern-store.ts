@@ -736,6 +736,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
           const updatedTask: InternTask = {
             ...t,
             status: "Under Review" as const,
+            resubmissionUnlocked: undefined,
             submission: {
               notes: submissionData.notes,
               link: submissionData.link,
