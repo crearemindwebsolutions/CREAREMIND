@@ -287,7 +287,7 @@ export function InternTasksView({
                         }}
                         className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition-colors cursor-pointer"
                       >
-                        View &amp; Submit
+                        {task.status === "Completed" ? "View Feedback" : "View & Submit"}
                       </button>
                     </div>
                   </div>
@@ -399,7 +399,7 @@ export function InternTasksView({
                             }}
                             className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-3 py-1 text-xs font-semibold text-white shadow-2xs transition-colors cursor-pointer"
                           >
-                            View &amp; Submit
+                            {task.status === "Completed" ? "View Feedback" : "View & Submit"}
                           </button>
                         </td>
                       </tr>
@@ -490,10 +490,15 @@ export function InternTasksView({
                     <Clock className="h-3 w-3 text-neutral-400" />
                     <span>{task.dueDate}</span>
                   </div>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
 
                   <span className={`whitespace-nowrap shrink-0 rounded-full px-2 py-0.5 text-[10px] ${statusBadge}`}>
                     {task.status}
                   </span>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); onOpenTaskModal(task); }} className="rounded-lg bg-neutral-900 hover:bg-neutral-800 px-2.5 py-1 text-[11px] font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+                      {task.status === "Completed" ? "View Feedback" : "View & Submit"}
+                    </button>
+                  </div>
                 </div>
               </div>
             );

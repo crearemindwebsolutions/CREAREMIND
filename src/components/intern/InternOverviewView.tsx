@@ -470,6 +470,11 @@ export function InternOverviewView({
     hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = profile.name ? profile.name.split(" ")[0] : "Intern";
 
+  const priorityTasks = tasks.filter((task) => {
+    const status: string = task.status;
+    return status === "Not Started" || status === "In Progress" || status === "To Do";
+  });
+  const hasReviewPending = tasks.some((task) => task.status === "Under Review");
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.status === "Completed").length;
   const inProgressTasks = tasks.filter(
@@ -580,20 +585,14 @@ export function InternOverviewView({
             </button>
           </div>
           <ul className="mt-4 grid gap-2.5 flex-1">
-            {tasks.slice(0, 4).map((t, i) => (
+            {priorityTasks.slice(0, 4).map((t, i) => (
               <motion.li key={t.id} custom={i} variants={fyRowV}>
                 <button
                   type="button"
                   onClick={() => onOpenTaskModal(t)}
                   className="fy-focus flex w-full items-center gap-3 rounded-xl bg-[var(--muted)] p-3 text-left transition-colors hover:bg-[var(--fy-soft)] cursor-pointer"
                 >
-                  <CheckCircle2
-                    className={`h-4.5 w-4.5 flex-none ${
-                      t.status === "Completed"
-                        ? "text-[var(--fy-mark)]"
-                        : "text-[var(--fy-faint)]"
-                    }`}
-                  />
+                  <CheckCircle2 className="h-4.5 w-4.5 flex-none text-[var(--fy-faint)]" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-[var(--foreground)]">
                       {t.title}
@@ -605,14 +604,17 @@ export function InternOverviewView({
                 </button>
               </motion.li>
             ))}
-            {tasks.length === 0 && (
+            {priorityTasks.length === 0 && (
               <li className="py-8 xl:py-3 text-center">
                 <div className="hidden xl:block">
                   <InternMascotBot />
                 </div>
                 <p className="mt-1 text-xs text-[var(--fy-faint)]">
-                  No tasks assigned yet.
+                  {tasks.length === 0 ? "No tasks assigned yet." : "All caught up"}
                 </p>
+                {hasReviewPending && (
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">Submitted tasks are waiting for mentor review.</p>
+                )}
               </li>
             )}
           </ul>
