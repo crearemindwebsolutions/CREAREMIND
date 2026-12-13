@@ -187,6 +187,7 @@ function AuthPage() {
     );
   });
   const [mode, setMode] = useState<"in" | "up" | "otp" | "forgot" | "reset">("in");
+  const isRecoveryMode = mode === "reset";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -267,7 +268,8 @@ function AuthPage() {
       redirectedForEmailRef.current = null;
       return;
     }
-    if (redirectedForEmailRef.current === userEmail) return;
+    // OTP verification creates a recovery session before the new password is saved.
+    if (isRecoveryMode || redirectedForEmailRef.current === userEmail) return;
     redirectedForEmailRef.current = userEmail;
 
     // Persist user record to cloud directory in background without blocking redirect
@@ -317,7 +319,7 @@ function AuthPage() {
     return () => {
       cancelled = true;
     };
-  }, [userEmail, user, redirect, navigate]);
+  }, [userEmail, user, redirect, navigate, isRecoveryMode]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -585,7 +587,8 @@ function AuthPage() {
       setMsg({ ok: false, t: updateError.message });
     } else {
       setMsg({ ok: true, t: "Password updated successfully!" });
-      navigate({ to: redirect, replace: true });
+      sessionStorage.removeItem("postAuth");
+      navigate({ to: "/", replace: true });
     }
   };
 
@@ -637,7 +640,7 @@ function AuthPage() {
     }
   };
 
-  if (!ready || oAuthPending || (user && user.email)) {
+  if (!ready || (!isRecoveryMode && (oAuthPending || (user && user.email)))) {
     return <PageSkeleton />;
   }
 

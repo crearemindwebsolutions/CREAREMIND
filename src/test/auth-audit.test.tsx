@@ -1,10 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { User } from "@supabase/supabase-js";
 import { isAdmin } from "@/lib/admin";
 import { saveUsersToLocalStorage, type ManagedUser } from "@/lib/admin-users";
 
 const authMocks = vi.hoisted(() => ({
+  navigate: vi.fn(),
   signInWithPassword: vi.fn(),
   signUp: vi.fn(),
   resetPasswordForEmail: vi.fn(),
@@ -64,7 +65,7 @@ vi.mock("@tanstack/react-router", async () => {
   );
   return {
     ...actual,
-    useNavigate: () => vi.fn(),
+    useNavigate: () => authMocks.navigate,
     useSearch: () => ({ redirect: "/services" }),
     Link: ({ children, to, ...props }: any) => (
       <a href={typeof to === "string" ? to : "/"} {...props}>
@@ -91,6 +92,7 @@ describe("Authentication Audit, Security & Recovery", () => {
         return store.size;
       },
     });
+    sessionStorage.clear();
     authMocks.sessionUser = null;
     vi.spyOn(AuthRoute as any, "useSearch").mockReturnValue({ redirect: "/services" });
   });
@@ -206,6 +208,61 @@ describe("Authentication Audit, Security & Recovery", () => {
       expect(screen.getByRole("status").textContent).toContain("No registered account found");
     });
     expect(authMocks.resetPasswordForEmail).not.toHaveBeenCalled();
+  });
+
+  async function openRecoveryForm() {
+    const email = "recovery.user@example.com";
+    saveUsersToLocalStorage([{
+      id: "recovery-account", name: "Recovery User", email, phone: "-",
+      provider: "Email / Password", role: "Customer", joinedDate: "01 Dec 2026",
+    }]);
+    authMocks.resetPasswordForEmail.mockResolvedValueOnce({ error: null });
+    const Component = AuthRoute.options.component!;
+    const view = render(<Component />);
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: email } });
+    fireEvent.click(screen.getByRole("button", { name: "Send Recovery Code" }));
+    await screen.findByRole("heading", { name: "Reset password" });
+    fireEvent.change(view.container.querySelector("input[data-input-otp]")!, { target: { value: "581724" } });
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "NewPass@2026" } });
+    return { view, Component, email };
+  }
+
+  it("waits for reset completion before navigating Home instead of Services", async () => {
+    const { view, Component, email } = await openRecoveryForm();
+    sessionStorage.setItem("postAuth", "/admin");
+    authMocks.verifyOtp.mockResolvedValueOnce({ error: null });
+    let finish: (result: { error: null }) => void = () => {};
+    authMocks.updateUser.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    fireEvent.click(screen.getByRole("button", { name: "Update Password & Sign In" }));
+    await waitFor(() => expect(authMocks.updateUser).toHaveBeenCalledTimes(1));
+    authMocks.sessionUser = { id: "recovery-account", email, app_metadata: { role: "admin" } } as User;
+    view.rerender(<Component />);
+    expect(authMocks.navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Reset password" })).toBeTruthy();
+    await act(async () => finish({ error: null }));
+    expect(authMocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/", replace: true });
+    expect(sessionStorage.getItem("postAuth")).toBeNull();
+  });
+
+  it("keeps the recovery form and shows the error if saving the new password fails", async () => {
+    const { view, Component, email } = await openRecoveryForm();
+    authMocks.verifyOtp.mockResolvedValueOnce({ error: null });
+    authMocks.updateUser.mockResolvedValueOnce({ error: { message: "New password must differ" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update Password & Sign In" }));
+    await screen.findByText("New password must differ");
+    authMocks.sessionUser = { id: "recovery-account", email, app_metadata: { role: "admin" } } as User;
+    view.rerender(<Component />);
+    expect(screen.getByText("New password must differ")).toBeTruthy();
+    expect(authMocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("retains the explicit redirect for a normal authenticated visit", () => {
+    vi.mocked(AuthRoute.useSearch).mockReturnValue({ redirect: "/admin" });
+    authMocks.sessionUser = { id: "normal-account", email: "normal@example.com", app_metadata: {} } as User;
+    const Component = AuthRoute.options.component!;
+    render(<Component />);
+    expect(authMocks.navigate).toHaveBeenCalledWith({ to: "/admin", replace: true });
   });
 
   it("blocks unauthenticated users from filling the internship application page", () => {
