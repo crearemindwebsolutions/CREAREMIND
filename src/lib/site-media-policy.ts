@@ -37,3 +37,8 @@ export function canonicalSiteMediaType(file: Pick<File, "name" | "type" | "size"
   }
   return contentType;
 }
+
+// Browsers reject no-cors requests unless redirects use their default follow mode.
+export function siteMediaMultipartRequest(url: string, body: FormData, signal?: AbortSignal): Request {
+  return new Request(url, { method: "POST", mode: "no-cors", credentials: "omit", body, signal: signal ?? null });
+}

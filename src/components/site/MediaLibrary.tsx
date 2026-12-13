@@ -97,7 +97,7 @@ export function MediaLibrary() {
           )}
         </div>
         <p className="mt-4 text-base font-medium text-ink">
-          {uploading ? "Uploading to Cloudinary…" : "Click or drag files here to upload"}
+          {uploading ? "Uploading to Google Cloud Storage…" : "Click or drag files here to upload"}
         </p>
         <p className="mt-1 text-xs text-ink-muted">
           Images (JPG, PNG, WebP, GIF) or Videos (MP4, WebM) • Stored in Cloudinary & logged in Supabase

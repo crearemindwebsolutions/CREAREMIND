@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic as publicSupabase } from "@/lib/supabase-public";
-import { SITE_MEDIA_PREFIX, SITE_MEDIA_TYPES, canonicalSiteMediaType } from "@/lib/site-media-policy";
+import { SITE_MEDIA_PREFIX, SITE_MEDIA_TYPES, canonicalSiteMediaType, siteMediaMultipartRequest } from "@/lib/site-media-policy";
 
 export interface MediaRecord {
   id: string;
@@ -250,14 +250,7 @@ export async function uploadAndSaveMedia(file: File, _userId?: string | null): P
   form.append("file", file, file.name);
   // A browser can send an ordinary multipart POST to the bucket without enabling broader
   // cross-origin reads. Since the response is opaque, check the actual stored object before saving.
-  await fetch(target.href, {
-    method: "POST",
-    mode: "no-cors",
-    credentials: "omit",
-    redirect: "error",
-    body: form,
-    signal: AbortSignal.timeout(240000),
-  });
+  await fetch(siteMediaMultipartRequest(target.href, form, AbortSignal.timeout(240000)));
   const verified = await requestSiteMedia<{ publicUrl: string; objectKey: string }>(token, {
     action: "verify", receipt: grant.receipt,
   });

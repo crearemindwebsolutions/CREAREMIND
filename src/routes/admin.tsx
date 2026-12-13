@@ -965,12 +965,12 @@ function AdminPage() {
         }
 
         if (!pickerTarget) {
-          toast.success(`Uploaded ${successes.length} ${successes.length === 1 ? "media file" : "media files"} to Cloudinary & Database!`);
+          toast.success(`Uploaded ${successes.length} ${successes.length === 1 ? "media file" : "media files"} to Google Cloud Storage.`);
         }
       }
 
       if (failures.length > 0) {
-        toast.error(`Failed to upload ${failures.length} ${failures.length === 1 ? "file" : "files"}. Please check file format or size.`);
+        toast.error(`Failed to upload ${failures.length} ${failures.length === 1 ? "file" : "files"}. ${failures[0]?.error || "Try again."}`);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Upload encountered an error.";
@@ -2785,7 +2785,7 @@ function AdminPage() {
                 <div>
                   <h2 className="text-xl font-semibold tracking-tight text-neutral-900">Media & Video Assets</h2>
                   <p className="text-xs text-neutral-500 mt-1">
-                    Upload photos and videos to Cloudinary. Apply any uploaded asset across the website with one click.
+                    Upload photos and videos to Google Cloud Storage. Apply any uploaded asset across the website with one click.
                   </p>
                 </div>
 
@@ -2843,7 +2843,7 @@ function AdminPage() {
                     <p className="mt-3 text-sm font-semibold text-neutral-900">
                       {uploadProgress && uploadProgress.total > 1
                         ? `Uploading file ${uploadProgress.completed + 1} of ${uploadProgress.total}...`
-                        : "Uploading media to Cloudinary & Database..."}
+                        : "Uploading media to Google Cloud Storage..."}
                     </p>
                     {uploadProgress?.currentName && (
                       <p className="mt-1 text-xs text-neutral-500 font-mono max-w-xs truncate">
