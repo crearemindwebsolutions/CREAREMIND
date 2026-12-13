@@ -9,12 +9,24 @@ interface InternCalendarViewProps {
 }
 
 const PERSONAL_NOTES_KEY = "creare_intern_calendar_notes_v1";
+const NOTE_CLEANUP_KEY = PERSONAL_NOTES_KEY + "_dec10_cleanup";
 
 function loadPersonalNotes(): CalendarNotes {
   if (typeof window === "undefined") return {};
   try {
     const raw = window.localStorage.getItem(PERSONAL_NOTES_KEY);
-    return raw ? (JSON.parse(raw) as CalendarNotes) : {};
+    const notes: CalendarNotes = raw ? JSON.parse(raw) : {};
+    // Legacy personal notes used the same key across accounts in one browser.
+    // Remove just the reported note once, without touching any other dates or notes.
+    if (!window.localStorage.getItem(NOTE_CLEANUP_KEY)) {
+      const entry = notes["2026-12-10"];
+      if (!entry?.locked && entry?.text?.trim().toLowerCase() === "ok") {
+        delete notes["2026-12-10"];
+        window.localStorage.setItem(PERSONAL_NOTES_KEY, JSON.stringify(notes));
+      }
+      window.localStorage.setItem(NOTE_CLEANUP_KEY, "1");
+    }
+    return notes;
   } catch {
     return {};
   }

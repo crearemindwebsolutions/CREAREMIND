@@ -1,3 +1,5 @@
+import { ATTENDANCE_TRACKING_START_DATE, isSundayHoliday, normalizeSundayAttendance } from "./intern-attendance";
+export { ATTENDANCE_TRACKING_START_DATE } from "./intern-attendance";
 import { supabasePublic } from "@/lib/supabase-public";
 import { addLocalDeletedId, getLocalDeletedIds } from "@/lib/deletion-sync";
 import {
@@ -488,7 +490,7 @@ export async function fetchInternWorkspaceSnapshot(
         dedupedAttendanceMap.set(row.id, row);
       }
     }
-    snapshot.attendance = Array.from(dedupedAttendanceMap.values()).map(({ id: _id, ...rest }) => rest);
+    snapshot.attendance = Array.from(dedupedAttendanceMap.values()).map(({ id: _id, ...rest }) => normalizeSundayAttendance(rest));
     snapshot.leaveRequests = dedupeById(rawLeaveRequests);
     snapshot.activities = dedupeById(rawActivities);
     snapshot.profiles = profilesMap;
@@ -660,8 +662,6 @@ export async function recordCloudAnnouncementViews(
   return upsertMediaRecord("intern_announcement_view", key, cleanEmail, payload);
 }
 
-export const ATTENDANCE_TRACKING_START_DATE = "2026-12-10";
-
 /**
  * Returns YYYY-MM-DD dates from tracking start (default 2026-12-10) up to yesterday (< todayIso)
  * where no attendance record exists yet.
@@ -681,13 +681,13 @@ export function getMissedAttendanceDates(
   }
 
   const missed: string[] = [];
-  const [sy, sm, sd] = effectiveStart.split("-").map(Number);
-  const cursor = new Date(Date.UTC(sy, sm - 1, sd));
+  const cursor = new Date(effectiveStart + "T00:00:00.000Z");
+  if (Number.isNaN(cursor.getTime())) return missed;
 
   for (let i = 0; i < 365; i++) {
     const iso = cursor.toISOString().slice(0, 10);
     if (iso >= todayIso) break;
-    if (!existingDates.has(iso)) {
+    if (!isSundayHoliday(iso) && !existingDates.has(iso)) {
       missed.push(iso);
     }
     cursor.setUTCDate(cursor.getUTCDate() + 1);
@@ -696,6 +696,7 @@ export function getMissedAttendanceDates(
 }
 
 export async function saveCloudAttendance(day: CloudAttendanceDay): Promise<boolean> {
+  day = normalizeSundayAttendance(day);
   const cleanEmail = day.email.trim().toLowerCase();
   const cleanDomain = (day.domain || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "_");
   const key = cleanDomain

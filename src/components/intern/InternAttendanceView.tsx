@@ -1,3 +1,5 @@
+import { attendanceStatusLabels, isSundayHoliday } from "@/lib/intern-attendance";
+import { getTodayIstIsoDate } from "@/lib/intern-cloud";
 import {
   Clock,
   CheckCircle2,
@@ -25,8 +27,9 @@ export function InternAttendanceView({
   onToggleCheckIn,
   allowSelfCheckIn = true,
 }: InternAttendanceViewProps) {
+  const isHolidayToday = isSundayHoliday(getTodayIstIsoDate());
   const presentDays = attendance.filter((a) => a.status === "present").length;
-  const totalWorkingDays = attendance.filter((a) => a.status !== "weekend").length;
+  const totalWorkingDays = attendance.filter((a) => a.status !== "weekend" && a.status !== "holiday").length;
   const attendancePercentage =
     totalWorkingDays > 0
       ? ((presentDays / totalWorkingDays) * 100).toFixed(1)
@@ -37,7 +40,7 @@ export function InternAttendanceView({
       <div className="mb-1">
         <FernlyRiseTitle text="Attendance" />
         <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
-          Daily check-ins and live attendance history. One check-in per day marks you Present.
+          Daily check-ins and live attendance history. One check-in per working day marks you Present.
         </p>
       </div>
 
@@ -49,7 +52,7 @@ export function InternAttendanceView({
               Daily Attendance &amp; Logs
             </h2>
             <p className="text-xs sm:text-sm text-neutral-500">
-              Click Check In Now once per day to mark your attendance as Present. No check-out is required.
+              Check in once on working days. Sundays are holidays and no check-in is required.
             </p>
           </div>
 
@@ -62,21 +65,21 @@ export function InternAttendanceView({
               <div className="flex items-center gap-2 mt-0.5">
                 <span
                   className={`h-2.5 w-2.5 rounded-full ${
-                    isCheckedIn ? "bg-emerald-500 animate-pulse" : "bg-neutral-400"
+                    isCheckedIn && !isHolidayToday ? "bg-emerald-500 animate-pulse" : "bg-neutral-400"
                   }`}
                 />
                 <span className="text-sm font-bold text-neutral-900">
-                  {isCheckedIn ? "Present (Checked In)" : "Not Checked In"}
+                  {isHolidayToday ? "Holiday" : isCheckedIn ? "Present (Checked In)" : "Not Checked In"}
                 </span>
               </div>
               <p className="text-[11px] text-neutral-500 mt-0.5 font-mono">
-                {isCheckedIn && checkInTime
+                {isHolidayToday ? "No check-in required" : isCheckedIn && checkInTime
                   ? `Checked in at ${checkInTime} • Marked Present`
                   : "Single check-in marks you Present today"}
               </p>
             </div>
 
-            {isCheckedIn ? (
+            {isHolidayToday ? null : isCheckedIn ? (
               <button
                 type="button"
                 disabled
@@ -131,10 +134,10 @@ export function InternAttendanceView({
             Today&apos;s Check-In
           </span>
           <span className="mt-1 text-2xl font-bold text-neutral-900 font-['Plus_Jakarta_Sans',sans-serif] tabular-nums block">
-            {isCheckedIn && checkInTime ? checkInTime : "Pending"}
+            {isHolidayToday ? "Holiday" : isCheckedIn && checkInTime ? checkInTime : "Pending"}
           </span>
           <span className="mt-1 block text-[11px] text-neutral-500">
-            {isCheckedIn ? "Marked Present for today" : "Single daily check-in"}
+            {isHolidayToday ? "No check-in required" : isCheckedIn ? "Marked Present for today" : "Single daily check-in"}
           </span>
         </div>
       </div>
@@ -145,7 +148,7 @@ export function InternAttendanceView({
           <div>
             <h3 className="text-sm font-bold text-neutral-900">
               Attendance Log Sheet{" "}
-              {!allowSelfCheckIn && (
+              {!allowSelfCheckIn && !isHolidayToday && (
                 <span className="ml-2 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                   Self Check-In Locked by Admin
                 </span>
@@ -181,7 +184,8 @@ export function InternAttendanceView({
                 </tr>
               ) : (
                 attendance.map((row, i) => {
-                  const isWeekend = row.status === "weekend";
+                  const isHoliday = row.status === "holiday";
+                  const isWeekend = row.status === "weekend" || isHoliday;
                   return (
                     <tr
                       key={`${row.date}-${i}`}
@@ -203,15 +207,15 @@ export function InternAttendanceView({
                           </span>
                         ) : (
                           <span className="rounded bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-500">
-                            Weekend
+                            {attendanceStatusLabels[row.status]}
                           </span>
                         )}
                       </td>
                       <td className="py-3 px-4 font-mono text-neutral-700">
-                        {row.checkIn || "—"}
+                        {isHoliday ? "-" : row.checkIn || "-"}
                       </td>
                       <td className="py-3 px-4 text-neutral-600">
-                        {row.status === "absent" ? "Missed Check-In" : "Single Check-In"}
+                        {isHoliday ? "No Check-In Required" : row.status === "absent" ? "Missed Check-In" : row.status === "present" ? "Single Check-In" : "-"}
                       </td>
                       <td className="py-3 px-4 text-right">
                         {row.status === "present" ? (

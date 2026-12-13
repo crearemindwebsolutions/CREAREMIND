@@ -1,3 +1,4 @@
+import { isSundayHoliday, normalizeSundayAttendance } from "@/lib/intern-attendance";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
@@ -1236,15 +1237,17 @@ export function AdminInternsView({
       toast.error("Select an intern");
       return;
     }
-    const day: CloudAttendanceDay = {
+    const day = normalizeSundayAttendance<CloudAttendanceDay>({
       email: attEmail.toLowerCase(),
       date: attDate,
       status: attStatus,
-      checkIn: attStatus === "present" ? attCheckIn : undefined,
-      checkOut: attStatus === "present" ? attCheckOut : undefined,
+      ...(attStatus === "present" && !isSundayHoliday(attDate) ? { checkIn: attCheckIn, checkOut: attCheckOut } : {}),
       totalHours: attStatus === "present" ? "Admin Logged" : attStatus.toUpperCase(),
-    };
-    await saveCloudAttendance(day);
+    });
+    if (!(await saveCloudAttendance(day))) {
+      toast.error("Could not save attendance.");
+      return;
+    }
     setAttendance((prev) => [day, ...prev.filter((a) => !(a.email === day.email && a.date === day.date))]);
     setShowAttendanceModal(false);
     toast.success(`Attendance updated for ${getInternName(attEmail)}`);
@@ -3921,13 +3924,13 @@ export function AdminInternsView({
               {interns.map((i) => <option key={i.email} value={i.email.toLowerCase()}>{i.name}</option>)}
             </select>
             <input type="date" required value={attDate} onChange={(e) => setAttDate(e.target.value)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
-            <select value={attStatus} onChange={(e) => setAttStatus(e.target.value as any)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
+            <select disabled={isSundayHoliday(attDate)} value={isSundayHoliday(attDate) ? "holiday" : attStatus} onChange={(e) => setAttStatus(e.target.value as any)} className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs">
               <option value="present">Present</option>
               <option value="absent">Absent</option>
               <option value="leave">Leave</option>
               <option value="holiday">Holiday</option>
             </select>
-            {attStatus === "present" && (
+            {attStatus === "present" && !isSundayHoliday(attDate) && (
               <div className="grid grid-cols-2 gap-2">
                 <input value={attCheckIn} onChange={(e) => setAttCheckIn(e.target.value)} placeholder="Check In" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />
                 <input value={attCheckOut} onChange={(e) => setAttCheckOut(e.target.value)} placeholder="Check Out" className="w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs" />

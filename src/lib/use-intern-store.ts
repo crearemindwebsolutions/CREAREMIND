@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { attendanceWithSundayHolidays, isSundayHoliday, sundayHolidayDates } from "./intern-attendance";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { toast } from "sonner";
 import type { User } from "@supabase/supabase-js";
 import type { ManagedUser } from "./admin-users";
@@ -628,7 +629,11 @@ export function useInternStore(options?: UseInternStoreOptions) {
 
   // Derive check-in state from today's attendance record (consistent IST date)
   const todayIso = getTodayIstIsoDate();
-  const todayRecord = attendance.find((a) => a.date === todayIso);
+  const effectiveAttendance = useMemo(
+    () => attendanceWithSundayHolidays(attendance, activeAccount ? sundayHolidayDates(todayIso, activeAccount.startDate, activeAccount.endDate) : []),
+    [attendance, todayIso, activeAccount?.accountId, activeAccount?.startDate, activeAccount?.endDate]
+  );
+  const todayRecord = effectiveAttendance.find((a) => a.date === todayIso && a.status === "present");
 
   const [isCheckedIn, setIsCheckedIn] = useState<boolean>(() => {
     return Boolean(todayRecord?.checkIn);
@@ -788,7 +793,11 @@ export function useInternStore(options?: UseInternStoreOptions) {
       return;
     }
     const currentToday = getTodayIstIsoDate();
-    if (isCheckedIn || attendance.some((a) => a.date === currentToday && a.checkIn)) {
+    if (isSundayHoliday(currentToday)) {
+      toast.info("Sunday is a holiday. No check-in is required.");
+      return;
+    }
+    if (attendance.some((a) => a.date === currentToday && a.status === "present" && a.checkIn)) {
       toast.info("You have already checked in for today.");
       return;
     }
@@ -896,7 +905,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     announcements,
     markAnnouncementRead,
     activities,
-    attendance,
+    attendance: effectiveAttendance,
     leaveRequests,
     submitLeaveRequest,
     resources,

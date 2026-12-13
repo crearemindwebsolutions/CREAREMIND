@@ -1,3 +1,5 @@
+import { getLocalIsoDate } from "@/lib/date-time";
+import { attendanceStatusLabels, normalizeSundayAttendance, sundayHolidayDates } from "@/lib/intern-attendance";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarCheck2,
@@ -58,7 +60,7 @@ export function AdminInternAttendanceView({
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<string>(todayIso);
   const [domainFilter, setDomainFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "present" | "absent">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | CloudAttendanceDay["status"]>("ALL");
 
   const nameLookup = useMemo(() => {
     const map = new Map<string, string>();
@@ -79,7 +81,7 @@ export function AdminInternAttendanceView({
 
   const activeInternOffers = useMemo(() => {
     const seen = new Set<string>();
-    const out: { email: string; domain: string }[] = [];
+    const out: { email: string; domain: string; startDate?: string; endDate?: string }[] = [];
     for (const o of offerLetters) {
       if (!o || o.isDeleted || o.status === "revoked") continue;
       const email = (o.candidateEmail || "").trim().toLowerCase();
@@ -88,7 +90,7 @@ export function AdminInternAttendanceView({
       const key = `${email}__${domain.toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ email, domain });
+      out.push({ email, domain, startDate: o.startDate, endDate: o.endDate });
     }
     return out;
   }, [offerLetters]);
@@ -162,6 +164,7 @@ export function AdminInternAttendanceView({
       records.map((r) => `${r.email}__${(r.domain || "").trim().toLowerCase()}__${r.date}`)
     );
     const virtualAbsences: CloudAttendanceDay[] = [];
+    const virtualHolidays: CloudAttendanceDay[] = [];
 
     for (const intern of activeInternOffers) {
       const internDates = new Set(
@@ -174,6 +177,14 @@ export function AdminInternAttendanceView({
           )
           .map((r) => r.date)
       );
+      for (const date of sundayHolidayDates(todayIso, intern.startDate, intern.endDate)) {
+        const key = intern.email + "__" + intern.domain.toLowerCase() + "__" + date;
+        if (byKey.has(key)) continue;
+        // A legacy record without a domain already accounts for this date.
+        if (byKey.has(intern.email + "____" + date) && intern.domain) continue;
+        byKey.add(key);
+        virtualHolidays.push({ email: intern.email, domain: intern.domain, date, status: "holiday", totalHours: "Holiday" });
+      }
       const missed = getMissedAttendanceDates(internDates, todayIso);
       for (const date of missed) {
         const key = `${intern.email}__${intern.domain.toLowerCase()}__${date}`;
@@ -193,7 +204,7 @@ export function AdminInternAttendanceView({
     }
 
     return {
-      combinedRecords: dedupeAttendance([...records, ...virtualAbsences]),
+      combinedRecords: dedupeAttendance([...records, ...virtualAbsences, ...virtualHolidays]).map(normalizeSundayAttendance),
       missingDbAbsences: virtualAbsences,
     };
   }, [records, activeInternOffers, todayIso]);
@@ -272,8 +283,8 @@ export function AdminInternAttendanceView({
         r.email,
         r.domain || "General",
         r.date,
-        r.checkIn || "—",
-        r.status === "present" ? "Present" : r.status === "absent" ? "Absent" : r.status,
+        r.status === "holiday" ? "-" : r.checkIn || "-",
+        attendanceStatusLabels[r.status] ?? r.status,
       ]
         .map((v) => `"${String(v || "").replace(/"/g, '""')}"`)
         .join(",")
@@ -301,7 +312,7 @@ export function AdminInternAttendanceView({
             <FernlyRiseTitle text="Intern Attendance" />
           </div>
           <p className="text-xs text-neutral-500 mt-0.5">
-            Daily check-ins recorded live. Any missed past day is automatically marked Absent.
+            Sundays are holidays. Missed check-ins on past working days are marked Absent.
           </p>
         </div>
 
@@ -400,12 +411,13 @@ export function AdminInternAttendanceView({
         <select
           aria-label="Filter attendance by status"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as "ALL" | "present" | "absent")}
+          onChange={(e) => setStatusFilter(e.target.value as "ALL" | CloudAttendanceDay["status"])}
           className="rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-700"
         >
           <option value="ALL">All Statuses</option>
           <option value="present">Present</option>
           <option value="absent">Absent</option>
+          <option value="holiday">Holiday</option>
         </select>
         <select
           aria-label="Filter attendance by domain"
@@ -433,7 +445,7 @@ export function AdminInternAttendanceView({
             <CalendarCheck2 className="h-9 w-9 text-neutral-300 mx-auto mb-2.5" />
             <p className="text-sm font-semibold text-neutral-800">No attendance records match</p>
             <p className="text-xs text-neutral-500 mt-1">
-              When an intern clicks Check In Now, their Present record appears here live. Missed past days are marked Absent.
+              When an intern clicks Check In Now, their Present record appears here live. Sundays are holidays; missed working days are Absent.
             </p>
           </div>
         ) : (
@@ -452,6 +464,8 @@ export function AdminInternAttendanceView({
               <tbody className="divide-y divide-neutral-100">
                 {filtered.map((row, idx) => {
                   const name = nameLookup.get(row.email) || row.email.split("@")[0];
+                  const isPresent = row.status === "present";
+                  const isHoliday = row.status === "holiday";
                   const isAbsent = row.status === "absent";
                   return (
                     <tr key={`${row.email}-${row.domain || ""}-${row.date}-${idx}`} className="hover:bg-neutral-50">
@@ -468,7 +482,7 @@ export function AdminInternAttendanceView({
                       <td className="py-3 px-4 font-mono text-neutral-700">
                         <span className="inline-flex items-center gap-1">
                           <Clock className="h-3 w-3 text-neutral-400" />
-                          {row.checkIn || "—"}
+                          {isHoliday ? "-" : row.checkIn || "-"}
                         </span>
                       </td>
                       <td className="py-3 px-4">
@@ -477,10 +491,14 @@ export function AdminInternAttendanceView({
                             <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
                             Absent
                           </span>
-                        ) : (
+                        ) : isPresent ? (
                           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700 border border-emerald-200">
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                             Present
+                          </span>
+                        ) : (
+                          <span className="rounded bg-neutral-100 px-2.5 py-0.5 text-[10.5px] font-semibold text-neutral-600">
+                            {attendanceStatusLabels[row.status] ?? row.status}
                           </span>
                         )}
                       </td>
@@ -489,11 +507,13 @@ export function AdminInternAttendanceView({
                           <span className="text-[11px] font-medium text-rose-600">
                             Missed Check-In
                           </span>
-                        ) : (
+                        ) : isPresent ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
                             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
                             Verified
                           </span>
+                        ) : (
+                          <span className="text-[11px] text-neutral-500">{isHoliday ? "No Check-In Required" : "-"}</span>
                         )}
                       </td>
                     </tr>
