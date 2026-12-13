@@ -183,35 +183,38 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
 
   return (
     <div className="space-y-6 w-full">
-      <div className="mb-1">
-        <FernlyRiseTitle text="My Team" />
-        <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
-          View the squad you belong to, your assigned mentor, and your teammates&apos; contact details.
-        </p>
-        {readOnlyPreview && whatsappPreviewOwner === inviteOwner && (
-          <button
-            type="button"
-            disabled
-            title="Read-only preview. The real invite is available only in the intern’s own account."
-            className="mt-3 inline-flex max-w-full cursor-default items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
-          >
-            <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            WhatsApp Announcements <span className="text-[10px] tracking-wide">(New)</span>
-            <span className="border-l border-emerald-700/30 pl-1.5 text-[10px] font-medium">Preview only</span>
-          </button>
-        )}
-        {!readOnlyPreview && whatsappInvite?.email === inviteOwner && (
-          <a
-            href={whatsappInvite.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:bg-emerald-950 dark:text-emerald-200"
-          >
-            <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            WhatsApp Announcements
-            <span className="text-[10px] tracking-wide">(New)</span>
-          </a>
-        )}
+      <div className="mb-1 flex flex-wrap items-start justify-end gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <FernlyRiseTitle text="My Team" />
+          <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
+            View the squad you belong to, your assigned mentor, and your teammates&apos; contact details.
+          </p>
+        </div>
+        <div className="ml-auto flex max-w-full shrink-0 justify-end self-start empty:hidden">
+          {readOnlyPreview && whatsappPreviewOwner === inviteOwner && (
+            <button
+              type="button"
+              disabled
+              title="Read-only preview. The real invite is available only in the intern’s own account."
+              className="inline-flex max-w-full cursor-default items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+            >
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              WhatsApp Announcements <span className="text-[10px] tracking-wide">(New)</span>
+            </button>
+          )}
+          {!readOnlyPreview && whatsappInvite?.email === inviteOwner && (
+            <a
+              href={whatsappInvite.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:bg-emerald-950 dark:text-emerald-200"
+            >
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              WhatsApp Announcements
+              <span className="text-[10px] tracking-wide">(New)</span>
+            </a>
+          )}
+        </div>
       </div>
 
       {myTeams.length === 0 ? (
