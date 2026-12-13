@@ -201,6 +201,16 @@ export function useInternStore(options?: UseInternStoreOptions) {
   );
 
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
+  const workspaceScope = useMemo(
+    () => ({ currentEmail, activeDomain, accountId: activeAccount?.accountId, isAdminTestMode }),
+    [currentEmail, activeDomain, activeAccount?.accountId, isAdminTestMode],
+  );
+  const activeScopeRef = useRef<typeof workspaceScope | null>(null);
+  const [initialLoad, setInitialLoad] = useState<{
+    scope: typeof workspaceScope;
+    status: "ready" | "error";
+  } | null>(null);
+  const workspaceLoadStatus = initialLoad?.scope === workspaceScope ? initialLoad.status : "loading";
 
   // Reload workspace-scoped local storage whenever the user switches intern domain/account
   useEffect(() => {
@@ -248,13 +258,25 @@ export function useInternStore(options?: UseInternStoreOptions) {
   const lastLocalWriteAtRef = useRef<number>(0);
 
   const refreshFromCloud = useCallback(async (force = false) => {
-    if (!currentEmail) return;
+    if (!currentEmail || activeScopeRef.current !== workspaceScope) return;
     setIsCloudSyncing(true);
+    const finishLoad = (status: "ready" | "error") => {
+      setInitialLoad((prev) =>
+        prev?.scope === workspaceScope && prev.status === "ready" && status === "error"
+          ? prev
+          : { scope: workspaceScope, status },
+      );
+    };
     try {
       const [snap, directCloudProf] = await Promise.all([
         fetchInternWorkspaceSnapshot({ includeProfiles: false, includeActivities: false, force }),
         fetchCloudInternProfile(currentEmail, activeDomainLabel).catch(() => null),
       ]);
+      if (activeScopeRef.current !== workspaceScope) return;
+      if (snap.fetchFailed) {
+        finishLoad("error");
+        return;
+      }
       setResourcesState(snap.resources);
       saveToStorage("resources", snap.resources);
       setPanelConfig(snap.panelConfig);
@@ -344,6 +366,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
         saveToStorage("attendance", testAttendance);
         setLeaveRequests([]);
         setActivitiesState([]);
+        finishLoad("ready");
         return;
       }
 
@@ -397,12 +420,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
       // Attendance: isolated per (email, domain) while allowing legacy records without domain;
       // deduplicate by date (always preferring 'present' over 'absent') and never overwrite a present day
       const localStoredAtt = getFromStorage<AttendanceDay[]>("attendance", []);
-      if (snap.fetchFailed) {
-        if (localStoredAtt.length > 0) {
-          setAttendanceState(localStoredAtt);
-        }
-        return;
-      }
+
 
       const attByDate = new Map<string, (typeof snap.attendance)[number]>();
       for (const a of snap.attendance) {
@@ -470,12 +488,6 @@ export function useInternStore(options?: UseInternStoreOptions) {
         saveToStorage("checkInTime", "");
       }
 
-      // Resources & Panel Config
-      setResourcesState(snap.resources);
-      saveToStorage("resources", snap.resources);
-
-      setPanelConfig(snap.panelConfig);
-      saveToStorage("panel_config", snap.panelConfig);
 
       // Leave requests: strictly isolated per (email, domain)
       const myLeaves = snap.leaveRequests.filter(
@@ -490,15 +502,20 @@ export function useInternStore(options?: UseInternStoreOptions) {
       );
       setActivitiesState(myActs);
       saveToStorage("activities", myActs);
+      finishLoad("ready");
     } catch (err) {
-      console.warn("Failed to refresh intern workspace from cloud:", err);
+      if (activeScopeRef.current === workspaceScope) {
+        console.warn("Failed to refresh intern workspace from cloud:", err);
+        finishLoad("error");
+      }
     } finally {
-      setIsCloudSyncing(false);
+      if (activeScopeRef.current === workspaceScope) setIsCloudSyncing(false);
     }
-  }, [currentEmail, activeDomain, isAdminTestMode]);
+  }, [workspaceScope]);
 
   useEffect(() => {
     if (!currentEmail) return;
+    activeScopeRef.current = workspaceScope;
     refreshFromCloud();
 
     // Real-time WebSocket subscription filtered per-intern & announcements only (prevents N*M broadcast egress)
@@ -610,6 +627,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
       refreshFromCloud(true);
     }, 300000);
     return () => {
+      activeScopeRef.current = null;
       if (realtimeTimer) window.clearTimeout(realtimeTimer);
       window.removeEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
       window.removeEventListener("storage", onStorageUpdate);
@@ -625,7 +643,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
       supabasePublic.removeChannel(channel);
       supabasePublic.removeChannel(announcementsChannel);
     };
-  }, [currentEmail, refreshFromCloud]);
+  }, [currentEmail, refreshFromCloud, workspaceScope]);
 
   // Derive check-in state from today's attendance record (consistent IST date)
   const todayIso = getTodayIstIsoDate();
@@ -911,6 +929,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     submitLeaveRequest,
     resources,
     panelConfig,
+    workspaceLoadStatus,
     isCloudSyncing,
     refreshFromCloud,
     isCheckedIn,

@@ -3,10 +3,12 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import type { User } from "@supabase/supabase-js";
 
 const mockRows = vi.hoisted(() => ({ current: [] as any[] }));
+const coreRead = vi.hoisted(() => ({ gate: null as Promise<boolean> | null, count: 0 }));
 
 vi.mock("@/lib/supabase-public", () => {
   const createBuilder = () => {
     let filters: Array<(row: any) => boolean> = [];
+    let readsWorkspace = false;
     const applyFilters = () =>
       mockRows.current.filter((row) => filters.every((fn) => fn(row)));
 
@@ -18,11 +20,18 @@ vi.mock("@/lib/supabase-public", () => {
       },
       in: (col: string, vals: any[]) => {
         filters.push((row) => Array.isArray(vals) && vals.includes(row[col]));
+        readsWorkspace = col === "resource_type" && vals.includes("intern_task");
         return queryBuilder;
       },
       or: () => queryBuilder,
       limit: () => Promise.resolve({ data: applyFilters(), error: null }),
-      order: () => Promise.resolve({ data: applyFilters(), error: null }),
+      order: async () => {
+        if (readsWorkspace) {
+          coreRead.count++;
+          if (coreRead.gate && !(await coreRead.gate)) return { data: null, error: new Error("Unavailable") };
+        }
+        return { data: applyFilters(), error: null };
+      },
       insert: (payload: any) => {
         mockRows.current.unshift({
           ...payload,
@@ -83,6 +92,8 @@ const basePayload = {
 describe("Multi-domain internship applications & intern account selector", () => {
   beforeEach(() => {
     mockRows.current = [];
+    coreRead.gate = null;
+    coreRead.count = 0;
     if (typeof localStorage !== "undefined" && typeof localStorage.clear === "function") {
       localStorage.clear();
     }
@@ -275,9 +286,66 @@ describe("Multi-domain internship applications & intern account selector", () =>
     expect(screen.getByText("CM-OFR-WEB001")).toBeTruthy();
     expect(screen.getByText("CM-OFR-UIX002")).toBeTruthy();
 
-    // Select UI/UX Development account to enter its workspace
+    // Selecting a domain never briefly reveals another domain's stale dashboard.
+    let finish!: (ok: boolean) => void;
+    coreRead.gate = new Promise<boolean>((resolve) => { finish = resolve; });
     fireEvent.click(screen.getByText("UI/UX Development Intern"));
     expect(screen.queryByText(/Choose Your Intern Account/i)).toBeNull();
+    expect(screen.getByText("Loading your workspace…")).toBeTruthy();
+    expect(screen.queryByText("Priority Tasks")).toBeNull();
+    await act(async () => { finish(true); });
+    expect(screen.getByText("Priority Tasks")).toBeTruthy();
+  });
+
+  it.each([true, false])("loads a single workspace during intro and never reveals placeholder tasks (cloud ok: %s)", async (success) => {
+    vi.useFakeTimers();
+    let finish!: (ok: boolean) => void;
+    coreRead.gate = new Promise<boolean>((resolve) => { finish = resolve; });
+    const email = "loading.intern@example.com";
+    const user = { id: "12345678", email, user_metadata: { full_name: "Loading Intern" } } as User;
+    const managedUser = {
+      id: "12345678", email, name: "Loading Intern", role: "Intern" as const,
+      phone: "-", provider: "Google OAuth" as const, joinedDate: "05 Dec 2026",
+    };
+
+    mockRows.current = [
+      {
+        resource_type: "intern_offer_letter", original_filename: email,
+        url: JSON.stringify({
+          id: "CM-OFR-LOAD1", internId: "12345678", candidateEmail: email,
+          domain: "Web Development", roleTitle: "Web Development Intern",
+          status: "issued", acceptedByIntern: true, timestamp: 2000,
+        }),
+        created_at: "2026-12-05T08:00:00Z",
+      },
+      {
+        resource_type: "intern_task", original_filename: email,
+        url: JSON.stringify({
+          id: "LOAD-001", title: "Cloud assignment is ready", status: "In Progress",
+          assignedTo: email, domain: "Web Development", priority: "High",
+        }),
+        created_at: "2026-12-05T09:00:00Z",
+      },
+    ];
+
+    render(<InternWorkspacePage user={user} managedUser={managedUser} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+    expect(coreRead.count).toBeGreaterThan(0);
+    expect(screen.getByText("Loading your workspace…")).toBeTruthy();
+    expect(screen.queryByText("Choose Your Intern Account")).toBeNull();
+    expect(screen.queryByText("Priority Tasks")).toBeNull();
+
+    await act(async () => { finish(success); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Web Development Intern/i })); });
+    if (!success) {
+      expect(screen.getByRole("alert").textContent).toContain("Couldn’t load your workspace");
+      expect(screen.queryByText("Priority Tasks")).toBeNull();
+      coreRead.gate = null;
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
+    }
+
+    expect(screen.getByText("Cloud assignment is ready")).toBeTruthy();
+    expect(screen.queryByText("No tasks assigned yet.")).toBeNull();
   });
 
   it("enforces one single 8-digit intern ID per user even if offer letters have legacy CM-INT or mismatched IDs", async () => {

@@ -335,11 +335,6 @@ export async function fetchInternWorkspaceSnapshot(
 
       if (error || !Array.isArray(coreData)) {
         snapshot.fetchFailed = true;
-        if (isFull) {
-          cachedFullSnapshot = { data: snapshot, at: Date.now() };
-        } else if (isLite) {
-          cachedLiteSnapshot = { data: snapshot, at: Date.now() };
-        }
         return snapshot;
       }
 
@@ -520,11 +515,7 @@ export async function fetchInternWorkspaceSnapshot(
       return snapshot;
     } catch (err) {
       console.warn("Failed to fetch intern workspace snapshot:", err);
-      if (isFull) {
-        cachedFullSnapshot = { data: snapshot, at: Date.now() };
-      } else if (isLite) {
-        cachedLiteSnapshot = { data: snapshot, at: Date.now() };
-      }
+      snapshot.fetchFailed = true;
       return snapshot;
     } finally {
       if (isFull) inFlightFullSnapshot = null;

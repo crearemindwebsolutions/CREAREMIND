@@ -396,19 +396,30 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   }, [isAdminTestMode, emailLower, user?.email, managedUser, applications, offerLetters]);
 
   const effectiveAccount = selectedAccount || (isAdminTestMode ? internAccounts[0] : null);
-  const store = useInternStore({ user, managedUser, activeAccount: effectiveAccount });
+  // Warm the chosen workspace during the intro when there is only one approved
+  // option, without bypassing the existing account picker or preloading every domain.
+  const accountToLoad = effectiveAccount ?? (offersLoaded && internAccounts.length === 1 ? internAccounts[0] : null);
+  const store = useInternStore({ user, managedUser, activeAccount: accountToLoad });
+  const workspaceReady = store.workspaceLoadStatus === "ready";
   const [currentTab, setCurrentTab] = useState<InternNavTab>("home");
   const [isOpenMobile, setIsOpenMobile] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchPageQuery, setSearchPageQuery] = useState("");
   const [selectedTaskModal, setSelectedTaskModal] = useState<InternTask | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [showIntro, setShowIntro] = useState(true);
+  const [introTimeElapsed, setIntroTimeElapsed] = useState(false);
+  const [introFinished, setIntroFinished] = useState(false);
+  const introReady =
+    offersLoaded && (!accountToLoad || store.workspaceLoadStatus !== "loading");
+  const showIntro = !introFinished && !(introTimeElapsed && introReady);
 
   useEffect(() => {
-    if (!showIntro) return;
-    const t = window.setTimeout(() => setShowIntro(false), 3000);
+    const t = window.setTimeout(() => setIntroTimeElapsed(true), 3000);
     return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (!showIntro) setIntroFinished(true);
   }, [showIntro]);
 
   const hasAcceptedOffer = useMemo(() => {
@@ -432,6 +443,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   const showOfferUnlockPopup =
     !isAdminTestMode &&
     !showIntro &&
+    workspaceReady &&
     Boolean(effectiveAccount) &&
     offersLoaded &&
     !hasAcceptedOffer &&
@@ -726,11 +738,44 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
                 finalScale={0.82}
                 className="h-full w-full"
               />
+              {introTimeElapsed && (
+                <p role="status" className="absolute bottom-10 flex items-center gap-2 text-sm text-slate-600">
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  Loading your workspace…
+                </p>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
-        <div
-          key={effectiveAccount?.accountId || "default"}
+        {!showIntro && effectiveAccount && !workspaceReady && (
+          <div className="grid min-h-[100dvh] place-items-center bg-[var(--background)] px-4">
+            {store.workspaceLoadStatus === "error" && !store.isCloudSyncing ? (
+              <div className="space-y-3 text-center">
+                <p role="alert" className="text-sm font-semibold">Couldn’t load your workspace.</p>
+                <button
+                  type="button"
+                  onClick={() => void store.refreshFromCloud(true)}
+                  className="rounded-lg bg-[#1951fc] px-4 py-2 text-sm font-semibold text-white"
+                >
+                  Try again
+                </button>
+                {!isAdminTestMode && (
+                  <button type="button" onClick={() => setSelectedAccount(null)} className="block mx-auto text-sm underline">
+                    Back to accounts
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p role="status" className="flex items-center gap-2 text-sm text-[var(--muted-foreground)]">
+                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                Loading your workspace…
+              </p>
+            )}
+          </div>
+        )}
+        {effectiveAccount && workspaceReady && <div
+          inert={showIntro}
+          key={effectiveAccount.accountId}
           className="flex min-h-[100dvh] w-full gap-3 p-2 sm:p-3 lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden"
         >
           {/* 1. Persistent Fernly Left Sidebar */}
@@ -768,7 +813,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               onSearchChange={setSearchQuery}
               activeAccount={effectiveAccount}
               internAccountsCount={internAccounts.length}
-              onSwitchAccount={() => setSelectedAccount(null)}
+              onSwitchAccount={() => { setSelectedTaskModal(null); setSelectedAccount(null); }}
             />
 
             {store.panelConfig.noticeBanner && (
@@ -908,7 +953,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               </AnimatePresence>
             </main>
           </div>
-        </div>
+        </div>}
 
         {/* Offer Acceptance & Profile Completion Reminder Popup */}
         {showOfferUnlockPopup && (
@@ -950,7 +995,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
         )}
 
         {/* Task Details & Work Submission Modal */}
-        {selectedTaskModal && (
+        {!showIntro && workspaceReady && selectedTaskModal && (
           <InternTaskDetailModal
             task={selectedTaskModal}
             submissionLocked={store.panelConfig.lockTaskSubmissions ?? true}
