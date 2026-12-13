@@ -1,4 +1,5 @@
 import "./lib/error-capture";
+import { handleSiteMediaUploadRequest } from "./lib/server-site-media";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
@@ -112,6 +113,9 @@ export default {
       }
       if (url.pathname === "/api/gcp-db") {
         return withSecurityHeaders(await handleGcpDbRequest(request, env), url);
+      }
+      if (url.pathname === "/api/site-media-upload") {
+        return withSecurityHeaders(await handleSiteMediaUploadRequest(request, env), url);
       }
       if (url.pathname === "/api/gcp-storage") {
         return withSecurityHeaders(await handleGcpStorageRequest(request, env), url);
