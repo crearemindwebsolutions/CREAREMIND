@@ -1,18 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
-import { createClient } from "@supabase/supabase-js";
-
-export interface CloudinaryUploadResponse {
-  asset_id: string;
-  public_id: string;
-  version: number;
-  format: string;
-  resource_type: string;
-  created_at: string;
-  bytes: number;
-  url: string;
-  secure_url: string;
-  original_filename?: string;
-}
+import { supabasePublic as publicSupabase } from "@/lib/supabase-public";
+import { SITE_MEDIA_PREFIX, SITE_MEDIA_TYPES, canonicalSiteMediaType } from "@/lib/site-media-policy";
 
 export interface MediaRecord {
   id: string;
@@ -25,21 +13,6 @@ export interface MediaRecord {
   original_filename: string | null;
   created_at: string;
 }
-
-const CLOUD_NAME = import.meta.env["VITE_CLOUDINARY_CLOUD_NAME"] || "nf3aubag";
-const UPLOAD_PRESET = import.meta.env["VITE_CLOUDINARY_UPLOAD_PRESET"] || "crearemind";
-const SUPABASE_URL = import.meta.env["VITE_SUPABASE_URL"] || "https://nlmzvgnaghqbfacjviyf.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || "sb_publishable_WRtxVxpsaL2ubSXPACevbg_cMrCYFjA";
-
-// Dedicated public/anon client for media operations so RLS policy "Public can view media"
-// and "Allow anon insert" always apply, guaranteeing shared media is visible even when
-// authenticated with a user session.
-const publicSupabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
-  },
-});
 
 const LOCAL_STORAGE_MEDIA_KEY = "creare_uploaded_media_v1";
 const LOCAL_STORAGE_DELETED_KEY = "creare_deleted_media_ids_v1";
@@ -227,7 +200,7 @@ const BLOCKED_UPLOAD_EXTENSIONS = new Set([
 const MAX_IMAGE_OR_PDF_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
 
-/** Validates file extension, MIME type, and size before uploading to Cloudinary. */
+/** Validates file extension, MIME type, and size before uploading site media. */
 export function validateMediaUploadFile(file: File): void {
   if (!file || typeof file.name !== "string") {
     throw new Error("Invalid file provided.");
@@ -246,118 +219,69 @@ export function validateMediaUploadFile(file: File): void {
   }
 }
 
-/**
- * Upload a file directly to Cloudinary using an unsigned upload preset.
- * Works for images and videos after strict file validation.
- */
-export async function uploadToCloudinary(file: File): Promise<CloudinaryUploadResponse> {
+async function requestSiteMedia<T>(token: string, body: object): Promise<T> {
+  const response = await fetch("/api/site-media-upload", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error || "Google Cloud upload could not be confirmed.");
+  return result as T;
+}
+
+export async function uploadAndSaveMedia(file: File, _userId?: string | null): Promise<MediaRecord> {
   validateMediaUploadFile(file);
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("upload_preset", UPLOAD_PRESET);
+  const contentType = canonicalSiteMediaType(file);
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in to the admin console again before uploading media.");
 
-  // Use 'auto' so Cloudinary handles both images and videos seamlessly
-  const endpoint = `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/auto/upload`;
-
-  try {
-    const response = await fetch(endpoint, {
-      method: "POST",
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error?.message || `Upload failed with status ${response.status}`);
-    }
-
-    const result: CloudinaryUploadResponse = await response.json();
-    return result;
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Cloudinary upload network error";
-    throw new Error(msg);
+  const grant = await requestSiteMedia<{ action: string; fields: Record<string, string>; receipt: string }>(token, {
+    action: "create", contentType, size: file.size,
+  });
+  const target = new URL(grant.action);
+  if (target.origin !== "https://storage.googleapis.com" || !/^\/[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/.test(target.pathname)) {
+    throw new Error("Unexpected Google Cloud upload destination.");
   }
-}
-
-/**
- * Save an uploaded media item into the Supabase database.
- * Uses publicSupabase first to avoid RLS / foreign key violations,
- * and maintains resilient local storage caching.
- */
-export async function saveMediaToDatabase(
-  upload: CloudinaryUploadResponse,
-  userId?: string | null
-): Promise<MediaRecord> {
-  const fallbackRecord: MediaRecord = {
-    id: `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    user_id: userId || null,
-    url: upload.secure_url,
-    public_id: upload.public_id,
-    resource_type: upload.resource_type || "image",
-    format: upload.format || null,
-    bytes: upload.bytes || null,
-    original_filename: upload.original_filename || null,
-    created_at: new Date().toISOString(),
+  const form = new FormData();
+  for (const [key, value] of Object.entries(grant.fields)) form.append(key, value);
+  form.append("file", file, file.name);
+  // A browser can send an ordinary multipart POST to the bucket without enabling broader
+  // cross-origin reads. Since the response is opaque, check the actual stored object before saving.
+  await fetch(target.href, {
+    method: "POST",
+    mode: "no-cors",
+    credentials: "omit",
+    redirect: "error",
+    body: form,
+    signal: AbortSignal.timeout(240000),
+  });
+  const verified = await requestSiteMedia<{ publicUrl: string; objectKey: string }>(token, {
+    action: "verify", receipt: grant.receipt,
+  });
+  if (!verified.objectKey.startsWith(SITE_MEDIA_PREFIX) || verified.publicUrl !== `${target.href}/${verified.objectKey}`) {
+    throw new Error("Google Cloud returned an unexpected file location.");
+  }
+  const metadata = {
+    public_id: verified.objectKey,
+    resource_type: contentType.startsWith("video/") ? "video" : "image",
+    url: verified.publicUrl,
+    original_filename: file.name,
   };
-
-  try {
-    // Attempt insert via publicSupabase (anon role) which has full insert check (true)
-    const res = await publicSupabase
-      .from("media")
-      .insert({
-        url: upload.secure_url,
-        public_id: upload.public_id,
-        resource_type: upload.resource_type || "image",
-        format: upload.format || null,
-        bytes: upload.bytes || null,
-        original_filename: upload.original_filename || null,
-        user_id: null,
-      })
-      .select()
-      .single();
-
-    if (res.data && !res.error) {
-      saveLocalMedia(res.data);
-      return res.data;
-    }
-
-    // Fallback: Try with authenticated client if present
-    if (userId) {
-      const authRes = await supabase
-        .from("media")
-        .insert({
-          url: upload.secure_url,
-          public_id: upload.public_id,
-          resource_type: upload.resource_type || "image",
-          format: upload.format || null,
-          bytes: upload.bytes || null,
-          original_filename: upload.original_filename || null,
-          user_id: userId,
-        })
-        .select()
-        .single();
-
-      if (authRes.data && !authRes.error) {
-        saveLocalMedia(authRes.data);
-        return authRes.data;
-      }
-    }
-
-    console.warn("Supabase insert returned error, saving to local cache:", res.error?.message);
-    saveLocalMedia(fallbackRecord);
-    return fallbackRecord;
-  } catch (err) {
-    console.warn("Supabase insert exception, using resilient fallback:", err);
-    saveLocalMedia(fallbackRecord);
-    return fallbackRecord;
-  }
-}
-
-/**
- * Upload a single file to Cloudinary and immediately record it in the database and local cache.
- */
-export async function uploadAndSaveMedia(file: File, userId?: string | null): Promise<MediaRecord> {
-  const uploadResult = await uploadToCloudinary(file);
-  return saveMediaToDatabase(uploadResult, userId);
+  const { data: row, error } = await publicSupabase.from("media").insert(metadata).select().single();
+  if (error || !row?.id) throw new Error("The file reached Google Cloud but could not be saved in the media catalog.");
+  const record: MediaRecord = {
+    ...metadata,
+    id: row.id,
+    created_at: row.created_at,
+    user_id: null,
+    format: SITE_MEDIA_TYPES[contentType],
+    bytes: file.size,
+  };
+  saveLocalMedia(record);
+  return record;
 }
 
 /**
@@ -413,7 +337,7 @@ export async function fetchUserMedia(userId?: string | null): Promise<MediaRecor
     const { data, error } = await publicSupabase
       .from("media")
       .select("id, public_id, resource_type, url, original_filename, created_at")
-      .in("resource_type", ["image", "video"])
+      .in("resource_type", ["image", "video", "deleted"])
       .order("created_at", { ascending: false })
       .limit(200);
 
@@ -551,7 +475,6 @@ export async function deleteMediaRecord(
       public_id: `DELETED:${mediaId}`,
       resource_type: "deleted",
       original_filename: mediaId,
-      user_id: null,
     });
   } catch (err) {
     console.warn("Could not record media tombstone in Supabase:", err);
@@ -560,7 +483,6 @@ export async function deleteMediaRecord(
   // 4. Also attempt direct delete on Supabase in case table permissions allow it
   try {
     await publicSupabase.from("media").delete().eq("id", mediaId);
-    await supabase.from("media").delete().eq("id", mediaId);
   } catch (err) {
     console.warn("Could not delete from Supabase media table:", err);
   }
