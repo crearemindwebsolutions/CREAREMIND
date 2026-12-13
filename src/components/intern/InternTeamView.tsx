@@ -86,10 +86,12 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
   }, [profile.email, profile.id]);
 
   const [whatsappInvite, setWhatsAppInvite] = useState<{ email: string; href: string } | null>(null);
+  const [whatsappPreviewOwner, setWhatsAppPreviewOwner] = useState<string | null>(null);
   const inviteOwner = (profile.email || "").trim().toLowerCase();
   useEffect(() => {
     setWhatsAppInvite(null);
-    if (readOnlyPreview || !inviteOwner) return;
+    setWhatsAppPreviewOwner(null);
+    if (!inviteOwner) return;
     let active = true;
     let running = false;
     const check = async () => {
@@ -98,8 +100,23 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
       try {
         const { data } = await supabase.auth.getSession();
         const session = data.session;
-        if (!session?.access_token || session.user.email?.trim().toLowerCase() !== inviteOwner) {
-          if (active) setWhatsAppInvite(null);
+        if (!session?.access_token || (!readOnlyPreview && session.user.email?.trim().toLowerCase() !== inviteOwner)) {
+          if (active) {
+            setWhatsAppInvite(null);
+            setWhatsAppPreviewOwner(null);
+          }
+          return;
+        }
+        if (readOnlyPreview) {
+          const preview = await fetch("/api/intern-whatsapp-announcements", {
+            method: "POST",
+            headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" },
+            cache: "no-store",
+            signal: AbortSignal.timeout(10000),
+            body: JSON.stringify({ targetEmail: inviteOwner }),
+          });
+          const state = preview.ok ? await preview.json() as { previewEligible?: boolean } : null;
+          if (active) setWhatsAppPreviewOwner(state?.previewEligible === true ? inviteOwner : null);
           return;
         }
         const res = await fetch("/api/intern-whatsapp-announcements", {
@@ -112,7 +129,10 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
           ? body.invite : null;
         if (active) setWhatsAppInvite(href ? { email: inviteOwner, href } : null);
       } catch {
-        if (active) setWhatsAppInvite(null);
+        if (active) {
+          setWhatsAppInvite(null);
+          setWhatsAppPreviewOwner(null);
+        }
       } finally {
         running = false;
       }
@@ -168,6 +188,18 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
         <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
           View the squad you belong to, your assigned mentor, and your teammates&apos; contact details.
         </p>
+        {readOnlyPreview && whatsappPreviewOwner === inviteOwner && (
+          <button
+            type="button"
+            disabled
+            title="Read-only preview. The real invite is available only in the intern’s own account."
+            className="mt-3 inline-flex max-w-full cursor-default items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+          >
+            <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            WhatsApp Announcements <span className="text-[10px] tracking-wide">(New)</span>
+            <span className="border-l border-emerald-700/30 pl-1.5 text-[10px] font-medium">Preview only</span>
+          </button>
+        )}
         {!readOnlyPreview && whatsappInvite?.email === inviteOwner && (
           <a
             href={whatsappInvite.href}

@@ -1,4 +1,5 @@
 import { getCloudSqlPool } from "./server-gcp-db";
+import { verifyAdminRequest } from "./server-email";
 
 type Env = Record<string, unknown> | undefined;
 type CompletedTaskRow = { url: string };
@@ -35,8 +36,28 @@ export function hasCompletedInternTask(rows: readonly CompletedTaskRow[], email:
 }
 
 export async function handleInternWhatsAppRequest(request: Request, environment?: unknown): Promise<Response> {
-  const reply = (invite: string | null, status = 200) =>
-    Response.json({ invite }, { status, headers: { "Cache-Control": "private, no-store, max-age=0", Vary: "Authorization" } });
+  const reply = (invite: string | null, status = 200, previewEligible?: boolean) =>
+    Response.json(previewEligible === undefined ? { invite } : { invite, previewEligible }, { status, headers: { "Cache-Control": "private, no-store, max-age=0", Vary: "Authorization" } });
+  if (request.method === "POST") {
+    const admin = await verifyAdminRequest(request, environment);
+    if (!admin.authorized) return reply(null, admin.status, false);
+    try {
+      const raw = await request.text();
+      if (raw.length > 1024) return reply(null, 400, false);
+      const body = JSON.parse(raw) as { targetEmail?: unknown } | null;
+      const email = typeof body?.targetEmail === "string" ? body.targetEmail.trim().toLowerCase() : "";
+      if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(null, 400, false);
+      const pool = getCloudSqlPool(environment as Env);
+      if (!pool) return reply(null, 503, false);
+      const tasks = await pool.query<CompletedTaskRow>(
+        "SELECT url FROM public.media WHERE resource_type = 'intern_task' AND lower(trim(original_filename)) = $1",
+        [email],
+      );
+      return reply(null, 200, hasCompletedInternTask(tasks.rows, email));
+    } catch {
+      return reply(null, 503, false);
+    }
+  }
   if (request.method !== "GET") return reply(null, 405);
   const token = request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_.-]{20,4096})$/)?.[1];
   if (!token) return reply(null, 401);

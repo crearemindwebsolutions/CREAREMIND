@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const query = vi.hoisted(() => vi.fn());
 vi.mock("./../lib/server-gcp-db", () => ({ getCloudSqlPool: () => ({ query }) }));
 
+vi.mock("../lib/server-email", () => ({ verifyAdminRequest: vi.fn(async (request: Request) => request.headers.get("authorization") === "Bearer verified-admin-for-preview" ? { authorized: true, email: "admin@example.invalid" } : { authorized: false, status: 403, reason: "Administrator privileges required" }) }));
+
 import { handleInternWhatsAppRequest, hasCompletedInternTask, verifiedWhatsAppInvite } from "../lib/server-intern-whatsapp";
 
 const email = "qa-intern@example.invalid";
@@ -32,6 +34,20 @@ describe("Private WhatsApp button eligibility", () => {
     expect(await result.json()).toEqual({ invite: null });
     expect(query).not.toHaveBeenCalled();
   });
+  it("shows an admin-only eligibility preview without returning any invite", async () => {
+    const preview = (token: string) => new Request("https://www.crearemind.in/api/intern-whatsapp-announcements", {method: "POST", headers: {authorization: "Bearer " + token}, body: JSON.stringify({targetEmail: email})});
+    const rejected = await handleInternWhatsAppRequest(preview("intern-token"), {});
+    expect(rejected.status).toBe(403);
+    expect(await rejected.json()).toEqual({invite: null, previewEligible: false});
+    expect(query).not.toHaveBeenCalled();
+    query.mockResolvedValueOnce({rows: [row("Completed")]});
+    const allowed = await handleInternWhatsAppRequest(preview("verified-admin-for-preview"), {INTERN_WHATSAPP_ANNOUNCEMENT_URL: invite});
+    expect(await allowed.json()).toEqual({invite: null, previewEligible: true});
+    query.mockResolvedValueOnce({rows: [row("Under Review")]});
+    const ineligible = await handleInternWhatsAppRequest(preview("verified-admin-for-preview"), {INTERN_WHATSAPP_ANNOUNCEMENT_URL: invite});
+    expect(await ineligible.json()).toEqual({invite: null, previewEligible: false});
+  });
+
   it("makes the invite appear after a future completion without passing a client email", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ email }));
     query.mockResolvedValueOnce({ rows: [row("Under Review")] });
