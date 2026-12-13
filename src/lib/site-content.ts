@@ -25,36 +25,36 @@ import {
 } from "./cloudinary";
 
 /**
- * Verified active hero background videos loaded from Cloudinary database.
+ * Verified hero background videos served from Google Cloud Storage.
  * Strictly excludes AI placeholder or legacy demo videos.
  */
 export const DATABASE_HERO_VIDEOS: string[] = [
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1793200801/mp0tttrju4iqomdfmvrt.mp4",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1793200805/bmr8uqtacuzf5gzuxrzk.mp4",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1793195604/eiqipvpk3yzfzd5yrdpz.mp4",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1793195634/f8gjqj6q4vbspsnejzi8.mp4",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1793195693/kbvogg7s46xlwzhomapq.mp4",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1793201397/wytfci2u18fb5r1nsjan.mp4",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1793201470/zpdjlrzapbdimjuvmkoj.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/a9c9bb2edd4fca7679e0bfd2a9796cb7f6c2a3d273f0b05160626b1698dd4fe5.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/99f35141b76300723c57a65f50771d87b343a87d4608f8b2109d2aa5349a5fa4.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/84b6af29445ed3ffc93313fcccb890a7bc5137c5c28e196f6952f89f9cbe9064.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/d94f88711487ba603cb9c863a2394bc7e134684564d8593c1e2f90b9eef688c6.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/4cd851f32d91cb3912f4f478b65cffc3b9913432924127ea58cb77a6e7f4c43c.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/1c3481f2ff97aa8396600ad298eb66aa16cefbc9de1cb1d35fcb8555e1e511dc.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/320ba93c79ccd9585a2d49d79b0fd042eaf21706646d16a1d57c7e3d2499e172.mp4",
 ];
 
 export const LEGACY_AI_MEDIA_BLACKLIST = new Set([
   "gm33q3bquos8hs0fwrzo",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1792673383/gm33q3bquos8hs0fwrzo.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/fdb602ad69ded9e6d807fc417109374625ff6fd11564381e390328919cd80a9a.mp4",
   "kwkab3etojeikeclxnx5",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1792673369/kwkab3etojeikeclxnx5.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/aa31245bae43dca2bc7b5b8a2d7e7c0ecb17907e45397467790d6fbff71aa270.mp4",
   "jum4pj3cdzvninwtdvfp",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1792673414/jum4pj3cdzvninwtdvfp.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/73919caaf09671c0d50876e27a01e0bef8f5ea5eab15b9aa6794e56f36773a75.mp4",
   "kwfqzovj8xfkvvph1z1y",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1792673361/kwfqzovj8xfkvvph1z1y.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/b4a3641d00803c2c7f182b1d7ae5184f193a14da8f45354eb377654033bfaff6.mp4",
   "ow7c0uatyd1bx6hl7skg",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1792673430/ow7c0uatyd1bx6hl7skg.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/e31516f566abfd11af308c4419424108df94bf31484394a0c1d889788782f041.mp4",
   "qhs7uxfjnmhclfsvl92g",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1792673450/qhs7uxfjnmhclfsvl92g.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/8f2e0247725d5d84c834ef290dcfbcccaf1ffe28945c35d44fa810884e16ea2a.mp4",
   "vlln111ls8isi7ydnxpe",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1792673465/vlln111ls8isi7ydnxpe.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/8abedb5fdc18ff709257892a19b0938b670b7946670a40d9d8ac811ec9bc77b0.mp4",
   "frzn8lxk1eefwk2yplhp",
-  "https://res.cloudinary.com/nf3aubag/video/upload/v1792673486/frzn8lxk1eefwk2yplhp.mp4",
+  "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/a26dea0bafb1239227c61d57a9ad71ac6f25a66c80063882b3ea3ae801feea9b.mp4",
 ]);
 
 /**
@@ -232,42 +232,42 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
         name: "Vintage Graphic Tee Showcase",
         title: "Vintage Graphic Tee",
         subtitle: "Streetwear Editorial Apparel",
-        image: "https://res.cloudinary.com/nf3aubag/image/upload/v1793205843/zr4hg3h2hcrphavqc0i2.jpg",
+        image: "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/3e7768deb8acce17b5497507a88ed4b188d958a050f089f1b3935f8717a96bd9.jpg",
       },
       {
         id: "card-silk-sarees",
         name: "Silk Sarees Heritage",
         title: "Silk Sarees Heritage",
         subtitle: "Traditional Luxury Weaves",
-        image: "https://res.cloudinary.com/nf3aubag/image/upload/v1793205854/ou6cb09gesi6j4c73mvu.jpg",
+        image: "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/7995766c7bf5f9c2c4cd6e2bb6e19fc23b2c5ae3471d9e3eb50e8acb81965ee7.jpg",
       },
       {
         id: "card-green-saree",
         name: "Green Silk Saree",
         title: "Green Silk Saree",
         subtitle: "Artisan Handloom Collection",
-        image: "https://res.cloudinary.com/nf3aubag/image/upload/v1793205858/if3twjqxjdnczmkuqjuv.jpg",
+        image: "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/337a7c6de81a11eab51599aab23759490202e1be6c7b86cc93c28a160a7710ee.jpg",
       },
       {
         id: "card-chanderi-saree",
         name: "Chanderi Silk Saree",
         title: "Chanderi Silk Saree",
         subtitle: "Heritage Royal Drape",
-        image: "https://res.cloudinary.com/nf3aubag/image/upload/v1793205861/kspcjbmwaxgfeocyrtd1.jpg",
+        image: "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/a5a54cb029e7b7147fe7d0be88726991937551c8bc1b6c3396f149d8afd7ce9a.jpg",
       },
       {
         id: "card-striped-shirt",
         name: "Modern Striped Shirt",
         title: "Modern Striped Shirt",
         subtitle: "Contemporary Menswear",
-        image: "https://res.cloudinary.com/nf3aubag/image/upload/v1793205864/ext18jxebvtokuiebvcw.jpg",
+        image: "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/2436f57fd3fdcd64ef044dd199016db8cd34dbb190d9c7128bbc4a51604db391.jpg",
       },
       {
         id: "card-luxury-watch",
         name: "Chronos Titanium Watch",
         title: "Chronos Titanium Watch",
         subtitle: "Luxury Swiss Horology",
-        image: "https://res.cloudinary.com/nf3aubag/image/upload/v1793204760/l6udoyphlwtmot00ngyr.jpg",
+        image: "https://storage.googleapis.com/crearemind-media-prod/site-media/cloudinary-migration/425606e06c5f07b5674927c3f41383fc884d90ffcb54fc0e4a456bbeadb8a647.jpg",
       },
     ],
   },
