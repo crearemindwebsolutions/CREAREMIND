@@ -1,4 +1,5 @@
 import "./lib/error-capture";
+import { handleInternWhatsAppRequest } from "./lib/server-intern-whatsapp";
 import { handleSiteMediaUploadRequest } from "./lib/server-site-media";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
@@ -113,6 +114,9 @@ export default {
       }
       if (url.pathname === "/api/gcp-db") {
         return withSecurityHeaders(await handleGcpDbRequest(request, env), url);
+      }
+      if (url.pathname === "/api/intern-whatsapp-announcements") {
+        return withSecurityHeaders(await handleInternWhatsAppRequest(request, env), url);
       }
       if (url.pathname === "/api/site-media-upload") {
         return withSecurityHeaders(await handleSiteMediaUploadRequest(request, env), url);

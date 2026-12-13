@@ -884,7 +884,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               }}
             />
           )}
-          {currentTab === "team" && <InternTeamView profile={store.profile} />}
+          {currentTab === "team" && <InternTeamView profile={store.profile} readOnlyPreview={isAdminReadOnlyPreview()} />}
 
           {currentTab === "profile" && (
             <InternProfileView

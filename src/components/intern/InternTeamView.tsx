@@ -8,6 +8,7 @@ import {
   GraduationCap,
   Loader2,
   ShieldCheck,
+  MessageCircle,
 } from "lucide-react";
 import type { InternProfile } from "@/lib/intern-data";
 import {
@@ -20,15 +21,17 @@ import {
   getStoredOfferLetters,
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
+import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
 import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternTeamViewProps {
   profile: InternProfile;
+  readOnlyPreview?: boolean;
 }
 
-export function InternTeamView({ profile }: InternTeamViewProps) {
+export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamViewProps) {
   const [teams, setTeams] = useState<InternTeam[]>(() => getStoredInternTeams());
   const [offers, setOffers] = useState<OfferLetterRecord[]>(() => getStoredOfferLetters());
   const [loading, setLoading] = useState(true);
@@ -82,6 +85,51 @@ export function InternTeamView({ profile }: InternTeamViewProps) {
     };
   }, [profile.email, profile.id]);
 
+  const [whatsappInvite, setWhatsAppInvite] = useState<{ email: string; href: string } | null>(null);
+  const inviteOwner = (profile.email || "").trim().toLowerCase();
+  useEffect(() => {
+    setWhatsAppInvite(null);
+    if (readOnlyPreview || !inviteOwner) return;
+    let active = true;
+    let running = false;
+    const check = async () => {
+      if (running || !active) return;
+      running = true;
+      try {
+        const { data } = await supabase.auth.getSession();
+        const session = data.session;
+        if (!session?.access_token || session.user.email?.trim().toLowerCase() !== inviteOwner) {
+          if (active) setWhatsAppInvite(null);
+          return;
+        }
+        const res = await fetch("/api/intern-whatsapp-announcements", {
+          headers: { Authorization: "Bearer " + session.access_token },
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000),
+        });
+        const body = res.ok ? await res.json() as { invite?: unknown } : null;
+        const href = typeof body?.invite === "string" && /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{20,32}$/.test(body.invite)
+          ? body.invite : null;
+        if (active) setWhatsAppInvite(href ? { email: inviteOwner, href } : null);
+      } catch {
+        if (active) setWhatsAppInvite(null);
+      } finally {
+        running = false;
+      }
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") void check(); };
+    void check();
+    const tick = window.setInterval(onVisible, 30_000);
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(tick);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [inviteOwner, readOnlyPreview]);
+
   const myEmailLower = (profile.email || "").trim().toLowerCase();
 
   const myTeams = useMemo(
@@ -120,6 +168,18 @@ export function InternTeamView({ profile }: InternTeamViewProps) {
         <p className="mt-1.5 text-sm text-[var(--muted-foreground)]">
           View the squad you belong to, your assigned mentor, and your teammates&apos; contact details.
         </p>
+        {!readOnlyPreview && whatsappInvite?.email === inviteOwner && (
+          <a
+            href={whatsappInvite.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-600/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:bg-emerald-950 dark:text-emerald-200"
+          >
+            <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            WhatsApp Announcements
+            <span className="text-[10px] tracking-wide">(New)</span>
+          </a>
+        )}
       </div>
 
       {myTeams.length === 0 ? (
