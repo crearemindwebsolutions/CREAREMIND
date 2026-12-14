@@ -21,7 +21,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "../components/ui/sonner";
 import { SitePreloader } from "../components/site/SitePreloader";
 import { RootPendingSkeleton } from "../components/ui/SiteSkeletons";
-import { SCHEMA_ORGANIZATION, SITE_URL, DEFAULT_OG_IMAGE } from "../lib/seo";
+import { SCHEMA_ORGANIZATION, DEFAULT_OG_IMAGE } from "../lib/seo";
 import { useSession } from "../hooks/use-session";
 import { getStoredUsers, getUserRoleAsync, syncSessionUserToCloud } from "../lib/admin-users";
 import { trackLivePresence } from "../lib/live-presence";
@@ -205,16 +205,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content:
           "Creare Mind (crearemind.in) builds custom websites, mobile apps, shop billing POS systems, video editing & social media management for ambitious businesses.",
       },
-      {
-        name: "keywords",
-        content:
-          "Creare Mind, crearemind, crearemind.in, Creare Mind Technologies, software company India, custom software development, mobile apps iOS Android, shop billing POS software, retail billing machine, video editing reels, social media management",
-      },
       { name: "author", content: "Creare Mind" },
       { name: "robots", content: "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" },
       { property: "og:site_name", content: "Creare Mind" },
       { property: "og:type", content: "website" },
-      { property: "og:url", content: SITE_URL },
       { property: "og:image", content: DEFAULT_OG_IMAGE },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
@@ -224,7 +218,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "theme-color", content: "#07080a" },
     ],
     links: [
-      { rel: "canonical", href: SITE_URL },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {

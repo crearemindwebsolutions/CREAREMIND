@@ -18,19 +18,14 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Official website of Creare Mind (crearemind.in). We engineer high-velocity custom websites, mobile applications (iOS & Android), shop billing POS systems, video editing, and social media growth.",
-      },
-      {
-        name: "keywords",
-        content:
-          "Creare Mind, crearemind, crearemind.in, Creare Mind Technologies, software agency, web design company, mobile app developers, shop billing software, POS retail counter, video editing agency, digital marketing India",
+          "Creare Mind builds custom websites, iOS and Android apps, and billing and POS software for businesses in India. Explore our work or start a project.",
       },
       { property: "og:site_name", content: "Creare Mind" },
       { property: "og:title", content: "Creare Mind — Software Development & Digital Agency" },
       {
         property: "og:description",
         content:
-          "Official website of Creare Mind (crearemind.in). Custom websites, mobile apps, shop billing POS counters, video editing, and social media management.",
+          "Creare Mind builds custom websites, iOS and Android apps, and billing and POS software for businesses in India. Explore our work or start a project.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: `${SITE_URL}/` },
@@ -40,7 +35,7 @@ export const Route = createFileRoute("/")({
       {
         name: "twitter:description",
         content:
-          "Official website of Creare Mind. Custom software, mobile apps, shop billing systems, and creative digital media.",
+          "Creare Mind builds custom websites, iOS and Android apps, and billing and POS software for businesses in India. Explore our work or start a project.",
       },
       { name: "twitter:image", content: DEFAULT_OG_IMAGE },
     ],

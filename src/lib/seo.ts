@@ -1,9 +1,9 @@
 /**
  * SEO Constants and JSON-LD Structured Data Schema for Creare Mind
- * Domain: https://crearemind.in
+ * Domain: https://www.crearemind.in
  */
 
-export const SITE_URL = "https://crearemind.in";
+export const SITE_URL = "https://www.crearemind.in";
 export const BRAND_NAME = "Creare Mind";
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-logo.jpg`;
 
@@ -21,7 +21,7 @@ export const SCHEMA_ORGANIZATION = {
         "Creare Mind Web Solutions",
         "crearemind.in"
       ],
-      "url": SITE_URL,
+      "url": `${SITE_URL}/`,
       "logo": `${SITE_URL}/favicon.png`,
       "image": DEFAULT_OG_IMAGE,
       "description":
@@ -52,7 +52,7 @@ export const SCHEMA_ORGANIZATION = {
     {
       "@type": "WebSite",
       "@id": `${SITE_URL}/#website`,
-      "url": SITE_URL,
+      "url": `${SITE_URL}/`,
       "name": BRAND_NAME,
       "alternateName": "CreareMind",
       "publisher": {
@@ -64,7 +64,7 @@ export const SCHEMA_ORGANIZATION = {
       "@type": "ProfessionalService",
       "@id": `${SITE_URL}/#service`,
       "name": "Creare Mind — Software Development & Digital Agency",
-      "url": SITE_URL,
+      "url": `${SITE_URL}/`,
       "parentOrganization": {
         "@id": `${SITE_URL}/#organization`
       },
