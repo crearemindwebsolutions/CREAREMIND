@@ -107,6 +107,11 @@ export function AdminApprovedInternsView({
   const [savingTeam, setSavingTeam] = useState(false);
 
   useEffect(() => {
+    fetchInternWorkspaceSnapshot({ includeProfiles: false, includeActivities: false })
+      .then((snap) => {
+        if (snap?.tasks?.length) setCloudTasks(snap.tasks);
+      })
+      .catch(() => {});
     fetchInternWorkspaceSnapshot()
       .then((snap) => {
         setCloudProfiles(snap.profiles || {});
