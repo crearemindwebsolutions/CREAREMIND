@@ -396,27 +396,49 @@ export function AdminApprovedInternsView({
   );
 
   const completedTasksLookup = useMemo(() => {
-    const byEmailDomain = new Set<string>();
-    const byEmailAny = new Set<string>();
+    const byEmailDomain = new Map<string, number | null>();
+    const byEmailAny = new Map<string, number | null>();
     for (const t of cloudTasks) {
       if (!t || t.isDeleted || t.status !== "Completed") continue;
       const em = (t.assignedTo || "").trim().toLowerCase();
       if (!em) continue;
       const dom = (t.domain || "").trim().toLowerCase();
-      if (dom) byEmailDomain.add(`${em}__${dom}`);
-      else byEmailAny.add(em);
+      const rating = typeof t.feedback?.rating === "number" ? t.feedback.rating : null;
+      if (dom) {
+        const key = `${em}__${dom}`;
+        const prev = byEmailDomain.get(key);
+        if (prev === undefined || (rating !== null && (prev === null || rating > prev))) {
+          byEmailDomain.set(key, rating);
+        }
+      } else {
+        const prev = byEmailAny.get(em);
+        if (prev === undefined || (rating !== null && (prev === null || rating > prev))) {
+          byEmailAny.set(em, rating);
+        }
+      }
     }
     return { byEmailDomain, byEmailAny };
   }, [cloudTasks]);
 
-  const isInternTaskCompleted = (o: OfferLetterRecord) => {
+  const getInternTaskCompletion = (o: OfferLetterRecord) => {
     const em = (o.candidateEmail || "").trim().toLowerCase();
     const dom = (o.domain || "").trim().toLowerCase();
-    return (
-      completedTasksLookup.byEmailDomain.has(`${em}__${dom}`) ||
-      completedTasksLookup.byEmailAny.has(em)
-    );
+    if (completedTasksLookup.byEmailDomain.has(`${em}__${dom}`)) {
+      return {
+        completed: true,
+        rating: completedTasksLookup.byEmailDomain.get(`${em}__${dom}`) ?? null,
+      };
+    }
+    if (completedTasksLookup.byEmailAny.has(em)) {
+      return {
+        completed: true,
+        rating: completedTasksLookup.byEmailAny.get(em) ?? null,
+      };
+    }
+    return { completed: false, rating: null as number | null };
   };
+
+  const isInternTaskCompleted = (o: OfferLetterRecord) => getInternTaskCompletion(o).completed;
 
   const taskCompletedCount = useMemo(
     () => acceptedInterns.filter((o) => isInternTaskCompleted(o)).length,
@@ -1102,6 +1124,8 @@ export function AdminApprovedInternsView({
                       editingTeamId
                     );
                     const disabled = Boolean(assignedElsewhere);
+                    const { completed: hasCompletedTask, rating: taskRating } =
+                      getInternTaskCompletion(o);
                     return (
                       <label
                         key={o.id}
@@ -1127,9 +1151,25 @@ export function AdminApprovedInternsView({
                             className="h-3.5 w-3.5 rounded border-neutral-300 text-indigo-600"
                           />
                           <div className="min-w-0">
-                            <p className="font-semibold text-neutral-900 truncate">
-                              {o.candidateName}
-                            </p>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <p className="font-semibold text-neutral-900 truncate">
+                                {o.candidateName}
+                              </p>
+                              {hasCompletedTask && (
+                                <CheckCircle2
+                                  className="h-3.5 w-3.5 text-emerald-600 shrink-0"
+                                  title="Task Completed"
+                                />
+                              )}
+                              {hasCompletedTask && taskRating !== null && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 shrink-0"
+                                  title={`Task Grade: ${taskRating}/5`}
+                                >
+                                  ★ {taskRating}/5
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[10.5px] text-neutral-500 truncate">
                               {o.domain} · {o.candidateEmail}
                             </p>
