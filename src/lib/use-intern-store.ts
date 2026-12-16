@@ -1,4 +1,4 @@
-import { attendanceWithSundayHolidays, isSundayHoliday, sundayHolidayDates } from "./intern-attendance";
+import { attendanceWithSundayHolidays, isSundayHoliday, offerAttendanceDate, sundayHolidayDates } from "./intern-attendance";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { toast } from "sonner";
 import type { User } from "@supabase/supabase-js";
@@ -185,7 +185,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
   );
 
   const [attendance, setAttendanceState] = useState<AttendanceDay[]>(() =>
-    getFromStorage("attendance", INITIAL_ATTENDANCE)
+    INITIAL_ATTENDANCE
   );
 
   const [resources, setResourcesState] = useState<ResourceItem[]>(() =>
@@ -206,6 +206,13 @@ export function useInternStore(options?: UseInternStoreOptions) {
     [currentEmail, activeDomain, activeAccount?.accountId, isAdminTestMode],
   );
   const activeScopeRef = useRef<typeof workspaceScope | null>(null);
+  const pendingCheckIn = useRef<{ scope: typeof workspaceScope } | null>(null);
+  const [savingCheckIn, setSavingCheckIn] = useState<{ scope: typeof workspaceScope } | null>(null);
+  const [checkInError, setCheckInError] = useState<{ scope: typeof workspaceScope; date: string } | null>(null);
+  // Protect a confirmed write from an older snapshot already in flight.
+  const justSavedAttendance = useRef<{ scope: typeof workspaceScope; rows: Map<string, AttendanceDay> } | null>(null);
+  const [cloudPresentDates, setCloudPresentDates] = useState<{ scope: typeof workspaceScope; dates: string[] } | null>(null);
+  const [todayIso, setTodayIso] = useState(getTodayIstIsoDate);
   const [initialLoad, setInitialLoad] = useState<{
     scope: typeof workspaceScope;
     status: "ready" | "error";
@@ -229,9 +236,6 @@ export function useInternStore(options?: UseInternStoreOptions) {
       setAttendanceState([]);
       setResourcesState(INITIAL_RESOURCES);
       setLeaveRequests([]);
-      setIsCheckedIn(false);
-      setCheckInTime("");
-      setCheckOutTime("");
       return;
     }
     setTasksState(getFromStorage("tasks", INITIAL_TASKS));
@@ -246,12 +250,9 @@ export function useInternStore(options?: UseInternStoreOptions) {
       setAnnouncementsState(localStored);
     }
     setActivitiesState(getFromStorage("activities", INITIAL_ACTIVITIES));
-    setAttendanceState(getFromStorage("attendance", INITIAL_ATTENDANCE));
+    setAttendanceState(INITIAL_ATTENDANCE);
     setResourcesState(getFromStorage("resources", INITIAL_RESOURCES));
     setLeaveRequests(getFromStorage("leave_requests", []));
-    setIsCheckedIn(getFromStorage("isCheckedIn", false));
-    setCheckInTime(getFromStorage("checkInTime", ""));
-    setCheckOutTime(getFromStorage("checkOutTime", ""));
   }, [storagePrefix]);
 
   // Sync all intern workspace data from Supabase cloud
@@ -363,7 +364,6 @@ export function useInternStore(options?: UseInternStoreOptions) {
           )
           .sort((a, b) => b.date.localeCompare(a.date));
         setAttendanceState(testAttendance);
-        saveToStorage("attendance", testAttendance);
         setLeaveRequests([]);
         setActivitiesState([]);
         finishLoad("ready");
@@ -417,77 +417,25 @@ export function useInternStore(options?: UseInternStoreOptions) {
         return merged;
       });
 
-      // Attendance: isolated per (email, domain) while allowing legacy records without domain;
-      // deduplicate by date (always preferring 'present' over 'absent') and never overwrite a present day
-      const localStoredAtt = getFromStorage<AttendanceDay[]>("attendance", []);
-
-
-      const attByDate = new Map<string, (typeof snap.attendance)[number]>();
+      // Read attendance from the cloud; old browser-only successes may never have saved.
+      const attByDate = new Map<string, AttendanceDay>();
+      const presentDates = new Set<string>();
       for (const a of snap.attendance) {
         if ((a.email || "").trim().toLowerCase() !== currentEmail) continue;
+        if (a.status === "present") presentDates.add(a.date);
         if (a.domain && !matchesDomain(a.domain)) continue;
         const existing = attByDate.get(a.date);
         if (!existing || (existing.status !== "present" && a.status === "present")) {
           attByDate.set(a.date, a);
         }
       }
-      const baseAttendance = Array.from(attByDate.values()).sort((a, b) =>
-        b.date.localeCompare(a.date)
-      );
-
-      const todayStr = getTodayIstIsoDate();
-      const recordedDates = new Set(baseAttendance.map((a) => a.date));
-      const anyPresentDates = new Set(
-        [
-          ...snap.attendance
-            .filter((a) => (a.email || "").trim().toLowerCase() === currentEmail && a.status === "present")
-            .map((a) => a.date),
-          ...localStoredAtt
-            .filter((a) => a.status === "present")
-            .map((a) => a.date),
-        ]
-      );
-      // Compute virtual missed-day absent rows for UI display only (never auto-write 'absent' from intern client)
-      const missedDates = activeAccount
-        ? getMissedAttendanceDates(recordedDates, todayStr).filter((d) => !anyPresentDates.has(d))
-        : [];
-      const absentRows: AttendanceDay[] = missedDates.map((d) => ({
-        date: d,
-        status: "absent",
-        checkIn: "—",
-        checkOut: "Missed",
-        totalHours: "Absent",
-      }));
-
-      // Preserve any locally recorded present check-ins if cloud snapshot doesn't have them yet
-      const mergedList = [...baseAttendance, ...absentRows];
-      for (const localRow of localStoredAtt) {
-        if (localRow.status === "present" && !recordedDates.has(localRow.date)) {
-          mergedList.push(localRow);
+      if (justSavedAttendance.current?.scope === workspaceScope) {
+        for (const row of justSavedAttendance.current.rows.values()) {
+          if (attByDate.get(row.date)?.status !== "present") attByDate.set(row.date, row);
         }
       }
-
-      const myAttendance = mergedList.sort((a, b) =>
-        b.date.localeCompare(a.date)
-      );
-      setAttendanceState(myAttendance);
-      saveToStorage("attendance", myAttendance);
-
-      const todayPresent = myAttendance.find(
-        (a) => a.date === todayStr && a.status === "present"
-      );
-      if (todayPresent) {
-        setIsCheckedIn(true);
-        setCheckInTime(todayPresent.checkIn || "");
-        saveToStorage("isCheckedIn", true);
-        saveToStorage("checkInTime", todayPresent.checkIn || "");
-      } else {
-        setIsCheckedIn(false);
-        setCheckInTime("");
-        saveToStorage("isCheckedIn", false);
-        saveToStorage("checkInTime", "");
-      }
-
+      setAttendanceState([...attByDate.values()]);
+      setCloudPresentDates({ scope: workspaceScope, dates: [...presentDates] });
 
       // Leave requests: strictly isolated per (email, domain)
       const myLeaves = snap.leaveRequests.filter(
@@ -645,44 +593,46 @@ export function useInternStore(options?: UseInternStoreOptions) {
     };
   }, [currentEmail, refreshFromCloud, workspaceScope]);
 
-  // Derive check-in state from today's attendance record (consistent IST date)
-  const todayIso = getTodayIstIsoDate();
-  const effectiveAttendance = useMemo(
-    () => attendanceWithSundayHolidays(attendance, activeAccount ? sundayHolidayDates(todayIso, activeAccount.startDate, activeAccount.endDate) : []),
-    [attendance, todayIso, activeAccount?.accountId, activeAccount?.startDate, activeAccount?.endDate]
-  );
-  const todayRecord = effectiveAttendance.find((a) => a.date === todayIso && a.status === "present");
-
-  const [isCheckedIn, setIsCheckedIn] = useState<boolean>(() => {
-    return Boolean(todayRecord?.checkIn);
-  });
-
-  const [checkInTime, setCheckInTime] = useState<string>(() => {
-    return todayRecord?.checkIn || "";
-  });
-
-  const [checkOutTime, setCheckOutTime] = useState<string>(() => {
-    return "";
-  });
-
-  // Sync derived check-in state whenever cloud attendance updates
   useEffect(() => {
-    if (todayRecord?.checkIn) {
-      setIsCheckedIn(true);
-      setCheckInTime(todayRecord.checkIn);
-      setCheckOutTime("");
-      saveToStorage("isCheckedIn", true);
-      saveToStorage("checkInTime", todayRecord.checkIn);
-      saveToStorage("checkOutTime", "");
-    } else {
-      setIsCheckedIn(false);
-      setCheckInTime("");
-      setCheckOutTime("");
-      saveToStorage("isCheckedIn", false);
-      saveToStorage("checkInTime", "");
-      saveToStorage("checkOutTime", "");
-    }
-  }, [todayRecord?.date, todayRecord?.checkIn]);
+    let timer: number;
+    const updateDay = () => {
+      window.clearTimeout(timer);
+      const now = new Date();
+      const date = getTodayIstIsoDate(now);
+      setTodayIso(date);
+      const midnight = new Date(`${date}T00:00:00+05:30`).getTime() + 86_400_000;
+      timer = window.setTimeout(updateDay, Math.max(1, midnight - now.getTime()));
+    };
+    updateDay();
+    document.addEventListener("visibilitychange", updateDay);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", updateDay);
+    };
+  }, []);
+
+  const effectiveAttendance = useMemo(() => {
+    const holidays = activeAccount ? sundayHolidayDates(todayIso, activeAccount.startDate, activeAccount.endDate) : [];
+    const accountedDates = new Set([
+      ...attendance.map((row) => row.date),
+      ...(cloudPresentDates?.scope === workspaceScope ? cloudPresentDates.dates : []),
+    ]);
+    const internshipEnd = offerAttendanceDate(activeAccount?.endDate);
+    const missed = activeAccount && workspaceLoadStatus === "ready" && !isAdminTestMode
+      ? getMissedAttendanceDates(accountedDates, todayIso, offerAttendanceDate(activeAccount.startDate))
+          .filter((date) => !internshipEnd || date <= internshipEnd)
+      : [];
+    return attendanceWithSundayHolidays([
+      ...attendance,
+      ...missed.map((date): AttendanceDay => ({
+        date, status: "absent", checkIn: "—", checkOut: "Missed", totalHours: "Absent",
+      })),
+    ], holidays);
+  }, [attendance, todayIso, activeAccount, workspaceLoadStatus, isAdminTestMode, cloudPresentDates, workspaceScope]);
+  const todayRecord = effectiveAttendance.find((row) => row.date === todayIso && row.status === "present");
+  const isCheckedIn = Boolean(todayRecord);
+  const checkInTime = todayRecord?.checkIn || "";
+  const checkOutTime = "";
 
   const addActivity = (act: ActivityItem) => {
     lastLocalWriteAtRef.current = Date.now();
@@ -802,7 +752,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     });
   };
 
-  const toggleCheckIn = () => {
+  const toggleCheckIn = async () => {
     if (isAdminReadOnlyPreview()) {
       toast.info("Read-only preview mode: changes cannot be saved.");
       return;
@@ -811,67 +761,62 @@ export function useInternStore(options?: UseInternStoreOptions) {
       toast.error("Self check-in is currently disabled by the administrator.");
       return;
     }
-    const currentToday = getTodayIstIsoDate();
+    if (!currentEmail || workspaceLoadStatus !== "ready" || activeScopeRef.current !== workspaceScope) {
+      toast.error("Attendance isn't ready yet. Reload and try again.");
+      return;
+    }
+    if (pendingCheckIn.current?.scope === workspaceScope) return;
+
+    // Use the same instant for both values even when a save crosses midnight IST.
+    const pressedAt = new Date();
+    const currentToday = getTodayIstIsoDate(pressedAt);
     if (isSundayHoliday(currentToday)) {
       toast.info("Sunday is a holiday. No check-in is required.");
       return;
     }
-    if (attendance.some((a) => a.date === currentToday && a.status === "present" && a.checkIn)) {
+    if (attendance.some((row) => row.date === currentToday && row.status === "present")) {
       toast.info("You have already checked in for today.");
       return;
     }
-
-    const nowStr = new Date().toLocaleTimeString("en-US", {
-      timeZone: "Asia/Kolkata",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
+    const nowStr = pressedAt.toLocaleTimeString("en-US", {
+      timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: true,
     });
-
-    setIsCheckedIn(true);
-    setCheckInTime(nowStr);
-    setCheckOutTime("");
-    saveToStorage("isCheckedIn", true);
-    saveToStorage("checkInTime", nowStr);
-    saveToStorage("checkOutTime", "");
-
-    const updatedRow: AttendanceDay = {
-      date: currentToday,
-      status: "present",
-      checkIn: nowStr,
-      checkOut: "Single Check-In",
-      totalHours: "Present",
+    const row: AttendanceDay = {
+      date: currentToday, status: "present", checkIn: nowStr,
+      checkOut: "Single Check-In", totalHours: "Present",
     };
-
-    setAttendanceState((prev) => {
-      const existingIndex = prev.findIndex((a) => a.date === currentToday);
-      const next =
-        existingIndex >= 0
-          ? prev.map((row, idx) => (idx === existingIndex ? updatedRow : row))
-          : [updatedRow, ...prev];
-      saveToStorage("attendance", next);
-      return next;
-    });
-
-    if (currentEmail) {
-      saveCloudAttendance({ ...updatedRow, email: currentEmail, domain: activeDomainLabel }).then((ok) => {
-        if (!ok) {
-          toast.error("Failed to sync check-in to cloud.");
-        } else {
-          toast.success(`Attendance marked Present at ${nowStr}`);
-        }
+    const attempt = { scope: workspaceScope };
+    pendingCheckIn.current = attempt;
+    setSavingCheckIn(attempt);
+    setCheckInError(null);
+    try {
+      const saved = await saveCloudAttendance({ ...row, email: currentEmail, domain: activeDomainLabel });
+      if (activeScopeRef.current !== workspaceScope) return;
+      if (!saved) throw new Error("Attendance not saved");
+      if (justSavedAttendance.current?.scope !== workspaceScope) {
+        justSavedAttendance.current = { scope: workspaceScope, rows: new Map() };
+      }
+      justSavedAttendance.current.rows.set(row.date, row);
+      setAttendanceState((prev) => [...prev.filter((item) => item.date !== currentToday), row]);
+      toast.success(`Attendance marked Present for ${currentToday} at ${nowStr}`);
+      addActivity({
+        id: "ACT-" + pressedAt.getTime(),
+        title: "Marked Daily Attendance",
+        type: "project_updated",
+        timestamp: "Just now",
+        detail: `Attendance marked: Present at ${nowStr}.`,
       });
-    } else {
-      toast.success(`Attendance marked Present at ${nowStr}`);
+    } catch {
+      if (activeScopeRef.current === workspaceScope) {
+        setCheckInError({ scope: workspaceScope, date: currentToday });
+        toast.error("Check-in couldn't be saved. Please try again.");
+      }
+    } finally {
+      if (pendingCheckIn.current === attempt) {
+        pendingCheckIn.current = null;
+        setSavingCheckIn(null);
+      }
     }
-
-    addActivity({
-      id: "ACT-" + Date.now(),
-      title: "Marked Daily Attendance",
-      type: "project_updated",
-      timestamp: "Just now",
-      detail: `Attendance marked: Present at ${nowStr}.`,
-    });
   };
 
   const submitLeaveRequest = async (input: { date: string; reason: string }) => {
@@ -936,5 +881,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     checkInTime,
     checkOutTime,
     toggleCheckIn,
+    isSavingCheckIn: savingCheckIn?.scope === workspaceScope,
+    checkInErrorDate: checkInError?.scope === workspaceScope ? checkInError.date : undefined,
   };
 }
