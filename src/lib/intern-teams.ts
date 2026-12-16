@@ -25,6 +25,7 @@ export interface InternTeam {
   createdAt: number;
   updatedAt: number;
   isDeleted?: boolean;
+  rosterRevision?: string | undefined;
 }
 
 const STORAGE_KEY = "creare_intern_teams";

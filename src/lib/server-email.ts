@@ -95,15 +95,14 @@ function checkEmailRateLimit(actorEmail: string): boolean {
   return true;
 }
 
-/** Verifies the caller's Supabase Bearer JWT and ensures they have Admin / Super Admin privileges. */
-export async function verifyAdminRequest(
+export async function verifySessionUser(
   request: Request,
   env?: unknown
-): Promise<{ authorized: true; email: string } | { authorized: false; status: number; reason: string }> {
+): Promise<{ user: User } | { status: number; reason: string }> {
   const authHeader = request.headers.get("authorization") || request.headers.get("Authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
   if (!token) {
-    return { authorized: false, status: 401, reason: "Authentication required" };
+    return { status: 401, reason: "Authentication required" };
   }
 
   const supabaseUrl =
@@ -124,13 +123,27 @@ export async function verifyAdminRequest(
       signal: AbortSignal.timeout(10000),
     });
     if (!userRes.ok) {
-      return { authorized: false, status: 401, reason: "Invalid or expired session token" };
+      return { status: 401, reason: "Invalid or expired session token" };
     }
     const authUser = (await userRes.json().catch(() => null)) as User | null;
-    if (!authUser?.email) {
-      return { authorized: false, status: 401, reason: "Invalid authenticated user" };
+    if (!authUser?.email?.trim()) {
+      return { status: 401, reason: "Invalid authenticated user" };
     }
+    return { user: authUser };
+  } catch {
+    return { status: 503, reason: "Could not verify login session" };
+  }
+}
 
+/** Verifies the caller's session and ensures they have Admin / Super Admin privileges. */
+export async function verifyAdminRequest(
+  request: Request,
+  env?: unknown
+): Promise<{ authorized: true; email: string } | { authorized: false; status: number; reason: string }> {
+  const session = await verifySessionUser(request, env);
+  if ("status" in session) return { authorized: false, ...session };
+  const authUser = session.user as User & { email: string };
+  try {
     if (isAdmin(authUser)) {
       return { authorized: true, email: authUser.email };
     }

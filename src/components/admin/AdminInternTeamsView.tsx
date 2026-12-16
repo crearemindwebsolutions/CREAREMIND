@@ -14,6 +14,8 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { nextRosterRevision, REQUIRED_TEAM_ACCEPTANCES, teamRosterKey, type TeamAcceptance } from "@/lib/team-acceptance";
+import { requestAdminTeamAcceptance } from "@/lib/team-acceptance-client";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import type { OfferLetterRecord } from "@/lib/offer-letters";
 import {
@@ -45,6 +47,31 @@ export function AdminInternTeamsView({
   adminEmail = "admin@crearemind.in",
 }: AdminInternTeamsViewProps) {
   const [search, setSearch] = useState("");
+  const [acceptance, setAcceptance] = useState<Record<string, TeamAcceptance>>({});
+  useEffect(() => {
+    const controller = new AbortController();
+    let running = false;
+    const refresh = async () => {
+      if (controller.signal.aborted || running || document.visibilityState === "hidden") return;
+      running = true;
+      try {
+        const result = await requestAdminTeamAcceptance(controller.signal);
+        if (!controller.signal.aborted) setAcceptance(result.teams);
+      } catch {
+        if (!controller.signal.aborted) setAcceptance({});
+      } finally {
+        running = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 15_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [teams]);
   const [refreshing, setRefreshing] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
@@ -265,6 +292,7 @@ export function AdminInternTeamsView({
         updatedAt: Date.now(),
       };
 
+      record.rosterRevision = nextRosterRevision(existing ?? null, record);
       const saved = await saveInternTeamToCloud(record);
       onTeamsChange([saved, ...teams.filter((t) => t.id !== saved.id)]);
       recordAdminLog(
@@ -392,6 +420,17 @@ export function AdminInternTeamsView({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-bold text-neutral-900">{team.name}</h3>
+                    {acceptance[team.id]?.rosterKey === teamRosterKey(team) && (
+                      acceptance[team.id]?.approved ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Approved
+                        </span>
+                      ) : (
+                        <span className="inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-600">
+                          {acceptance[team.id]?.count}/{REQUIRED_TEAM_ACCEPTANCES} accepted
+                        </span>
+                      )
+                    )}
                     <span className="font-mono text-[10px] rounded bg-neutral-100 px-1.5 py-0.5 text-neutral-600">
                       {team.id}
                     </span>

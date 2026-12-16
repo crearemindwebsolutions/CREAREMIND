@@ -1,4 +1,5 @@
 import "./lib/error-capture";
+import { handleInternTeamAcceptance } from "./lib/server-intern-team-acceptance";
 import { handleInternWhatsAppRequest } from "./lib/server-intern-whatsapp";
 import { handleSiteMediaUploadRequest } from "./lib/server-site-media";
 
@@ -114,6 +115,9 @@ export default {
       }
       if (url.pathname === "/api/gcp-db") {
         return withSecurityHeaders(await handleGcpDbRequest(request, env), url);
+      }
+      if (url.pathname === "/api/intern-team-acceptance") {
+        return withSecurityHeaders(await handleInternTeamAcceptance(request, env), url);
       }
       if (url.pathname === "/api/intern-whatsapp-announcements") {
         return withSecurityHeaders(await handleInternWhatsAppRequest(request, env), url);

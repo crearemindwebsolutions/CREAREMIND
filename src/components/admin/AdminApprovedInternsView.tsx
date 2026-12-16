@@ -22,6 +22,7 @@ import {
   Eye,
 } from "lucide-react";
 import { toast } from "sonner";
+import { nextRosterRevision } from "@/lib/team-acceptance";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
   fetchOfferLettersFromCloud,
@@ -269,6 +270,7 @@ export function AdminApprovedInternsView({
         updatedAt: Date.now(),
       };
 
+      teamRecord.rosterRevision = nextRosterRevision(existing ?? null, teamRecord);
       const saved = await saveInternTeamToCloud(teamRecord);
       updateTeams([saved, ...teams.filter((t) => t.id !== saved.id)]);
       recordAdminLog(

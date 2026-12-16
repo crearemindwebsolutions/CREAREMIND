@@ -24,6 +24,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
+import { teamRosterKey } from "@/lib/team-acceptance";
+import { AcceptTeamButton } from "./AcceptTeamButton";
 import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternTeamViewProps {
@@ -274,6 +276,7 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
                     </div>
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-3">
                   <div className="rounded-xl bg-neutral-50 border border-neutral-200/70 px-4 py-2.5 text-center shrink-0">
                     <span className="text-[10px] font-mono uppercase text-neutral-400 block">
                       Squad Size
@@ -281,6 +284,10 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
                     <span className="text-lg font-bold text-neutral-900">
                       {team.members.length} {team.members.length === 1 ? "Member" : "Members"}
                     </span>
+                  </div>
+                  {!readOnlyPreview && team.members.some((member) => member.email.trim().toLowerCase() === myEmailLower) && (
+                    <AcceptTeamButton key={JSON.stringify([myEmailLower, teamRosterKey(team)])} teamId={team.id} rosterKey={teamRosterKey(team)} />
+                  )}
                   </div>
                 </div>
 
