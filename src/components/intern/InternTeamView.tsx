@@ -285,6 +285,14 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
                       {team.members.length} {team.members.length === 1 ? "Member" : "Members"}
                     </span>
                   </div>
+                  {readOnlyPreview && team.members.some((member) => member.email.trim().toLowerCase() === myEmailLower) && (
+                    <div className="flex flex-col items-start gap-1">
+                      <button type="button" disabled className="cursor-default rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 opacity-70">
+                        Accept Team
+                      </button>
+                      <span className="text-[11px] text-neutral-500">Only the intern can accept.</span>
+                    </div>
+                  )}
                   {!readOnlyPreview && team.members.some((member) => member.email.trim().toLowerCase() === myEmailLower) && (
                     <AcceptTeamButton key={JSON.stringify([myEmailLower, teamRosterKey(team)])} teamId={team.id} rosterKey={teamRosterKey(team)} />
                   )}
