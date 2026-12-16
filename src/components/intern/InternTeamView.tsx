@@ -30,10 +30,11 @@ import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternTeamViewProps {
   profile: InternProfile;
+  accountEmail?: string;
   readOnlyPreview?: boolean;
 }
 
-export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamViewProps) {
+export function InternTeamView({ profile, accountEmail, readOnlyPreview = false }: InternTeamViewProps) {
   const [teams, setTeams] = useState<InternTeam[]>(() => getStoredInternTeams());
   const [offers, setOffers] = useState<OfferLetterRecord[]>(() => getStoredOfferLetters());
   const [loading, setLoading] = useState(true);
@@ -89,21 +90,25 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
 
   const [whatsappInvite, setWhatsAppInvite] = useState<{ email: string; href: string } | null>(null);
   const [whatsappPreviewOwner, setWhatsAppPreviewOwner] = useState<string | null>(null);
-  const inviteOwner = (profile.email || "").trim().toLowerCase();
+  // Use the authenticated account (or intended admin preview target), not cached profile data.
+  const inviteOwner = (accountEmail || "").trim().toLowerCase();
   useEffect(() => {
     setWhatsAppInvite(null);
     setWhatsAppPreviewOwner(null);
     if (!inviteOwner) return;
     let active = true;
     let running = false;
+    let sessionVersion = 0;
     const check = async () => {
       if (running || !active) return;
       running = true;
+      const requestVersion = sessionVersion;
+      const isCurrent = () => active && requestVersion === sessionVersion;
       try {
         const { data } = await supabase.auth.getSession();
         const session = data.session;
         if (!session?.access_token || (!readOnlyPreview && session.user.email?.trim().toLowerCase() !== inviteOwner)) {
-          if (active) {
+          if (isCurrent()) {
             setWhatsAppInvite(null);
             setWhatsAppPreviewOwner(null);
           }
@@ -117,8 +122,9 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
             signal: AbortSignal.timeout(10000),
             body: JSON.stringify({ targetEmail: inviteOwner }),
           });
+          if (preview.status >= 500) return;
           const state = preview.ok ? await preview.json() as { previewEligible?: boolean } : null;
-          if (active) setWhatsAppPreviewOwner(state?.previewEligible === true ? inviteOwner : null);
+          if (isCurrent()) setWhatsAppPreviewOwner(state?.previewEligible === true ? inviteOwner : null);
           return;
         }
         const res = await fetch("/api/intern-whatsapp-announcements", {
@@ -126,15 +132,14 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
           cache: "no-store",
           signal: AbortSignal.timeout(10000),
         });
+        if (res.status >= 500) return;
         const body = res.ok ? await res.json() as { invite?: unknown } : null;
         const href = typeof body?.invite === "string" && /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{20,32}$/.test(body.invite)
           ? body.invite : null;
-        if (active) setWhatsAppInvite(href ? { email: inviteOwner, href } : null);
+        if (isCurrent()) setWhatsAppInvite(href ? { email: inviteOwner, href } : null);
       } catch {
-        if (active) {
-          setWhatsAppInvite(null);
-          setWhatsAppPreviewOwner(null);
-        }
+        // A temporary network error should not hide an already verified, same-account invite.
+        // The next successful check can still remove it if the account is no longer eligible.
       } finally {
         running = false;
       }
@@ -142,11 +147,24 @@ export function InternTeamView({ profile, readOnlyPreview = false }: InternTeamV
     const onVisible = () => { if (document.visibilityState === "visible") void check(); };
     void check();
     const tick = window.setInterval(onVisible, 30_000);
+    let authTick: number | undefined;
+    const auth = supabase.auth.onAuthStateChange?.((_event, session) => {
+      if (!session || (!readOnlyPreview && session.user.email?.trim().toLowerCase() !== inviteOwner)) {
+        sessionVersion++;
+        setWhatsAppInvite(null);
+        setWhatsAppPreviewOwner(null);
+      }
+      window.clearTimeout(authTick);
+      // Defer getSession until the Supabase auth callback releases its lock.
+      authTick = window.setTimeout(onVisible, 0);
+    });
     window.addEventListener("focus", onVisible);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
       window.clearInterval(tick);
+      window.clearTimeout(authTick);
+      auth?.data.subscription.unsubscribe();
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
     };

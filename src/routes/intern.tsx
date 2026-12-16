@@ -929,7 +929,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
               }}
             />
           )}
-          {currentTab === "team" && <InternTeamView profile={store.profile} readOnlyPreview={isAdminReadOnlyPreview()} />}
+          {currentTab === "team" && <InternTeamView profile={store.profile} accountEmail={user?.email} readOnlyPreview={isAdminReadOnlyPreview()} />}
 
           {currentTab === "profile" && (
             <InternProfileView

@@ -81,8 +81,8 @@ export async function handleInternWhatsAppRequest(request: Request, environment?
       [email],
     );
     if (!hasCompletedInternTask(tasks.rows, email)) return reply(null);
-    const configured = envValue(env, "INTERN_WHATSAPP_ANNOUNCEMENT_URL");
-    if (configured) return reply(verifiedWhatsAppInvite(configured));
+    const configured = verifiedWhatsAppInvite(envValue(env, "INTERN_WHATSAPP_ANNOUNCEMENT_URL"));
+    if (configured) return reply(configured);
     // This table is outside the public catalog and is not exposed through the generic data API.
     const data = await pool.query<{ value: string }>(
       "SELECT value FROM crearemind_private.intern_settings WHERE key = 'whatsapp_announcements_invite'",
