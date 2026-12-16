@@ -1,3 +1,4 @@
+// Approval requires acceptance from all five distinct current roster members.
 export const REQUIRED_TEAM_ACCEPTANCES = 5;
 
 type Roster = {
