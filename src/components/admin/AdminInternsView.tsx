@@ -1,5 +1,5 @@
 import { isSundayHoliday, normalizeSundayAttendance } from "@/lib/intern-attendance";
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { FernlyRiseTitle } from "@/components/admin/corbel-theme";
 import {
   Users,
@@ -235,6 +235,9 @@ export function AdminInternsView({
 
   const [subTab, setSubTab] = useState<SubTab>("tasks");
   const [loading, setLoading] = useState(true);
+  const [snapshotStatus, setSnapshotStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [hasLoadedSnapshot, setHasLoadedSnapshot] = useState(false);
+  const snapshotInFlight = useRef(false);
   const [tasks, setTasks] = useState<CloudInternTask[]>([]);
   const [projects, setProjects] = useState<CloudInternProject[]>([]);
   const [schedule, setSchedule] = useState<CloudScheduleItem[]>([]);
@@ -364,10 +367,18 @@ export function AdminInternsView({
   const [attCheckIn, setAttCheckIn] = useState("09:30 AM");
   const [attCheckOut, setAttCheckOut] = useState("06:00 PM");
 
-  const loadSnapshot = useCallback(async (silent = false) => {
+  const loadSnapshot = useCallback(async (silent = false, force = false) => {
+    if (snapshotInFlight.current) return;
+    snapshotInFlight.current = true;
     if (!silent) setLoading(true);
     try {
-      const snap = await fetchInternWorkspaceSnapshot();
+      const snap = await fetchInternWorkspaceSnapshot({ force });
+      if (snap.fetchFailed) {
+        setSnapshotStatus("error");
+        return;
+      }
+      setHasLoadedSnapshot(true);
+      setSnapshotStatus("ready");
       setTasks(snap.tasks);
       setProjects(snap.projects);
       setSchedule(snap.schedule);
@@ -379,8 +390,9 @@ export function AdminInternsView({
       setInternProfiles(snap.profiles);
       setPanelConfig(snap.panelConfig);
     } catch {
-      if (!silent) toast.error("Failed to load intern workspace data");
+      setSnapshotStatus("error");
     } finally {
+      snapshotInFlight.current = false;
       if (!silent) setLoading(false);
     }
   }, []);
@@ -1506,7 +1518,8 @@ export function AdminInternsView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={loadSnapshot}
+            onClick={() => void loadSnapshot(false, true)}
+            disabled={loading}
             className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -1522,6 +1535,14 @@ export function AdminInternsView({
           </button>
         </div>
       </div>
+
+      {snapshotStatus === "error" && (
+        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {hasLoadedSnapshot
+            ? "Couldn’t refresh the workspace. Showing the last loaded data. Use Sync to retry."
+            : "Couldn’t load the workspace. Use Sync to retry."}
+        </p>
+      )}
 
       {/* KPI Strip */}
       {/* Dynamic KPI Summary Boxes per Active Section */}
@@ -1688,7 +1709,7 @@ export function AdminInternsView({
                   <p className={`text-[11px] font-mono uppercase tracking-wider ${labelCls}`}>
                     {kpi.label}
                   </p>
-                  <p className={`text-2xl font-bold mt-1 ${valCls}`}>{kpi.value}</p>
+                  <p className={`text-2xl font-bold mt-1 ${valCls}`}>{hasLoadedSnapshot || subTab !== "tasks" ? kpi.value : "—"}</p>
                 </div>
               );
             })}
@@ -1868,7 +1889,7 @@ export function AdminInternsView({
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200/80 pt-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-semibold text-neutral-700">
-                  Showing {filteredTasks.length} of {tasks.length}
+                  {hasLoadedSnapshot ? `Showing ${filteredTasks.length} of ${tasks.length}` : "Task count unavailable"}
                 </span>
                 {selectedTaskIds.length > 0 && (
                   <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
@@ -1938,7 +1959,11 @@ export function AdminInternsView({
           </div>
 
           {/* Task List */}
-          {filteredTasks.length === 0 ? (
+          {!hasLoadedSnapshot ? (
+            <p role="status" className="py-8 text-center text-sm text-neutral-500">
+              {loading ? "Loading tasks…" : "Task data wasn’t loaded."}
+            </p>
+          ) : filteredTasks.length === 0 ? (
             <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center">
               <ListTodo className="h-8 w-8 text-neutral-300 mx-auto mb-2" />
               <p className="text-sm font-semibold text-neutral-800">No intern tasks found</p>
