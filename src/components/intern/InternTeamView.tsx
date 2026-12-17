@@ -34,6 +34,29 @@ interface InternTeamViewProps {
   readOnlyPreview?: boolean;
 }
 
+export function TeamMemberPhoto({
+  name, initials, sources,
+}: { name: string; initials: string; sources: string[] }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const src = sources.find((candidate) => !failed.includes(candidate));
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt={name}
+        className="h-12 w-12 rounded-xl object-cover border border-neutral-200 shrink-0"
+        decoding="async"
+        onError={() => setFailed((previous) => [...previous, src])}
+      />
+    );
+  }
+  return (
+    <div className="grid h-12 w-12 place-items-center rounded-xl bg-neutral-900 text-white text-sm font-bold font-mono shrink-0">
+      {initials}
+    </div>
+  );
+}
+
 export function InternTeamView({ profile, accountEmail, readOnlyPreview = false }: InternTeamViewProps) {
   const [teams, setTeams] = useState<InternTeam[]>(() => getStoredInternTeams());
   const [offers, setOffers] = useState<OfferLetterRecord[]>(() => getStoredOfferLetters());
@@ -192,6 +215,57 @@ export function InternTeamView({ profile, accountEmail, readOnlyPreview = false 
     return map;
   }, [offers]);
 
+  const photoScope = JSON.stringify(myTeams.map((team) => [team.id, teamRosterKey(team)]));
+  const [teamPhotos, setTeamPhotos] = useState<{
+    scope: string;
+    owner: string;
+    byTeam: Record<string, Record<string, string | null>>;
+  } | null>(null);
+
+  useEffect(() => {
+    const targets = JSON.parse(photoScope) as Array<[string, string]>;
+    if (!inviteOwner || targets.length === 0) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    let active = true;
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const session = data.session;
+        if (!session?.access_token || !active) return;
+        if (!readOnlyPreview && session.user.email?.trim().toLowerCase() !== inviteOwner) return;
+        const entries = await Promise.all(targets.map(async ([teamId]) => {
+          try {
+            const response = await fetch(`/api/intern-team-photos?teamId=${encodeURIComponent(teamId)}`, {
+              method: readOnlyPreview ? "POST" : "GET",
+              headers: {
+                Authorization: "Bearer " + session.access_token,
+                ...(readOnlyPreview ? { "Content-Type": "application/json" } : {}),
+              },
+              ...(readOnlyPreview ? { body: JSON.stringify({ targetEmail: inviteOwner }) } : {}),
+              cache: "no-store",
+              signal: controller.signal,
+            });
+            const body = response.ok ? await response.json() as { photos?: Record<string, string | null> } : null;
+            return [teamId, body?.photos ?? {}] as const;
+          } catch {
+            return [teamId, {}] as const;
+          }
+        }));
+        if (active) setTeamPhotos({ scope: photoScope, owner: inviteOwner, byTeam: Object.fromEntries(entries) });
+      } catch {
+        // Teammate cards still use their saved image or initials during outages.
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    })();
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [inviteOwner, photoScope, readOnlyPreview]);
+
   if (loading && myTeams.length === 0) {
     return (
       <div className="rounded-2xl border border-neutral-200 bg-white p-12 text-center space-y-3">
@@ -330,7 +404,15 @@ export function InternTeamView({ profile, accountEmail, readOnlyPreview = false 
                         myEmailLower && member.email.trim().toLowerCase() === myEmailLower;
                       const isMemberLead =
                         team.leadEmail?.trim().toLowerCase() === member.email.trim().toLowerCase();
-                      const avatarUrl = snap?.avatarUrl || (isMe ? profile.avatarUrl : undefined);
+                      const photos = teamPhotos?.scope === photoScope && teamPhotos?.owner === inviteOwner
+                        ? teamPhotos.byTeam[team.id] : undefined;
+                      const hasLivePhoto = !!photos && Object.hasOwn(photos, member.offerId);
+                      const livePhoto = hasLivePhoto ? photos?.[member.offerId] : undefined;
+                      const sources = [...new Set([
+                        isMe ? profile.avatarUrl : undefined,
+                        livePhoto,
+                        livePhoto !== null ? snap?.avatarUrl : undefined,
+                      ].filter((src): src is string => !!src))];
                       const phone = snap?.phone || offer?.candidatePhone || (isMe ? profile.phone : undefined);
                       const college = snap?.college || offer?.collegeName || (isMe ? profile.college : undefined);
                       const initials = (member.name || "IN")
@@ -350,17 +432,7 @@ export function InternTeamView({ profile, accountEmail, readOnlyPreview = false 
                               : "border-neutral-200 bg-neutral-50/40"
                           }`}
                         >
-                          {avatarUrl ? (
-                            <img
-                              src={avatarUrl}
-                              alt={member.name}
-                              className="h-12 w-12 rounded-xl object-cover border border-neutral-200 shrink-0"
-                            />
-                          ) : (
-                            <div className="grid h-12 w-12 place-items-center rounded-xl bg-neutral-900 text-white text-sm font-bold font-mono shrink-0">
-                              {initials}
-                            </div>
-                          )}
+                          <TeamMemberPhoto name={member.name} initials={initials} sources={sources} />
 
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
