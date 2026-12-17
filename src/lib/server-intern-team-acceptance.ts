@@ -43,7 +43,7 @@ function hash(team: InternTeam) {
   return createHash("sha256").update(teamRosterKey(team)).digest("hex");
 }
 
-function readTeams(rows: readonly { url: string }[]) {
+export function readTeams(rows: readonly { url: string }[]) {
   const teams = new Map<string, InternTeam>();
   const deleted = new Set<string>();
   for (const { url } of rows) {
