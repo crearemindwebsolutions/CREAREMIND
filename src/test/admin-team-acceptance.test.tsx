@@ -36,3 +36,28 @@ it("shows approval beside the team name after the fifth acceptance, and never fo
   view.rerender(<AdminInternTeamsView teams={[changed]} offerLetters={[]} onTeamsChange={onTeamsChange} />);
   expect(screen.queryByText("Approved", { exact: true })).toBeNull();
 });
+
+it("finds the right team by pasted ID or numeric PDF filename stem", () => {
+  const makeTeam = (id: string, projectTitle: string): InternTeam => ({
+    id, projectTitle, name: "Team 31", createdAt: 1, updatedAt: 2, members: [],
+  });
+  api.requestAdminTeamAcceptance.mockResolvedValue({ teams: {} });
+  render(
+    <AdminInternTeamsView
+      teams={[makeTeam("TEAM-62799", "Social Media Assistant"), makeTeam("TEAM-23296", "Other Project")]}
+      offerLetters={[]}
+      onTeamsChange={vi.fn()}
+    />,
+  );
+  const search = screen.getByPlaceholderText(/Search by team ID/);
+  for (const query of ["TEAM-62799", "62799", "  team-62799  ", "Social Media"]) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(screen.getByText("TEAM-62799")).toBeTruthy();
+    expect(screen.queryByText("TEAM-23296")).toBeNull();
+  }
+  fireEvent.change(search, { target: { value: "23296" } });
+  expect(screen.queryByText("TEAM-62799")).toBeNull();
+  expect(screen.getByText("TEAM-23296")).toBeTruthy();
+  fireEvent.change(search, { target: { value: "Team 31" } });
+  expect(screen.getAllByRole("heading", { name: "Team 31" })).toHaveLength(2);
+});
