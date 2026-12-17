@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 
 const mockRows = vi.hoisted(() => ({ current: [] as any[] }));
@@ -55,6 +56,12 @@ vi.mock("@/lib/supabase-public", () => {
     },
   };
 });
+
+// jsdom cannot finish the dashboard's browser-driven exit animation.
+vi.mock("motion/react", async (importOriginal) => ({
+  ...await importOriginal<typeof import("motion/react")>(),
+  AnimatePresence: ({ children }: { children: ReactNode }) => children,
+}));
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (opts: any) => ({ ...opts, options: opts }),
@@ -346,6 +353,80 @@ describe("Multi-domain internship applications & intern account selector", () =>
 
     expect(screen.getByText("Cloud assignment is ready")).toBeTruthy();
     expect(screen.queryByText("No tasks assigned yet.")).toBeNull();
+  });
+
+  it("shows a transferred intern's completed history without regrading or moving an assignment", async () => {
+    vi.useFakeTimers();
+    const email = "transferred.intern@example.com";
+    const user = { id: "12345678", email, user_metadata: { full_name: "Transferred Intern" } } as User;
+    const managedUser = {
+      id: "12345678", email, name: "Transferred Intern", role: "Intern" as const,
+      phone: "-", provider: "Google OAuth" as const, joinedDate: "05 Dec 2026",
+    };
+    const makeTask = (id: string, fields: Record<string, unknown>) => ({
+      resource_type: "intern_task",
+      original_filename: email,
+      url: JSON.stringify({
+        id, title: id, taskCode: id,
+        assignedTo: email, domain: "Flutter Development", status: "Completed",
+        project: "Initial Assignment", priority: "Medium", description: "Original brief",
+        assignedDate: "2026-12-05", dueDate: "2026-12-15", attachments: [], deliverables: [],
+        ...fields,
+      }),
+      created_at: "2026-12-05T09:00:00Z",
+    });
+    const historicalTask = makeTask("FL-001", {
+      title: "Original Flutter project",
+      assignedTo: "  TRANSFERRED.INTERN@EXAMPLE.COM ",
+      feedback: { rating: 2, mentorName: "Mentor One", comment: "Original mentor feedback", date: "15 Dec 2026" },
+      submission: { notes: "Original submitted notes", link: "https://example.com/flutter", submittedAt: "14 Dec 2026", fileCount: 1 },
+    });
+    mockRows.current = [
+      {
+        resource_type: "intern_offer_letter", original_filename: email,
+        url: JSON.stringify({
+          id: "CM-OFR-TRANSFER", internId: "12345678", candidateEmail: email,
+          domain: "Web Development", roleTitle: "Web Development Intern",
+          status: "issued", acceptedByIntern: true, timestamp: 2000,
+        }),
+        created_at: "2026-12-05T08:00:00Z",
+      },
+      historicalTask,
+      makeTask("WEB-001", { title: "Current web assignment", domain: "Web Development", status: "In Progress" }),
+      makeTask("FL-002", { title: "Uncompleted old-domain task", status: "Under Review" }),
+      makeTask("FL-003", { title: "Another intern’s completed task", assignedTo: "other.intern@example.com" }),
+      makeTask("FL-004", { title: "Prior-domain shared task", assignedTo: "all" }),
+      makeTask("FL-005", { title: "Deleted prior-domain task", isDeleted: true }),
+    ];
+
+    render(<InternWorkspacePage user={user} managedUser={managedUser} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Web Development Intern/i })); });
+
+    const homeHistory = screen.getByRole("region", { name: "Previous domain completions" });
+    expect(within(homeHistory).getByText("Original Flutter project")).toBeTruthy();
+    expect(screen.getByText("Current web assignment")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Total Tasks" }));
+    expect(screen.getByPlaceholderText(/Search by task title/i)).toBeTruthy();
+    expect(screen.getByText(/of\s*1 assigned tasks/i)).toBeTruthy();
+    const history = screen.getByRole("region", { name: "Previous domain completions" });
+    expect(within(history).getAllByRole("button")).toHaveLength(1);
+    expect(within(history).getByText("Flutter Development · FL-001")).toBeTruthy();
+    expect(within(history).getByText("Completed · 2/5")).toBeTruthy();
+    expect(screen.queryByText("Another intern’s completed task")).toBeNull();
+    expect(screen.queryByText("Uncompleted old-domain task")).toBeNull();
+    expect(screen.queryByText("Prior-domain shared task")).toBeNull();
+    expect(screen.queryByText("Deleted prior-domain task")).toBeNull();
+
+    const beforeOpen = JSON.stringify(mockRows.current);
+    fireEvent.click(within(history).getByRole("button", { name: /Original Flutter project/ }));
+    expect(screen.getByText(/Mentor Feedback.*2\/5.0/)).toBeTruthy();
+    expect(screen.getByText(/Original mentor feedback/)).toBeTruthy();
+    expect(screen.getByText("Original submitted notes")).toBeTruthy();
+    expect(screen.getByText(/Resubmission is now closed/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Submit (work|deliverables)/i })).toBeNull();
+    expect(JSON.stringify(mockRows.current)).toBe(beforeOpen);
   });
 
   it("enforces one single 8-digit intern ID per user even if offer letters have legacy CM-INT or mismatched IDs", async () => {

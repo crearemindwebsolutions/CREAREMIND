@@ -41,6 +41,7 @@ import {
   DEFAULT_INTERN_PANEL_CONFIG,
   type InternPanelConfig,
   type CloudInternLeaveRequest,
+  type CloudInternTask,
 } from "./intern-cloud";
 
 interface UseInternStoreOptions {
@@ -53,7 +54,8 @@ export function useInternStore(options?: UseInternStoreOptions) {
   const user = options?.user ?? null;
   const managedUser = options?.managedUser ?? null;
   const activeAccount = options?.activeAccount ?? null;
-  const currentEmail = (user?.email || managedUser?.email || "").trim().toLowerCase();
+  const signedInEmail = (user?.email || "").trim().toLowerCase();
+  const currentEmail = signedInEmail || (managedUser?.email || "").trim().toLowerCase();
   const isAdminTestMode =
     (managedUser?.role === "Super Admin" ||
       managedUser?.role === "Admin" ||
@@ -202,10 +204,15 @@ export function useInternStore(options?: UseInternStoreOptions) {
 
   const [isCloudSyncing, setIsCloudSyncing] = useState(false);
   const workspaceScope = useMemo(
-    () => ({ currentEmail, activeDomain, accountId: activeAccount?.accountId, isAdminTestMode }),
-    [currentEmail, activeDomain, activeAccount?.accountId, isAdminTestMode],
+    () => ({ currentEmail, signedInEmail, activeDomain, accountId: activeAccount?.accountId, isAdminTestMode }),
+    [currentEmail, signedInEmail, activeDomain, activeAccount?.accountId, isAdminTestMode],
   );
   const activeScopeRef = useRef<typeof workspaceScope | null>(null);
+  // Read-only history never enters the mutable active task collection or local storage.
+  const [taskHistory, setTaskHistory] = useState<{
+    scope: typeof workspaceScope;
+    tasks: CloudInternTask[];
+  } | null>(null);
   const [initialLoad, setInitialLoad] = useState<{
     scope: typeof workspaceScope;
     status: "ready" | "error";
@@ -376,15 +383,26 @@ export function useInternStore(options?: UseInternStoreOptions) {
         return d === activeDomain;
       };
 
-      // Tasks: isolated per domain (or global/domainless tasks assigned directly to this intern)
-      const myTasks = snap.tasks.filter((t) => {
-        const assignedEmail = (t.assignedTo || "").trim().toLowerCase();
-        const domainOk = !t.domain || matchesDomain(t.domain);
-        if (!domainOk) return false;
-        return assignedEmail === currentEmail || assignedEmail === "all";
-      });
+      // Current work stays domain-scoped. Only completed work assigned directly
+      // to this signed-in intern can appear in prior-domain history.
+      const myTasks: CloudInternTask[] = [];
+      const previousDomainCompletions: CloudInternTask[] = [];
+      for (const task of snap.tasks) {
+        if (task.isDeleted) continue;
+        const assignee = (task.assignedTo || "").trim().toLowerCase();
+        if (!task.domain?.trim() || matchesDomain(task.domain)) {
+          if (assignee === currentEmail || assignee === "all") myTasks.push(task);
+        } else if (
+          signedInEmail === currentEmail &&
+          assignee === currentEmail &&
+          task.status === "Completed"
+        ) {
+          previousDomainCompletions.push(task);
+        }
+      }
       setTasksState(myTasks);
       saveToStorage("tasks", myTasks);
+      setTaskHistory({ scope: workspaceScope, tasks: previousDomainCompletions });
 
       // Projects: isolated per domain (or global "all" projects without a specific domain)
       const myProjects = snap.projects.filter((p) => {
@@ -917,6 +935,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     profile,
     updateProfile,
     tasks,
+    previousDomainCompletions: taskHistory?.scope === workspaceScope ? taskHistory.tasks : [],
     updateTaskStatus,
     submitTaskWork,
     projects,

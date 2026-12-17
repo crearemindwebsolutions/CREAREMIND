@@ -439,6 +439,12 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
   }, [isAdminTestMode, offerLetters, effectiveAccount, store.profile.domain]);
 
   const visibleTasks = hasAcceptedOffer ? store.tasks : [];
+  const previousDomainCompletions = hasAcceptedOffer ? store.previousDomainCompletions : [];
+  const selectedHistoricalTask = selectedTaskModal
+    ? previousDomainCompletions.find((task) => task.id === selectedTaskModal.id)
+    : undefined;
+  const visibleTaskModal = selectedHistoricalTask ||
+    (selectedTaskModal && visibleTasks.some((task) => task.id === selectedTaskModal.id) ? selectedTaskModal : null);
 
   const showOfferUnlockPopup =
     !isAdminTestMode &&
@@ -867,6 +873,38 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
             />
           )}
 
+          {(currentTab === "home" || currentTab === "work") && previousDomainCompletions.length > 0 && (
+            <section aria-label="Previous domain completions" className="mt-5 space-y-3 rounded-xl border border-neutral-200/80 bg-white p-4 shadow-xs">
+              <div>
+                <h2 className="text-sm font-bold text-neutral-900">Previous domain completions</h2>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Your original submissions and grades are preserved here. They don’t count toward your current domain’s progress.
+                </p>
+              </div>
+              <ul className="divide-y divide-neutral-100">
+                {previousDomainCompletions.map((task) => (
+                  <li key={task.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTaskModal(task)}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-3 text-left hover:bg-neutral-50"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-neutral-900">{task.title}</span>
+                        <span className="block text-xs text-neutral-500">
+                          {task.domain}{task.taskCode ? ` · ${task.taskCode}` : ""}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right text-xs font-semibold text-emerald-700">
+                        Completed{typeof task.feedback?.rating === "number" ? ` · ${task.feedback.rating}/5` : ""}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {currentTab === "projects" && (
             <InternProjectsView
               projects={store.projects}
@@ -995,18 +1033,21 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
         )}
 
         {/* Task Details & Work Submission Modal */}
-        {!showIntro && workspaceReady && selectedTaskModal && (
+        {!showIntro && workspaceReady && visibleTaskModal && (
           <InternTaskDetailModal
-            task={selectedTaskModal}
-            submissionLocked={store.panelConfig.lockTaskSubmissions ?? true}
+            key={visibleTaskModal.id}
+            task={visibleTaskModal}
+            submissionLocked={!!selectedHistoricalTask || (store.panelConfig.lockTaskSubmissions ?? true)}
             onClose={() => setSelectedTaskModal(null)}
             onUpdateStatus={(id, status) => {
+              if (selectedHistoricalTask) return;
               store.updateTaskStatus(id, status);
               setSelectedTaskModal((prev) =>
                 prev ? { ...prev, status } : null
               );
             }}
             onSubmitWork={(id, data) => {
+              if (selectedHistoricalTask) return;
               store.submitTaskWork(id, data);
               setSelectedTaskModal((prev) =>
                 prev

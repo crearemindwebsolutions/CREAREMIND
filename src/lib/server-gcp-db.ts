@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { Storage } from "@google-cloud/storage";
 import pg from "pg";
+import { attachDatabasePool } from "@vercel/functions";
 
 const { Pool } = pg;
 
@@ -24,15 +25,21 @@ export function getCloudSqlPool(env?: EnvMap): pg.Pool | null {
     readEnv(env, "DATABASE_URL");
   if (!url) return null;
   if (cachedPool && cachedPoolUrl === url) return cachedPool;
-  cachedPoolUrl = url;
-  cachedPool = new Pool({
+  const previousPool = cachedPool;
+  const isVercel = readEnv(env, "VERCEL") === "1";
+  const pool = new Pool({
     connectionString: url,
     ssl: { rejectUnauthorized: false },
-    max: 10,
-    idleTimeoutMillis: 30_000,
+    max: isVercel ? 5 : 10,
+    idleTimeoutMillis: isVercel ? 5_000 : 30_000,
     connectionTimeoutMillis: 10_000,
   });
-  return cachedPool;
+  pool.on("error", (error) => console.warn("[Cloud SQL] Idle connection closed:", (error as Error & { code?: string }).code ?? "unknown"));
+  if (isVercel) attachDatabasePool(pool);
+  cachedPoolUrl = url;
+  cachedPool = pool;
+  if (previousPool) void previousPool.end().catch(() => {});
+  return pool;
 }
 
 const TABLE_COLUMNS: Record<string, Set<string>> = {
@@ -347,7 +354,11 @@ export async function handleGcpDbRequest(request: Request, env?: EnvMap): Promis
     return jsonResponse({ data: null, error: { message: "Unsupported action" } }, 400);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Database operation failed";
+    const code = (err as { code?: string } | null)?.code;
     console.error("[/api/gcp-db] error:", message);
+    if (code === "53300") {
+      return jsonResponse({ data: null, error: { message: "Database is temporarily busy. Please retry." } }, 503);
+    }
     return jsonResponse({ data: null, error: { message } }, 500);
   }
 }
