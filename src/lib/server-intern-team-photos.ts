@@ -52,6 +52,7 @@ export function resolveTeamPhotos(
 
 export async function handleInternTeamPhotos(request: Request, env?: unknown): Promise<Response> {
   const reply = (body: unknown, status = 200) => Response.json(body, {
+    // These roster-scoped photo responses must stay out of shared caches.
     status, headers: { "Cache-Control": "private, no-store", Vary: "Authorization" },
   });
   if (request.method !== "GET" && request.method !== "POST") return reply({}, 405);
