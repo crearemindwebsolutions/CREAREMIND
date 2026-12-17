@@ -44,6 +44,9 @@ import {
   type CloudInternTask,
 } from "./intern-cloud";
 
+const BACKGROUND_REFRESH_MS = 5 * 60 * 1000;
+const BACKGROUND_RETRY_MS = 60 * 1000;
+
 interface UseInternStoreOptions {
   user?: User | null;
   managedUser?: ManagedUser | null;
@@ -263,11 +266,19 @@ export function useInternStore(options?: UseInternStoreOptions) {
 
   // Sync all intern workspace data from Supabase cloud
   const lastLocalWriteAtRef = useRef<number>(0);
+  const refreshAttemptRef = useRef<{
+    scope: typeof workspaceScope;
+    at: number;
+    state: "pending" | "ready" | "error";
+  } | null>(null);
 
   const refreshFromCloud = useCallback(async (force = false) => {
     if (!currentEmail || activeScopeRef.current !== workspaceScope) return;
+    const attempt = { scope: workspaceScope, at: Date.now(), state: "pending" as "pending" | "ready" | "error" };
+    refreshAttemptRef.current = attempt;
     setIsCloudSyncing(true);
     const finishLoad = (status: "ready" | "error") => {
+      attempt.state = status;
       setInitialLoad((prev) =>
         prev?.scope === workspaceScope && prev.status === "ready" && status === "error"
           ? prev
@@ -610,53 +621,44 @@ export function useInternStore(options?: UseInternStoreOptions) {
     window.addEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
     window.addEventListener("storage", onStorageUpdate);
 
-    // Track last user interaction so idle tabs don't burn DB egress,
-    // and trigger a fresh catch-up sync when returning to the tab.
+    // Share one freshness check across activity, tab return and the fallback poll.
+    // A click/scroll just after any sync must not start another full workspace read.
     let lastInteractionAt = Date.now();
-    let lastSyncAt = Date.now();
-    const markActive = () => {
-      const now = Date.now();
-      const shouldSync = now - lastSyncAt > 120 * 1000;
-      lastInteractionAt = now;
-      if (shouldSync && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
-        lastSyncAt = now;
-        refreshFromCloud(true);
+    const refreshIfStale = () => {
+      if (document.visibilityState === "hidden") return;
+      const latest = refreshAttemptRef.current;
+      if (latest?.scope === workspaceScope) {
+        if (latest.state === "pending") return;
+        const maxAge = latest.state === "error" ? BACKGROUND_RETRY_MS : BACKGROUND_REFRESH_MS;
+        if (Date.now() - latest.at < maxAge) return;
       }
+      void refreshFromCloud(true);
+    };
+    const markActive = () => {
+      lastInteractionAt = Date.now();
+      refreshIfStale();
     };
     const onVisibilityReturn = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        markActive();
-      }
+      if (document.visibilityState === "visible") markActive();
     };
-    if (typeof window !== "undefined") {
-      for (const evt of ["pointerdown", "keydown", "scroll", "touchstart"] as const) {
-        window.addEventListener(evt, markActive, { passive: true });
-      }
-      if (typeof document !== "undefined") {
-        document.addEventListener("visibilitychange", onVisibilityReturn);
-      }
+    const activityEvents = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+    for (const evt of activityEvents) {
+      window.addEventListener(evt, markActive, { passive: true });
     }
+    document.addEventListener("visibilitychange", onVisibilityReturn);
 
-    // Light 5-minute fallback poll while tab is visible AND user was active recently
+    // This timer only checks freshness; it does not fetch on every tick.
     const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      if (Date.now() - lastInteractionAt > 5 * 60 * 1000) return;
-      lastSyncAt = Date.now();
-      refreshFromCloud(true);
-    }, 300000);
+      if (Date.now() - lastInteractionAt > BACKGROUND_REFRESH_MS) return;
+      refreshIfStale();
+    }, BACKGROUND_RETRY_MS);
     return () => {
       activeScopeRef.current = null;
       if (realtimeTimer) window.clearTimeout(realtimeTimer);
       window.removeEventListener(INTERN_ANNOUNCEMENTS_EVENT, onLocalAnnUpdate);
       window.removeEventListener("storage", onStorageUpdate);
-      if (typeof window !== "undefined") {
-        for (const evt of ["pointerdown", "keydown", "scroll", "touchstart"] as const) {
-          window.removeEventListener(evt, markActive);
-        }
-        if (typeof document !== "undefined") {
-          document.removeEventListener("visibilitychange", onVisibilityReturn);
-        }
-      }
+      for (const evt of activityEvents) window.removeEventListener(evt, markActive);
+      document.removeEventListener("visibilitychange", onVisibilityReturn);
       clearInterval(interval);
       supabasePublic.removeChannel(channel);
       supabasePublic.removeChannel(announcementsChannel);
