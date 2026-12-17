@@ -152,6 +152,7 @@ export function AdminInternTeamsView({
     if (!q) return teams;
     return teams.filter(
       (t) =>
+        t.id.toLowerCase().includes(q) ||
         t.name.toLowerCase().includes(q) ||
         (t.projectTitle || "").toLowerCase().includes(q) ||
         (t.mentorName || "").toLowerCase().includes(q) ||
@@ -394,7 +395,7 @@ export function AdminInternTeamsView({
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by team name, project, mentor, or member..."
+          placeholder="Search by team ID, name, project, mentor, or member..."
           className="w-full rounded-lg border border-neutral-200 bg-white py-2 pl-8.5 pr-3 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden"
         />
       </div>
