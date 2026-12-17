@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act, within } from "@testing-library/react";
+import { render, renderHook, screen, fireEvent, act, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 
@@ -81,6 +81,7 @@ import {
 } from "@/lib/intern-applications";
 import { buildInternAccountsForUser } from "@/lib/intern-data";
 import { InternWorkspacePage } from "@/routes/intern";
+import { useInternStore } from "@/lib/use-intern-store";
 
 const basePayload = {
   email: "multi.intern@example.com",
@@ -108,6 +109,62 @@ describe("Multi-domain internship applications & intern account selector", () =>
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("limits active dashboard refreshes and still picks up task and attendance changes", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-17T08:00:00Z"));
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const user = { id: "12345678", email: basePayload.email, user_metadata: {} } as User;
+    const { result, unmount } = renderHook(() => useInternStore({ user }));
+    const advance = async (ms: number) => {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+        window.dispatchEvent(new Event("pointerdown"));
+        window.dispatchEvent(new Event("scroll"));
+      });
+    };
+    try {
+      await advance(0);
+      expect(coreRead.count).toBe(1);
+      for (let i = 0; i < 4; i++) await advance(60_000);
+      expect(coreRead.count).toBe(1);
+      mockRows.current = [
+        {
+          resource_type: "intern_task",
+          url: JSON.stringify({ id: "SYNC-01", assignedTo: user.email, title: "Updated task", status: "Completed" }),
+          created_at: new Date().toISOString(),
+        },
+        {
+          resource_type: "intern_attendance",
+          url: JSON.stringify({ id: "SYNC-02", email: user.email, date: "2026-12-17", status: "present", checkIn: "9:00 AM" }),
+          created_at: new Date().toISOString(),
+        },
+      ];
+      await advance(60_000);
+      expect(coreRead.count).toBe(2);
+      expect(result.current.tasks).toEqual(expect.arrayContaining([expect.objectContaining({ id: "SYNC-01", status: "Completed" })]));
+      expect(result.current.attendance).toEqual(expect.arrayContaining([expect.objectContaining({ date: "2026-12-17", status: "present" })]));
+      for (let i = 0; i < 10; i++) await advance(60_000);
+      expect(coreRead.count).toBe(4);
+
+      visibility.mockReturnValue("hidden");
+      await advance(10 * 60_000);
+      expect(coreRead.count).toBe(4);
+      visibility.mockReturnValue("visible");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("pointerdown"));
+      });
+      expect(coreRead.count).toBe(5);
+      await act(async () => { await result.current.refreshFromCloud(true); });
+      expect(coreRead.count).toBe(6);
+      await advance(60_000);
+      expect(coreRead.count).toBe(6);
+    } finally {
+      unmount();
+      visibility.mockRestore();
+    }
   });
 
   it("allows the same user to apply to different domains but blocks applying to the same domain again", async () => {
