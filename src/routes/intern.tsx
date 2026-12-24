@@ -908,7 +908,13 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
           {currentTab === "projects" && (
             <InternProjectsView
               projects={store.projects}
-              onOpenProjectModal={() => {}}
+              accountEmail={user?.email}
+              readOnlyPreview={isAdminReadOnlyPreview()}
+              showTeamProjects={!isAdminTestMode}
+              onGoToTeam={() => {
+                setCurrentTab("team");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
             />
           )}
 
