@@ -82,6 +82,7 @@ import {
 import { buildInternAccountsForUser } from "@/lib/intern-data";
 import { InternWorkspacePage } from "@/routes/intern";
 import { useInternStore } from "@/lib/use-intern-store";
+import { supabase } from "@/integrations/supabase/client";
 
 const basePayload = {
   email: "multi.intern@example.com",
@@ -410,6 +411,54 @@ describe("Multi-domain internship applications & intern account selector", () =>
 
     expect(screen.getByText("Cloud assignment is ready")).toBeTruthy();
     expect(screen.queryByText("No tasks assigned yet.")).toBeNull();
+  });
+
+  it("opens Projects from the intern sidebar and shows the real team assignment without a separate workspace", async () => {
+    vi.useFakeTimers();
+    const email = "team-project@example.test";
+    const user = { id: "12345678", email, user_metadata: { full_name: "Team project intern" } } as unknown as User;
+    const managedUser = {
+      id: "12345678", email, name: "Team project intern", role: "Intern" as const,
+      phone: "-", provider: "Google OAuth" as const, joinedDate: "05 Dec 2026",
+    };
+    mockRows.current = [{
+      resource_type: "intern_offer_letter", original_filename: email,
+      url: JSON.stringify({
+        id: "CM-OFR-TEAM1", internId: "12345678", candidateEmail: email,
+        domain: "Web Development", roleTitle: "Web Development Intern",
+        status: "issued", acceptedByIntern: true, timestamp: 2000,
+      }),
+      created_at: "2026-12-05T08:00:00Z",
+    }];
+
+    const session = { access_token: "test-token", user } as NonNullable<Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"]>;
+    const sessionSpy = vi.spyOn(supabase.auth, "getSession").mockResolvedValue({ data: { session }, error: null });
+    const authSpy = vi.spyOn(supabase.auth, "onAuthStateChange").mockReturnValue({
+      data: { subscription: { id: "test-sub", callback: vi.fn(), unsubscribe: vi.fn() } },
+    });
+    const fetcher = vi.fn(async (path: string) => {
+      if (path !== "/api/intern-team-projects") return new Response("", { status: 503 });
+      return new Response(JSON.stringify({
+        teamProjects: [{ teamId: "TEAM-47159", teamName: "Team 2", projectTitle: "CM-PROJ-009 | FoodShare" }],
+      }));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      render(<InternWorkspacePage user={user} managedUser={managedUser} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Web Development Intern/i })); });
+      await act(async () => { fireEvent.click(within(screen.getAllByRole("navigation", { name: "Menu" })[0]!).getByRole("button", { name: /^Projects$/i })); });
+      expect(screen.getByRole("heading", { name: "CM-PROJ-009 | FoodShare" })).toBeTruthy();
+      expect(screen.getByText("TEAM-47159")).toBeTruthy();
+      expect(screen.queryByText("No Projects Assigned Yet")).toBeNull();
+      expect(fetcher).toHaveBeenCalledWith("/api/intern-team-projects", expect.objectContaining({
+        headers: { Authorization: "Bearer test-token" },
+      }));
+    } finally {
+      sessionSpy.mockRestore();
+      authSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows a transferred intern's completed history without regrading or moving an assignment", async () => {
