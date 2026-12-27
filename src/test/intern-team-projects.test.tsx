@@ -234,3 +234,52 @@ describe("Projects tab", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+describe("project PDF download permissions", () => {
+  const briefRequest = (email?: string, teamId = "TEAM-50313", targetEmail?: string) =>
+    new Request("https://www.crearemind.in/api/intern-team-project-brief?teamId=" + teamId, {
+      method: targetEmail ? "POST" : "GET",
+      headers: email ? { authorization: "Bearer " + email } : {},
+      ...(targetEmail ? { body: JSON.stringify({ targetEmail }) } : {}),
+    });
+  it("requires verified current membership and exact project match", async () => {
+    expect((await server.fetch(briefRequest(), undefined, undefined)).status).toBe(401);
+    expect((await server.fetch(briefRequest("unassigned@example.test"), undefined, undefined)).status).toBe(404);
+    expect((await server.fetch(briefRequest(owner, "TEAM-14683"), undefined, undefined)).status).toBe(404);
+    expect((await server.fetch(briefRequest(owner, "TEAM-50313", "other@example.test"), undefined, undefined)).status).toBe(403);
+    mocks.query.mockResolvedValue({ rows: [row({...assignedTeam, projectTitle: "CM-PROJ-999 | Changed assignment"})] });
+    expect((await server.fetch(briefRequest(owner), undefined, undefined)).status).toBe(404);
+  });
+  it("fails closed with wrong key and returns exact authorized PDF only with configured key", async () => {
+    const key = process.env["INTERN_PROJECT_BRIEF_KEY_TEST"];
+    expect((await server.fetch(briefRequest(owner), {INTERN_PROJECT_BRIEF_KEY: "wrong"}, undefined)).status).toBe(503);
+    if (!key) return;
+    const response = await server.fetch(briefRequest(owner), {INTERN_PROJECT_BRIEF_KEY: key}, undefined);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/pdf");
+    expect(response.headers.get("content-disposition")).toContain("50313.pdf");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString()).toBe("%PDF-");
+    expect((await server.fetch(briefRequest("admin@example.test", "TEAM-50313", owner), {INTERN_PROJECT_BRIEF_KEY: key}, undefined)).status).toBe(200);
+  });
+  it("shows all matching members even with legacy missing unrelated metadata, without stale roster fallback", async () => {
+    const members = ["Frontend", "Backend", "AI/ML", "Data Analysis", "Flutter"].map((domain,i) => ({email: `member${i}@example.test`, domain}));
+    mocks.query.mockResolvedValue({rows:[row({...assignedTeam, members, createdAt: undefined})]});
+    for (const member of members) {
+      const result = await server.fetch(request(member.email), undefined, undefined);
+      expect(await result.json()).toEqual({teamProjects:[card]});
+    }
+    mocks.query.mockResolvedValue({rows:[row({...assignedTeam,members:null}),row(assignedTeam)]});
+    expect(await (await server.fetch(request(owner),undefined,undefined)).json()).toEqual({teamProjects:[]});
+  });
+  it("renders download only on assigned project card and requests it only on click", async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({teamProjects:[card]}))).mockResolvedValueOnce(new Response("",{status:404}));
+    vi.stubGlobal("fetch",fetcher);
+    render(<InternProjectsView projects={[]} accountEmail={owner} onGoToTeam={vi.fn()} />);
+    const button = await screen.findByRole("button",{name:"Download Project PDF"});
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    fireEvent.click(button);
+    expect(await screen.findByText("No PDF is available for your current project.")).toBeVisible();
+    expect(fetcher).toHaveBeenLastCalledWith("/api/intern-team-project-brief?teamId=TEAM-50313",expect.objectContaining({method:"GET",cache:"no-store",headers:{Authorization:"Bearer "+owner}}));
+  });
+});
