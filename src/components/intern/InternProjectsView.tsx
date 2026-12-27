@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { InternProject } from "@/lib/intern-data";
 import { FernlyRiseTitle } from "./fernly-theme";
+import { ProjectBriefDownload } from "./ProjectBriefDownload";
 import { useAssignedTeamProjects } from "./use-assigned-team-projects";
 
 interface InternProjectsViewProps {
@@ -124,9 +125,12 @@ export function InternProjectsView({
                 <h4 className="mt-2 text-lg font-bold text-neutral-900 break-words">{assignment.projectTitle}</h4>
                 <p className="mt-1 text-xs text-neutral-500">Assigned through My Team. Detailed workspace milestones, progress and resources appear separately when added.</p>
               </div>
+              <div className="flex flex-wrap items-start gap-2">
+              <ProjectBriefDownload teamId={assignment.teamId} accountEmail={accountEmail} readOnlyPreview={readOnlyPreview} />
               <button type="button" onClick={onGoToTeam} className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-800 hover:bg-neutral-50">
                 <Users className="h-3.5 w-3.5" /> View My Team <ChevronRight className="h-3.5 w-3.5" />
               </button>
+              </div>
             </article>
           ))}
         </section>

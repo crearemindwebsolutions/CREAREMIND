@@ -25,6 +25,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { supabasePublic } from "@/lib/supabase-public";
 import { sanitizeExternalUrl } from "@/lib/url-safety";
 import { teamRosterKey } from "@/lib/team-acceptance";
+import { ProjectBriefDownload } from "./ProjectBriefDownload";
 import { AcceptTeamButton } from "./AcceptTeamButton";
 import { FernlyRiseTitle } from "./fernly-theme";
 
@@ -193,7 +194,7 @@ export function InternTeamView({ profile, accountEmail, readOnlyPreview = false 
     };
   }, [inviteOwner, readOnlyPreview]);
 
-  const myEmailLower = (profile.email || "").trim().toLowerCase();
+  const myEmailLower = (accountEmail || profile.email || "").trim().toLowerCase();
 
   const myTeams = useMemo(
     () =>
@@ -201,10 +202,10 @@ export function InternTeamView({ profile, accountEmail, readOnlyPreview = false 
         t.members.some(
           (m) =>
             (myEmailLower && (m.email || "").trim().toLowerCase() === myEmailLower) ||
-            (profile.id && m.internId === profile.id)
+            (!accountEmail && profile.id && m.internId === profile.id)
         )
       ),
-    [teams, myEmailLower, profile.id]
+    [teams, myEmailLower, profile.id, accountEmail]
   );
 
   const offerById = useMemo(() => {
@@ -369,6 +370,7 @@ export function InternTeamView({ profile, accountEmail, readOnlyPreview = false 
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
+                  {team.projectTitle && <ProjectBriefDownload teamId={team.id} accountEmail={accountEmail} readOnlyPreview={readOnlyPreview} />}
                   <div className="rounded-xl bg-neutral-50 border border-neutral-200/70 px-4 py-2.5 text-center shrink-0">
                     <span className="text-[10px] font-mono uppercase text-neutral-400 block">
                       Squad Size
