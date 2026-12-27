@@ -121,7 +121,7 @@ export default {
       if (url.pathname === "/api/intern-team-acceptance") {
         return withSecurityHeaders(await handleInternTeamAcceptance(request, env), url);
       }
-      if (url.pathname === "/api/intern-team-projects") {
+      if (url.pathname === "/api/intern-team-projects" || url.pathname === "/api/intern-team-project-brief") {
         return withSecurityHeaders(await handleInternTeamProjects(request, env), url);
       }
       if (url.pathname === "/api/intern-team-photos") {
