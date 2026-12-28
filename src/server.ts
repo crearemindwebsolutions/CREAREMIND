@@ -1,3 +1,4 @@
+import { handleSiteContent } from "./lib/server-site-content";
 import "./lib/error-capture";
 import { handleInternTeamAcceptance } from "./lib/server-intern-team-acceptance";
 import { handleInternTeamPhotos } from "./lib/server-intern-team-photos";
@@ -114,6 +115,9 @@ export default {
       }
       if (url.pathname === "/api/upload-resume") {
         return withSecurityHeaders(await handleUploadResumeRequest(request, env), url);
+      }
+      if (url.pathname === "/api/site-content") {
+        return withSecurityHeaders(await handleSiteContent(request, env), url);
       }
       if (url.pathname === "/api/gcp-db") {
         return withSecurityHeaders(await handleGcpDbRequest(request, env), url);
