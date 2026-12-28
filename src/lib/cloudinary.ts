@@ -481,76 +481,52 @@ export async function deleteMediaRecord(
   }
 }
 
-/**
- * Persist site content globally to Supabase cloud database so edits in /admin
- * are immediately visible to all visitors and live on production domains.
- */
-let cachedSiteContent: any | null = null;
+/** Read-only cache for published config. Admin loads always bypass it. */
+export interface SiteContentSnapshot { content: any; revision: string }
+let cachedSiteContent: SiteContentSnapshot | null = null;
 let cachedSiteContentAt = 0;
-let inFlightSiteContent: Promise<any | null> | null = null;
+let publishedEpoch = 0;
+let inFlightSiteContent: Promise<SiteContentSnapshot | null> | null = null;
 const SITE_CONTENT_TTL_MS = 5 * 60 * 1000;
 
-export async function syncSiteContentToCloud(content: any): Promise<boolean> {
-  try {
-    const serialized = JSON.stringify(content);
-    // Delete previous config rows
-    await publicSupabase.from("media").delete().eq("public_id", "GLOBAL_SITE_CONTENT_CONFIG_V1");
-    // Insert new global config row
-    const { error } = await publicSupabase.from("media").insert({
-      public_id: "GLOBAL_SITE_CONTENT_CONFIG_V1",
-      resource_type: "site_config",
-      url: serialized,
-      original_filename: `config_${Date.now()}`,
-    });
-    if (error) {
-      console.warn("Supabase site content sync error:", error.message);
-      return false;
-    }
-    cachedSiteContent = content;
-    cachedSiteContentAt = Date.now();
-    return true;
-  } catch (err) {
-    console.warn("Failed to sync site content to Supabase cloud:", err);
-    return false;
+export async function syncSiteContentToCloud(content: unknown, expectedRevision: string, accountEmail: string, mediaChanges?: unknown): Promise<SiteContentSnapshot> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.access_token || data.session.user.email?.trim().toLowerCase() !== accountEmail.trim().toLowerCase()) throw new Error("Sign in again to save website content.");
+  const res = await fetch("/api/site-content", {
+    method: "POST", headers: {"Content-Type":"application/json", Authorization:"Bearer "+data.session.access_token},
+    body: JSON.stringify({content,expectedRevision,...(mediaChanges === undefined ? {} : {mediaChanges})}), cache:"no-store",
+  });
+  const body = await res.json();
+  if (!res.ok || typeof body.revision !== "string") {
+    throw new Error(body.error || "Unable to save website content.");
   }
+  publishedEpoch++;
+  cachedSiteContent = body;
+  cachedSiteContentAt = Date.now();
+  return body;
 }
-
-/**
- * Fetch the latest globally published site content from Supabase database.
- * Deduplicates concurrent calls and caches for 5 minutes to minimize egress & log ingestion.
- */
-export async function fetchSiteContentFromCloud(): Promise<any | null> {
-  const now = Date.now();
-  if (cachedSiteContent && now - cachedSiteContentAt < SITE_CONTENT_TTL_MS) {
-    return cachedSiteContent;
-  }
-  if (inFlightSiteContent) {
-    return inFlightSiteContent;
-  }
-
-  inFlightSiteContent = (async () => {
+export async function fetchSiteContentFromCloud(force = false): Promise<SiteContentSnapshot | null> {
+  if (!force && cachedSiteContent && Date.now()-cachedSiteContentAt < SITE_CONTENT_TTL_MS) return cachedSiteContent;
+  if (!force && inFlightSiteContent) return inFlightSiteContent;
+  const readEpoch = publishedEpoch;
+  const load = async () => {
     try {
-      const { data, error } = await publicSupabase
-        .from("media")
-        .select("url, created_at")
-        .eq("public_id", "GLOBAL_SITE_CONTENT_CONFIG_V1")
-        .order("created_at", { ascending: false })
-        .limit(1);
-
-      if (!error && data && data.length > 0 && data[0]?.url) {
-        const parsed = JSON.parse(data[0].url);
-        cachedSiteContent = parsed;
-        cachedSiteContentAt = Date.now();
-        return parsed;
-      }
-    } catch (err) {
-      console.warn("Could not fetch global site content from Supabase cloud:", err);
-    } finally {
-      inFlightSiteContent = null;
+      const response = await fetch("/api/site-content",{cache:"no-store"});
+      if (!response.ok) return null;
+      const body = await response.json();
+      if (!body.content || typeof body.revision !== "string") return null;
+      return readEpoch === publishedEpoch ? body as SiteContentSnapshot : cachedSiteContent;
+    } catch { return null; }
+  };
+  const promise = load();
+  if (force) return promise;
+  inFlightSiteContent = promise;
+  try {
+    const result = await promise;
+    if (result) {
+      cachedSiteContent = result;
+      cachedSiteContentAt = Date.now();
     }
-    return null;
-  })();
-
-  return inFlightSiteContent;
+    return result;
+  } finally { if (inFlightSiteContent === promise) inFlightSiteContent = null; }
 }
-

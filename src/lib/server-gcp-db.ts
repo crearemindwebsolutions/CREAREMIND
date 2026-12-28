@@ -1,3 +1,4 @@
+import { SITE_CONFIG_ID, SITE_CONFIG_TYPE } from "./site-content-policy";
 import crypto from "node:crypto";
 import { Storage } from "@google-cloud/storage";
 import pg from "pg";
@@ -266,6 +267,18 @@ export async function handleGcpDbRequest(request: Request, env?: EnvMap): Promis
       return jsonResponse({ data: null, error: { message: `Invalid table: ${table}` } }, 400);
     }
     const allowed = TABLE_COLUMNS[table];
+    // Site config publishing has a dedicated authenticated CAS/append endpoint.
+    // Protect reserved versions even from broad/legacy public media mutations.
+    const protectedMedia = `"public_id" IS DISTINCT FROM 'GLOBAL_SITE_CONTENT_CONFIG_V1' AND "resource_type" IS DISTINCT FROM 'site_config'`;
+    const protectWhere = (where: string) => table === "media"
+      ? (where ? where.replace(/^WHERE /, "WHERE (") + ") AND " + protectedMedia : "WHERE " + protectedMedia)
+      : where;
+    const isConfig = (row: unknown) => !!row && typeof row === "object" &&
+      ((row as Record<string,unknown>)["public_id"] === SITE_CONFIG_ID || (row as Record<string,unknown>)["resource_type"] === SITE_CONFIG_TYPE);
+    if (table === "media" && ["insert","upsert","update"].includes(body.action) &&
+        (Array.isArray(body.payload) ? body.payload : [body.payload]).some(isConfig)) {
+      return jsonResponse({data:null,error:{message:"Use the authenticated site content endpoint"}},403);
+    }
 
     if (body.action === "select") {
       const cols = sanitizeColumns(table, body.columns).map((c) => `"${c}"`).join(", ");
@@ -309,7 +322,7 @@ export async function handleGcpDbRequest(request: Request, env?: EnvMap): Promis
             .map((k) => `"${k}" = EXCLUDED."${k}"`)
             .join(", ");
           conflictSql = updates
-            ? `ON CONFLICT ("id") DO UPDATE SET ${updates}`
+            ? `ON CONFLICT ("id") DO UPDATE SET ${updates}${table === "media" ? " WHERE public.media.public_id IS DISTINCT FROM 'GLOBAL_SITE_CONTENT_CONFIG_V1' AND public.media.resource_type IS DISTINCT FROM 'site_config'" : ""}`
             : `ON CONFLICT ("id") DO NOTHING`;
         }
 
@@ -333,7 +346,7 @@ export async function handleGcpDbRequest(request: Request, env?: EnvMap): Promis
       const setSql = keys.map((k, i) => `"${k}" = $${i + 1}`).join(", ");
       const setVals = keys.map((k) => row[k]);
       const where = buildWhereClause(table, body.filters, keys.length + 1);
-      const sql = `UPDATE public."${table}" SET ${setSql} ${where.sql} RETURNING *`;
+      const sql = `UPDATE public."${table}" SET ${setSql} ${protectWhere(where.sql)} RETURNING *`;
       const res = await pool.query(sql, [...setVals, ...where.values]);
       return jsonResponse({ data: res.rows, error: null });
     }
@@ -346,7 +359,7 @@ export async function handleGcpDbRequest(request: Request, env?: EnvMap): Promis
           400
         );
       }
-      const sql = `DELETE FROM public."${table}" ${where.sql}`;
+      const sql = `DELETE FROM public."${table}" ${protectWhere(where.sql)}`;
       await pool.query(sql, where.values);
       return jsonResponse({ data: [], error: null });
     }
