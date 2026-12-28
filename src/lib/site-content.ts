@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from "react";
+import { applyMediaRestore, isCompleteSiteContent } from "./site-content-policy";
+import { useEffect, useState, useCallback, useRef } from "react";
 
 import tplAgency from "@/assets/templates/tpl-agency.jpg";
 import tplSneakers from "@/assets/templates/tpl-ecom-sneakers.jpg";
@@ -18,8 +19,7 @@ import tplEditorial from "@/assets/templates/tpl-editorial.jpg";
 import tplDesignSystem from "@/assets/templates/tpl-ui-system.jpg";
 
 import {
-  getDeletedMediaKeys,
-  fetchUserMedia,
+  getDeletedMediaKeys, fetchUserMedia,
   syncSiteContentToCloud,
   fetchSiteContentFromCloud,
 } from "./cloudinary";
@@ -631,393 +631,142 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
 const STORAGE_KEY = "creare_site_content_v1";
 const EVENT_NAME = "creare_site_content_updated";
 
-/**
- * Load saved site content or return default values.
- */
+/** The cache is display-only and can never become an admin editing baseline. */
 export function getSavedSiteContent(): SiteContent {
   if (typeof window === "undefined") return DEFAULT_SITE_CONTENT;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const deleted = getDeletedMediaKeys();
-
-    const isCleanUrl = (url?: string | null): boolean => {
-      if (!url || typeof url !== "string") return false;
-      if (url.includes("/__l5e/")) return false;
-      if (
-        url.includes("hero-v1") ||
-        url.includes("hero-v2") ||
-        url.includes("hero-v3") ||
-        url.includes("hero-1") ||
-        url.includes("hero-2") ||
-        url.includes("hero-3") ||
-        url.includes("hero-library")
-      ) return false;
-      for (const bad of LEGACY_AI_MEDIA_BLACKLIST) {
-        if (url.includes(bad)) return false;
-      }
-      if (deleted.has(url)) return false;
-      return true;
-    };
-
-    if (!raw) return DEFAULT_SITE_CONTENT;
-    const parsed = JSON.parse(raw);
-
-    const savedVideos = (parsed.hero?.videos || []).filter(isCleanUrl);
-    const heroVideos = savedVideos.length > 0 ? savedVideos : DATABASE_HERO_VIDEOS;
-
-    // Immediately sanitize localStorage if any blacklisted or legacy videos exist in cache
-    if (parsed.hero?.videos && (
-      savedVideos.length !== parsed.hero.videos.length ||
-      parsed.hero.videos.some((v: string) => !isCleanUrl(v))
-    )) {
-      try {
-        parsed.hero.videos = heroVideos;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-      } catch (err) {
-        console.warn("Could not synchronize sanitized hero videos to localStorage:", err);
-      }
-    }
-
-    // Reconcile services: ensure all canonical services (including web-dev: "Custom Websites & Web Applications")
-    // are always present in canonical order, while preserving any user customizations (photos, turnaround times, etc.)
-    const rawSavedServices: any[] = Array.isArray(parsed.services?.items)
-      ? parsed.services.items
-      : [];
-
-    const reconciledServices = DEFAULT_SITE_CONTENT.services.items.map((canonical) => {
-      const match = rawSavedServices.find(
-        (s: any) => s.id === canonical.id || (s.title && s.title.toLowerCase() === canonical.title.toLowerCase())
-      );
-      if (match) {
-        return {
-          ...canonical,
-          ...match,
-          id: match.id || canonical.id,
-          category: match.category || canonical.category,
-          title: match.title || canonical.title,
-        };
-      }
-      return canonical;
-    });
-
-    // Also preserve any extra custom services created by user
-    for (const extra of rawSavedServices) {
-      if (!reconciledServices.some((s) => s.id === extra.id)) {
-        reconciledServices.push(extra);
-      }
-    }
-
-    const cleanServices = reconciledServices.filter(
-      (item: any) => !deleted.has(item.img) && !deleted.has(item.id || "")
-    );
-
-    // If localStorage was missing web-dev or had fewer items than canonical, heal localStorage immediately
-    if (
-      !rawSavedServices.some((s: any) => s.id === "web-dev") ||
-      rawSavedServices.length < DEFAULT_SITE_CONTENT.services.items.length
-    ) {
-      try {
-        parsed.services = {
-          ...(parsed.services || {}),
-          items: cleanServices,
-        };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-      } catch (err) {
-        console.warn("Could not synchronize reconciled services to localStorage:", err);
-      }
-    }
-
-    return {
-      branding: { ...DEFAULT_SITE_CONTENT.branding, ...(parsed.branding || {}) },
-      hero: {
-        ...DEFAULT_SITE_CONTENT.hero,
-        ...(parsed.hero || {}),
-        videos: heroVideos,
-        cards: parsed.hero?.cards?.length ? parsed.hero.cards : DEFAULT_SITE_CONTENT.hero.cards,
-      },
-      worksWheel: {
-        ...DEFAULT_SITE_CONTENT.worksWheel,
-        ...(parsed.worksWheel || {}),
-        items: (parsed.worksWheel?.items?.length ? parsed.worksWheel.items : DEFAULT_SITE_CONTENT.worksWheel.items).filter(
-          (item: any) => !deleted.has(item.image) && !deleted.has(item.id || "")
-        ),
-      },
-      templates: {
-        ...DEFAULT_SITE_CONTENT.templates,
-        ...(parsed.templates || {}),
-        items: (parsed.templates?.items?.length ? parsed.templates.items : DEFAULT_SITE_CONTENT.templates.items).filter(
-          (item: any) => !deleted.has(item.img) && !deleted.has(item.id || "")
-        ),
-      },
-      featureCards: {
-        ...DEFAULT_SITE_CONTENT.featureCards,
-        ...(parsed.featureCards || {}),
-        items: (parsed.featureCards?.items?.length ? parsed.featureCards.items : DEFAULT_SITE_CONTENT.featureCards.items).filter(
-          (item: any) => !deleted.has(item.img) && !deleted.has(item.id || "")
-        ),
-      },
-      featureTabs: {
-        ...DEFAULT_SITE_CONTENT.featureTabs,
-        ...(parsed.featureTabs || {}),
-        items: (parsed.featureTabs?.items?.length ? parsed.featureTabs.items : DEFAULT_SITE_CONTENT.featureTabs.items).filter(
-          (item: any) => !deleted.has(item.bgImage) && !deleted.has(item.id || "")
-        ),
-      },
-      services: {
-        ...DEFAULT_SITE_CONTENT.services,
-        ...(parsed.services || {}),
-        items: cleanServices,
-      },
-      streamImages: {
-        ...DEFAULT_SITE_CONTENT.streamImages,
-        ...(parsed.streamImages || {}),
-        items: (parsed.streamImages?.items?.length ? parsed.streamImages.items : DEFAULT_SITE_CONTENT.streamImages.items).filter(
-          (item: any) => !deleted.has(item.src) && !deleted.has(item.id || "")
-        ),
-      },
-    };
-  } catch (err) {
-    console.error("Failed to parse site content from localStorage:", err);
-    return DEFAULT_SITE_CONTENT;
-  }
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    return isCompleteSiteContent(parsed) ? parsed as unknown as SiteContent : DEFAULT_SITE_CONTENT;
+  } catch { return DEFAULT_SITE_CONTENT; }
+}
+function displayPublished(content: SiteContent) {
+  try { localStorage.setItem(STORAGE_KEY,JSON.stringify(content)); } catch {}
+  window.dispatchEvent(new CustomEvent(EVENT_NAME,{detail:content}));
 }
 
-/**
- * Save site content to storage and notify all listening components.
- */
-/**
- * Save site content to storage and notify all listening components.
- * Immediately pushes to Supabase database so live domains like crearemind.in
- * and all visiting users receive the updated photos and content.
- */
-export function saveSiteContent(content: SiteContent): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(content));
-    window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: content }));
-    syncSiteContentToCloud(content).catch((err) => {
-      console.warn("Could not sync site content to Supabase cloud:", err);
-    });
-  } catch (err) {
-    console.error("Failed to save site content:", err);
-  }
+/** Deletion and legacy filtering is presentation-only; never write this derivative. */
+export function filterPublicSiteContent(content: SiteContent, deleted: Set<string>): SiteContent {
+  const clean = (url?:string) => typeof url === "string" && !!url && !deleted.has(url) &&
+    !url.includes("/__l5e/") && !/hero-(?:v?[123]|library)/.test(url) &&
+    ![...LEGACY_AI_MEDIA_BLACKLIST].some(bad=>url.includes(bad));
+  const keep = (id:string|undefined,url:string|undefined)=>!deleted.has(id||"") && typeof url==="string" && !deleted.has(url);
+  const videos=content.hero.videos.filter(clean);
+  return {...content, hero:{...content.hero,
+    videos:content.hero.videos.length && !videos.length ? DATABASE_HERO_VIDEOS.filter(clean) : videos,
+    cards:content.hero.cards.filter(item=>keep(item.id,item.image))},
+    worksWheel:{...content.worksWheel,items:content.worksWheel.items.filter(item=>keep(item.id,item.image))},
+    templates:{...content.templates,items:content.templates.items.filter(item=>keep(item.id,item.img))},
+    featureCards:{...content.featureCards,items:content.featureCards.items.filter(item=>keep(item.id,item.img))},
+    featureTabs:{...content.featureTabs,items:content.featureTabs.items.filter(item=>keep(item.id,item.bgImage))},
+    services:{...content.services,items:content.services.items.filter(item=>keep((item as ServiceCardData & {id?:string}).id,item.img))},
+    streamImages:{...content.streamImages,items:content.streamImages.items.filter(item=>keep(item.id,item.src))}};
 }
-
-/**
- * Reset site content back to defaults and publish to cloud.
- */
-export function resetSiteContent(): SiteContent {
-  if (typeof window !== "undefined") {
-    localStorage.removeItem(STORAGE_KEY);
-    window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: DEFAULT_SITE_CONTENT }));
-    syncSiteContentToCloud(DEFAULT_SITE_CONTENT).catch(console.warn);
-  }
-  return DEFAULT_SITE_CONTENT;
+let mediaRefresh:Promise<unknown>|null=null;
+let mediaRefreshedAt=0;
+function refreshPublicMedia() {
+  if(mediaRefresh)return mediaRefresh;
+  if(Date.now()-mediaRefreshedAt<5*60*1000)return Promise.resolve();
+  mediaRefresh=fetchUserMedia().catch(()=>[]).finally(()=>{mediaRefreshedAt=Date.now();mediaRefresh=null});
+  return mediaRefresh;
 }
-
-/**
- * React hook to read and observe dynamic site content.
- * Automatically synchronizes with Supabase database for live cloud updates across all domains.
- */
-export function useSiteContent() {
-  const [content, setContent] = useState<SiteContent>(getSavedSiteContent);
+type SaveState = "loading" | "ready" | "saving" | "saved" | "error";
+export function useSiteContent(options?: { editable: boolean; accountEmail: string }) {
+  const editable = !!options?.editable;
+  const scope = editable ? options?.accountEmail || "" : "";
+  const [content,setContent] = useState<SiteContent>(getSavedSiteContent);
+  const [status,setStatus] = useState<SaveState>("loading");
+  const [error,setError] = useState("");
+  const [,setMediaTick]=useState(0);
+  const [reload,setReload] = useState(0);
+  const baseline = useRef<{revision:string;content:SiteContent}|null>(null);
+  const generation = useRef(0);
+  const draft = useRef<SiteContent|null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const sending = useRef(false);
+  const restoring = useRef(false);
+  const editableRef = useRef(scope);
+  editableRef.current = scope;
 
   useEffect(() => {
-    // Initial sync from local storage
-    setContent(getSavedSiteContent());
-
-    // Fetch and sync globally published site content from Supabase cloud
-    fetchSiteContentFromCloud()
-      .then((cloudContent) => {
-        if (cloudContent && typeof cloudContent === "object" && Object.keys(cloudContent).length > 2) {
-          setContent((prev) => {
-            const merged: SiteContent = {
-              ...DEFAULT_SITE_CONTENT,
-              ...prev,
-              ...cloudContent,
-              branding: {
-                ...DEFAULT_SITE_CONTENT.branding,
-                ...(prev.branding || {}),
-                ...(cloudContent.branding || {}),
-              },
-              hero: {
-                ...DEFAULT_SITE_CONTENT.hero,
-                ...(prev.hero || {}),
-                ...(cloudContent.hero || {}),
-                cards:
-                  cloudContent.hero?.cards?.length
-                    ? cloudContent.hero.cards
-                    : prev.hero?.cards?.length
-                    ? prev.hero.cards
-                    : DEFAULT_SITE_CONTENT.hero.cards,
-              },
-              services: {
-                ...DEFAULT_SITE_CONTENT.services,
-                ...(prev.services || {}),
-                ...(cloudContent.services || {}),
-                items:
-                  cloudContent.services?.items?.length
-                    ? cloudContent.services.items
-                    : prev.services?.items?.length
-                    ? prev.services.items
-                    : DEFAULT_SITE_CONTENT.services.items,
-              },
-              templates: {
-                ...DEFAULT_SITE_CONTENT.templates,
-                ...(prev.templates || {}),
-                ...(cloudContent.templates || {}),
-                items:
-                  cloudContent.templates?.items?.length
-                    ? cloudContent.templates.items
-                    : prev.templates?.items?.length
-                    ? prev.templates.items
-                    : DEFAULT_SITE_CONTENT.templates.items,
-              },
-              featureCards: {
-                ...DEFAULT_SITE_CONTENT.featureCards,
-                ...(prev.featureCards || {}),
-                ...(cloudContent.featureCards || {}),
-                items:
-                  cloudContent.featureCards?.items?.length
-                    ? cloudContent.featureCards.items
-                    : prev.featureCards?.items?.length
-                    ? prev.featureCards.items
-                    : DEFAULT_SITE_CONTENT.featureCards.items,
-              },
-              featureTabs: {
-                ...DEFAULT_SITE_CONTENT.featureTabs,
-                ...(prev.featureTabs || {}),
-                ...(cloudContent.featureTabs || {}),
-                items:
-                  cloudContent.featureTabs?.items?.length
-                    ? cloudContent.featureTabs.items
-                    : prev.featureTabs?.items?.length
-                    ? prev.featureTabs.items
-                    : DEFAULT_SITE_CONTENT.featureTabs.items,
-              },
-              streamImages: {
-                ...DEFAULT_SITE_CONTENT.streamImages,
-                ...(prev.streamImages || {}),
-                ...(cloudContent.streamImages || {}),
-                items:
-                  cloudContent.streamImages?.items?.length
-                    ? cloudContent.streamImages.items
-                    : prev.streamImages?.items?.length
-                    ? prev.streamImages.items
-                    : DEFAULT_SITE_CONTENT.streamImages.items,
-              },
-            };
-            if (typeof window !== "undefined") {
-              try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-              } catch {}
-            }
-            return merged;
-          });
-        } else {
-          // If cloud has no full config yet, check if local has customizations and push them to cloud
-          const local = getSavedSiteContent();
-          if (local && typeof local === "object") {
-            syncSiteContentToCloud(local).catch(console.warn);
-          }
-        }
-      })
-      .catch((err) => {
-        console.warn("Could not fetch global cloud content on mount:", err);
-      });
-
-    // Automatically sync active media from Supabase database and purge deleted media
-    fetchUserMedia()
-      .then((dbMedia) => {
-        const activeDbVideos = dbMedia
-          .filter((m) => m.resource_type === "video" || isVideoMedia(m.url))
-          .map((m) => m.url);
-
-        const deleted = getDeletedMediaKeys();
-
-        setContent((prev) => {
-          const isClean = (u?: string | null) =>
-            u &&
-            !deleted.has(u) &&
-            !u.includes("/__l5e/") &&
-            !u.includes("hero-v1") &&
-            !u.includes("hero-v2") &&
-            !u.includes("hero-v3") &&
-            !u.includes("hero-1") &&
-            !u.includes("hero-2") &&
-            !u.includes("hero-3") &&
-            !u.includes("hero-library");
-
-          const cleanVideos = (prev.hero?.videos || []).filter(isClean);
-          const finalVideos =
-            cleanVideos.length > 0
-              ? cleanVideos
-              : activeDbVideos.length > 0
-              ? activeDbVideos
-              : DATABASE_HERO_VIDEOS;
-
-          const updated: SiteContent = {
-            ...prev,
-            hero: {
-              ...prev.hero,
-              videos: finalVideos,
-            },
-          };
-
-          if (JSON.stringify(prev.hero.videos) !== JSON.stringify(finalVideos)) {
-            saveSiteContent(updated);
-          }
-          return updated;
-        });
-      })
-      .catch((err) => {
-        console.warn("Could not sync media from database:", err);
-      });
-
-    const handler = (e: Event) => {
-      if ("detail" in e && (e as CustomEvent<SiteContent>).detail) {
-        setContent((e as CustomEvent<SiteContent>).detail);
-      } else {
-        setContent(getSavedSiteContent());
+    let active = true;
+    const version = ++generation.current;
+    baseline.current = null; draft.current = null; sending.current = false; restoring.current = false;
+    setStatus("loading");setError("");
+    if (timer.current) clearTimeout(timer.current);
+    const onPublished = (e: Event) => {
+      if (editable) return;
+      const incoming = (e as CustomEvent<SiteContent>).detail;
+      if (incoming && isCompleteSiteContent(incoming)) setContent(incoming);
+    };
+    window.addEventListener(EVENT_NAME,onPublished);
+    void fetchSiteContentFromCloud(editable).then((snapshot) => {
+      if (!active || version !== generation.current || editableRef.current !== scope) return;
+      if (!snapshot || !isCompleteSiteContent(snapshot.content)) {
+        setStatus("error"); setError("Published content could not be verified. Refresh before editing."); return;
       }
-    };
-
-    window.addEventListener(EVENT_NAME, handler);
-    window.addEventListener("storage", handler);
-    return () => {
-      window.removeEventListener(EVENT_NAME, handler);
-      window.removeEventListener("storage", handler);
-    };
-  }, []);
-
-  const updateContent = useCallback((updater: (prev: SiteContent) => SiteContent) => {
-    setContent((prev) => {
-      const next = updater(prev);
-      saveSiteContent(next);
-      return next;
+      const published = snapshot.content as unknown as SiteContent;
+      baseline.current = {revision:snapshot.revision,content:published};
+      setContent(published);setStatus("ready");
+      displayPublished(published);
     });
-  }, []);
+    return () => {active=false;generation.current++;if(timer.current) clearTimeout(timer.current);window.removeEventListener(EVENT_NAME,onPublished)};
+  },[editable,scope,reload]);
 
-  const updateSection = useCallback(<K extends keyof SiteContent>(
-    section: K,
-    data: Partial<SiteContent[K]>
-  ) => {
-    updateContent((prev) => ({
-      ...prev,
-      [section]: {
-        ...(prev[section] as any),
-        ...data,
-      },
-    }));
-  }, [updateContent]);
+  useEffect(()=>{if(editable)return;let active=true;void refreshPublicMedia().then(()=>{if(active)setMediaTick(x=>x+1)});return()=>{active=false}},[editable]);
 
-  return {
-    content,
-    updateContent,
-    updateSection,
-    resetToDefaults: () => {
-      const reset = resetSiteContent();
-      setContent(reset);
-    },
+  const flush = useCallback(async () => {
+    if (sending.current || !baseline.current || !draft.current || !scope || editableRef.current !== scope) return;
+    const version = generation.current;
+    sending.current = true;
+    try {
+      while (draft.current && baseline.current && version === generation.current && editableRef.current === scope) {
+        const saving = draft.current;
+        draft.current = null;
+        const result = await syncSiteContentToCloud(saving,baseline.current.revision,scope);
+        if (version !== generation.current || editableRef.current !== scope) return;
+        baseline.current = {revision:result.revision,content:result.content};
+        displayPublished(result.content);
+      }
+      if (version === generation.current) setStatus("saved");
+    } catch (err) {
+      if (version === generation.current) {
+        // Conflict/failure: stop, never replay a stale draft over a newer revision.
+        baseline.current = null;draft.current = null;
+        setError(err instanceof Error ? err.message : "Could not save website content.");
+        setStatus("error");
+      }
+    } finally { if (version === generation.current) sending.current=false; }
+  },[scope]);
+
+  const updateContent = useCallback((updater:(previous:SiteContent)=>SiteContent) => {
+    if (!scope || editableRef.current !== scope || !baseline.current || restoring.current) return;
+    // Event handlers are the only writers. No side effects in React state updaters.
+    const previous = draft.current || content;
+    const next = updater(previous);
+    if (JSON.stringify(next) === JSON.stringify(previous)) return;
+    draft.current = next;setContent(next);setStatus("saving");setError("");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(()=>void flush(),700);
+  },[content,scope,flush]);
+  const updateSection = useCallback(<K extends keyof SiteContent>(section:K,data:Partial<SiteContent[K]>) =>
+    updateContent(previous=>({...previous,[section]:{...previous[section],...data}})),[updateContent]);
+  const restoreMedia = async (changes:unknown) => {
+    if (!scope || !baseline.current || sending.current || draft.current || (status !== "ready" && status !== "saved")) throw Error("Wait until website content is fully loaded and saved.");
+    const version = generation.current;
+    const before = baseline.current;
+    applyMediaRestore(before.content,changes); // local preview validation; server repeats under transaction lock
+    sending.current=true;restoring.current=true;setStatus("saving");setError("");
+    try {
+      const result = await syncSiteContentToCloud(undefined,before.revision,scope,changes);
+      if (version !== generation.current || editableRef.current !== scope) return;
+      baseline.current={revision:result.revision,content:result.content};setContent(result.content);
+      displayPublished(result.content);setStatus("saved");
+    } catch(err) {
+      if (version===generation.current){ baseline.current=null;setError(err instanceof Error?err.message:"Restore failed.");setStatus("error"); }
+      throw err;
+    } finally {if(version===generation.current){sending.current=false;restoring.current=false;}}
   };
+  return {content:editable?content:filterPublicSiteContent(content,typeof window==="undefined"?new Set():getDeletedMediaKeys()),updateContent,updateSection,restoreMedia,resetToDefaults:()=>updateContent(()=>DEFAULT_SITE_CONTENT),
+    canEdit:editable && !!scope && !!baseline.current && status !== "loading" && status !== "error",
+    status,error,reloadContent:()=>setReload(x=>x+1)};
 }

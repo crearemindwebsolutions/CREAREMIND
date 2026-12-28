@@ -51,3 +51,18 @@ describe("workspace database pressure", () => {
     expect(await retried.json()).toEqual({ data: [row], error: null });
   });
 });
+
+describe("protect global site configuration through generic media API",()=>{
+ const req=(body:unknown)=>new Request("http://example.test/api/gcp-db",{method:"POST",body:JSON.stringify(body)});
+ it("blocks legacy config inserts and prevents broad mutation from deleting/updating protected versions",async()=>{
+  mocks.query.mockClear().mockResolvedValue({rows:[]});
+  expect((await handleGcpDbRequest(req({table:"media",action:"insert",payload:{public_id:"GLOBAL_SITE_CONTENT_CONFIG_V1",resource_type:"site_config",url:"{}"}}),env)).status).toBe(403);
+  expect(mocks.query).not.toHaveBeenCalled();
+  expect((await handleGcpDbRequest(req({table:"media",action:"delete",filters:[{op:"eq",column:"public_id",value:"GLOBAL_SITE_CONTENT_CONFIG_V1"}]}),env)).status).toBe(200);
+  expect(mocks.query.mock.calls[0]?.[0]).toContain('"public_id" IS DISTINCT FROM');
+  expect((await handleGcpDbRequest(req({table:"media",action:"update",payload:{url:"new"},filters:[{op:"eq",column:"id",value:"some-id"}]}),env)).status).toBe(200);
+  expect(mocks.query.mock.calls[1]?.[0]).toContain('"resource_type" IS DISTINCT FROM');
+  expect((await handleGcpDbRequest(req({table:"media",action:"insert",payload:{public_id:"ordinary-media",resource_type:"image",url:"https://example.test/img"}}),env)).status).toBe(200);
+  expect(mocks.query.mock.calls[2]?.[0]).toMatch(/^INSERT/);
+ });
+});

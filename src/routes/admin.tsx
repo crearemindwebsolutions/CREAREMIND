@@ -1,3 +1,4 @@
+import { applyMediaRestore } from "@/lib/site-content-policy";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { LogoMark } from "@/components/site/Logo";
 import { useEffect, useLayoutEffect, useState, useRef } from "react";
@@ -11,8 +12,6 @@ import { getUserRoleAsync } from "@/lib/admin-users";
 import { format8DigitUserId } from "@/lib/user-id";
 import {
   useSiteContent,
-  saveSiteContent,
-  resetSiteContent,
   isVideoMedia,
   type WheelItemData,
   type TemplateItemData,
@@ -28,7 +27,6 @@ import {
   uploadMultipleMedia,
   fetchUserMedia,
   deleteMediaRecord,
-  syncSiteContentToCloud,
   type MediaRecord,
 } from "@/lib/cloudinary";
 import {
@@ -287,8 +285,25 @@ function AdminPage() {
   const userIsAdmin =
     directAdmin || asyncRole === "Super Admin" || asyncRole === "Admin";
 
-  const { content, updateContent, updateSection, resetToDefaults } = useSiteContent();
+  const { content, updateSection, resetToDefaults, canEdit: canEditSiteContent, status: siteContentStatus, error: siteContentError, reloadContent, restoreMedia } = useSiteContent({ editable: ready && userIsAdmin, accountEmail: currentEmail });
 
+  const [mediaRestorePreview,setMediaRestorePreview] = useState<{changes:unknown;count:number}|null>(null);
+  const [mediaRestoreError,setMediaRestoreError] = useState("");
+  const prepareMediaRestore = async (file:File|undefined) => {
+    setMediaRestorePreview(null);setMediaRestoreError("");
+    if(!file)return;
+    try {
+      if(file.size>200000) throw Error("Restore file is too large.");
+      const changes=JSON.parse(await file.text());
+      const preview=applyMediaRestore(content,changes);
+      setMediaRestorePreview({changes,count:preview.count});
+    } catch(err) {setMediaRestoreError(err instanceof Error?err.message:"Invalid restore file.");}
+  };
+  const confirmMediaRestore = async () => {
+    if(!mediaRestorePreview || !confirm(`Restore ${mediaRestorePreview.count} verified media slots? Other website content will remain unchanged.`))return;
+    try {await restoreMedia(mediaRestorePreview.changes);setMediaRestorePreview(null);toast.success("Media mappings restored.");}
+    catch(err){setMediaRestoreError(err instanceof Error?err.message:"Restore failed.");}
+  };
   const [activeTab, setActiveTab] = useState<AdminTab>("analytics");
   const [corbelTheme, setCorbelTheme] = useState<"light" | "dark">("light");
   const [showIntro, setShowIntro] = useState(true);
@@ -320,8 +335,6 @@ function AdminPage() {
     }
     lastRailY.current = y;
   }, [activeTab, reduceMotion, animateRail, railScope, navSearch, userIsAdmin, ready, roleLoading]);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const [isSavingCloud, setIsSavingCloud] = useState(false);
 
   // Client Inquiries state (Intake from Contact form + Direct email to crearemindwebsolutions@gmail.com)
   const [inquiriesList, setInquiriesList] = useState<ClientInquiry[]>(() => getStoredInquiries());
@@ -551,30 +564,6 @@ function AdminPage() {
       setIsRefreshingInquiries(false);
     }
   };
-
-  // Self-heal services if web-dev or canonical services are missing from loaded state
-  useEffect(() => {
-    if (content.services?.items) {
-      const hasWebDev = content.services.items.some(
-        (s) => s.id === "web-dev" || s.title?.toLowerCase().includes("custom websites")
-      );
-      const isMissingCanonical = content.services.items.length < DEFAULT_SITE_CONTENT.services.items.length;
-      if (!hasWebDev || isMissingCanonical) {
-        const reconciled = DEFAULT_SITE_CONTENT.services.items.map((canonical) => {
-          const match = content.services.items.find(
-            (s) => s.id === canonical.id || (s.title && s.title.toLowerCase() === canonical.title.toLowerCase())
-          );
-          return match ? { ...canonical, ...match } : canonical;
-        });
-        for (const extra of content.services.items) {
-          if (!reconciled.some((s) => s.id === extra.id)) {
-            reconciled.push(extra);
-          }
-        }
-        updateSection("services", { items: reconciled });
-      }
-    }
-  }, [content.services?.items, updateSection]);
 
   const handleUpdateInquiryStatus = async (id: string, newStatus: ClientInquiry["status"]) => {
     const target = inquiriesList.find((q) => q.id === id);
@@ -1079,9 +1068,7 @@ function AdminPage() {
       }
 
     } else if (pickerTarget.section === "featureCard" && typeof pickerTarget.index === "number") {
-      const currentCards = content.featureCards?.items?.length
-        ? content.featureCards.items
-        : DEFAULT_SITE_CONTENT.featureCards.items;
+      const currentCards = content.featureCards.items;
       const updated = [...currentCards];
       if (updated[pickerTarget.index]) {
         updated[pickerTarget.index] = {
@@ -1092,9 +1079,7 @@ function AdminPage() {
         toast.success(`Updated photo for "${updated[pickerTarget.index].t}"!`);
       }
     } else if (pickerTarget.section === "featureTab" && typeof pickerTarget.index === "number") {
-      const currentTabs = content.featureTabs?.items?.length
-        ? content.featureTabs.items
-        : DEFAULT_SITE_CONTENT.featureTabs.items;
+      const currentTabs = content.featureTabs.items;
       const updated = [...currentTabs];
       if (updated[pickerTarget.index] && pickerTarget.field) {
         updated[pickerTarget.index] = {
@@ -1105,9 +1090,7 @@ function AdminPage() {
         toast.success(`Updated ${pickerTarget.field} image for tab "${updated[pickerTarget.index]?.tab}"!`);
       }
     } else if (pickerTarget.section === "service" && typeof pickerTarget.index === "number") {
-      const currentServices = content.services?.items?.length
-        ? content.services.items
-        : DEFAULT_SITE_CONTENT.services.items;
+      const currentServices = content.services.items;
       const updated = [...currentServices];
       if (updated[pickerTarget.index]) {
         updated[pickerTarget.index] = {
@@ -1118,9 +1101,7 @@ function AdminPage() {
         toast.success(`Updated photo for service: "${updated[pickerTarget.index].title}"!`);
       }
     } else if (pickerTarget.section === "stream" && typeof pickerTarget.index === "number") {
-      const currentStream = content.streamImages?.items?.length
-        ? content.streamImages.items
-        : DEFAULT_SITE_CONTENT.streamImages.items;
+      const currentStream = content.streamImages.items;
       const updated = [...currentStream];
       if (updated[pickerTarget.index]) {
         updated[pickerTarget.index] = {
@@ -1135,41 +1116,8 @@ function AdminPage() {
     setPickerTarget(null);
   };
 
-  const hasMountedContentRef = useRef(false);
-  const lastSyncedContentRef = useRef<string>("");
-
-  useEffect(() => {
-    if (!userIsAdmin) return;
-    const serialized = JSON.stringify(content);
-    if (!hasMountedContentRef.current) {
-      hasMountedContentRef.current = true;
-      lastSyncedContentRef.current = serialized;
-      return;
-    }
-    if (serialized === lastSyncedContentRef.current) return;
-
-    saveSiteContent(content);
-    const timer = setTimeout(async () => {
-      setIsSavingCloud(true);
-      try {
-        const ok = await syncSiteContentToCloud(content);
-        if (ok) {
-          lastSyncedContentRef.current = serialized;
-          setSaveSuccess(true);
-          setTimeout(() => setSaveSuccess(false), 2000);
-        }
-      } catch (err) {
-        console.error("Auto-save error:", err);
-      } finally {
-        setIsSavingCloud(false);
-      }
-    }, 700);
-
-    return () => clearTimeout(timer);
-  }, [content, userIsAdmin]);
-
   const handleReset = () => {
-    if (confirm("Reset all website photos, videos, and settings to original defaults?")) {
+    if (canEditSiteContent && confirm("Reset all website photos, videos, and settings to original defaults?")) {
       resetToDefaults();
       toast.info("Website content reset to factory defaults.");
     }
@@ -1573,7 +1521,7 @@ function AdminPage() {
             {/* Right Controls */}
             <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
               <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-card px-3.5 py-2 text-xs font-medium text-muted-foreground">
-                {isSavingCloud ? (
+                {siteContentStatus === "saving" ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--fy-mark)]" />
                     <span>Saving...</span>
@@ -1581,7 +1529,7 @@ function AdminPage() {
                 ) : (
                   <>
                     <Check className="h-3.5 w-3.5 text-[var(--fy-mark)]" />
-                    <span>{saveSuccess ? "Saved live" : "Auto-save on"}</span>
+                    <span>{siteContentStatus === "saved" ? "Saved live" : siteContentStatus === "ready" ? "Auto-save on" : siteContentStatus === "loading" ? "Loading website content" : "Website content not verified"}</span>
                   </>
                 )}
               </span>
@@ -3029,7 +2977,22 @@ function AdminPage() {
           {/* ============================================================ */}
           {/* TAB: OUR SERVICES PAGE IMAGES & CONTENT                      */}
           {/* ============================================================ */}
-          {activeTab === "services" && (
+          {["services","stream","templates","featureCards","featureTabs","hero","branding"].includes(activeTab) && !canEditSiteContent && (
+            <div role="status" className="rounded-xl border border-neutral-200 bg-white p-5 space-y-3">
+              <p>{siteContentStatus === "loading" ? "Verifying published website content…" : siteContentError || "Website content editing is unavailable."}</p>
+              {siteContentStatus !== "loading" && <button type="button" onClick={reloadContent} className="underline">Reload published content</button>}
+            </div>
+          )}
+          {activeTab === "services" && canEditSiteContent && (
+            <div className="rounded-xl border border-neutral-200 bg-white p-4 space-y-2">
+              <h3 className="font-semibold text-sm">Restore media mappings</h3>
+              <p className="text-xs text-neutral-600">Choose a verified media-diff JSON file. This previews exact changes without publishing.</p>
+              <input aria-label="Choose verified media restore JSON" type="file" accept=".json,application/json" disabled={siteContentStatus==="saving"} onChange={e=>void prepareMediaRestore(e.target.files?.[0])} />
+              {mediaRestoreError && <p role="alert" className="text-xs text-red-700">{mediaRestoreError}</p>}
+              {mediaRestorePreview && <div className="flex items-center gap-3"><span>{mediaRestorePreview.count} exact media slots ready to restore.</span><button type="button" disabled={siteContentStatus==="saving"} onClick={()=>void confirmMediaRestore()} className="rounded-lg border px-3 py-2 text-xs font-semibold">Confirm restore</button><button type="button" onClick={()=>setMediaRestorePreview(null)} className="text-xs underline">Cancel</button></div>}
+            </div>
+          )}
+          {activeTab === "services" && canEditSiteContent && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-200 pb-4">
                 <div>
@@ -3235,7 +3198,7 @@ function AdminPage() {
           {/* ============================================================ */}
           {/* TAB: 3D WORK STREAM (HOMEPAGE CORRIDOR)                      */}
           {/* ============================================================ */}
-          {activeTab === "stream" && (
+          {activeTab === "stream" && canEditSiteContent && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-200 pb-4">
                 <div>
@@ -3351,7 +3314,7 @@ function AdminPage() {
           {/* ============================================================ */}
           {/* TAB: TEMPLATES GALLERY                                        */}
           {/* ============================================================ */}
-          {activeTab === "templates" && (
+          {activeTab === "templates" && canEditSiteContent && (
             <div className="space-y-6">
               <div className="flex items-center justify-between border-b border-neutral-200 pb-4">
                 <div>
@@ -3478,7 +3441,7 @@ function AdminPage() {
           {/* ============================================================ */}
           {/* TAB: GROWTH SHOWCASE CARDS                                    */}
           {/* ============================================================ */}
-          {activeTab === "featureCards" && (
+          {activeTab === "featureCards" && canEditSiteContent && (
             <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-200 pb-4">
                 <div>
@@ -3493,9 +3456,7 @@ function AdminPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    const currentCards = content.featureCards?.items?.length
-                      ? content.featureCards.items
-                      : DEFAULT_SITE_CONTENT.featureCards.items;
+                    const currentCards = content.featureCards.items;
                     const newCard: FeatureCardItemData = {
                       id: `fc-${Date.now()}`,
                       t: "New Growth Service",
@@ -3536,9 +3497,7 @@ function AdminPage() {
 
               {/* Grid of Growth Cards */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {(content.featureCards?.items?.length
-                  ? content.featureCards.items
-                  : DEFAULT_SITE_CONTENT.featureCards.items
+                {(content.featureCards.items
                 ).map((card, idx) => (
                   <div
                     key={card.id || idx}
@@ -3573,9 +3532,7 @@ function AdminPage() {
                           type="text"
                           value={card.t}
                           onChange={(e) => {
-                            const currentCards = content.featureCards?.items?.length
-                              ? content.featureCards.items
-                              : DEFAULT_SITE_CONTENT.featureCards.items;
+                            const currentCards = content.featureCards.items;
                             const updated = [...currentCards];
                             updated[idx] = { ...updated[idx], t: e.target.value };
                             updateSection("featureCards", { items: updated });
@@ -3587,9 +3544,7 @@ function AdminPage() {
                           type="button"
                           onClick={() => {
                             if (confirm(`Delete card "${card.t}"?`)) {
-                              const currentCards = content.featureCards?.items?.length
-                                ? content.featureCards.items
-                                : DEFAULT_SITE_CONTENT.featureCards.items;
+                              const currentCards = content.featureCards.items;
                               const updated = currentCards.filter((_, i) => i !== idx);
                               updateSection("featureCards", { items: updated });
                               toast.success("Card removed.");
@@ -3611,9 +3566,7 @@ function AdminPage() {
                           rows={2}
                           value={card.d}
                           onChange={(e) => {
-                            const currentCards = content.featureCards?.items?.length
-                              ? content.featureCards.items
-                              : DEFAULT_SITE_CONTENT.featureCards.items;
+                            const currentCards = content.featureCards.items;
                             const updated = [...currentCards];
                             updated[idx] = { ...updated[idx], d: e.target.value };
                             updateSection("featureCards", { items: updated });
@@ -3632,9 +3585,7 @@ function AdminPage() {
                           type="text"
                           value={card.link}
                           onChange={(e) => {
-                            const currentCards = content.featureCards?.items?.length
-                              ? content.featureCards.items
-                              : DEFAULT_SITE_CONTENT.featureCards.items;
+                            const currentCards = content.featureCards.items;
                             const updated = [...currentCards];
                             updated[idx] = { ...updated[idx], link: e.target.value };
                             updateSection("featureCards", { items: updated });
@@ -3653,7 +3604,7 @@ function AdminPage() {
           {/* ============================================================ */}
           {/* TAB: INTERACTIVE FEATURE TABS & MOCKUPS                       */}
           {/* ============================================================ */}
-          {activeTab === "featureTabs" && (
+          {activeTab === "featureTabs" && canEditSiteContent && (
             <div className="space-y-6">
               <div className="border-b border-neutral-200 pb-4">
                 <h2 className="text-xl font-semibold tracking-tight text-neutral-900">
@@ -3709,9 +3660,7 @@ function AdminPage() {
 
               {/* List of 7 Tabs */}
               <div className="space-y-6">
-                {(content.featureTabs?.items?.length
-                  ? content.featureTabs.items
-                  : DEFAULT_SITE_CONTENT.featureTabs.items
+                {(content.featureTabs.items
                 ).map((item, idx) => (
                   <div
                     key={item.id || idx}
@@ -3776,9 +3725,7 @@ function AdminPage() {
                           type="text"
                           value={item.serifTitle}
                           onChange={(e) => {
-                            const currentTabs = content.featureTabs?.items?.length
-                              ? content.featureTabs.items
-                              : DEFAULT_SITE_CONTENT.featureTabs.items;
+                            const currentTabs = content.featureTabs.items;
                             const updated = [...currentTabs];
                             updated[idx] = { ...updated[idx], serifTitle: e.target.value };
                             updateSection("featureTabs", { items: updated });
@@ -3796,9 +3743,7 @@ function AdminPage() {
                           type="text"
                           value={item.tab}
                           onChange={(e) => {
-                            const currentTabs = content.featureTabs?.items?.length
-                              ? content.featureTabs.items
-                              : DEFAULT_SITE_CONTENT.featureTabs.items;
+                            const currentTabs = content.featureTabs.items;
                             const updated = [...currentTabs];
                             updated[idx] = { ...updated[idx], tab: e.target.value };
                             updateSection("featureTabs", { items: updated });
@@ -3816,9 +3761,7 @@ function AdminPage() {
                           type="text"
                           value={item.subtitle}
                           onChange={(e) => {
-                            const currentTabs = content.featureTabs?.items?.length
-                              ? content.featureTabs.items
-                              : DEFAULT_SITE_CONTENT.featureTabs.items;
+                            const currentTabs = content.featureTabs.items;
                             const updated = [...currentTabs];
                             updated[idx] = { ...updated[idx], subtitle: e.target.value };
                             updateSection("featureTabs", { items: updated });
@@ -3837,7 +3780,7 @@ function AdminPage() {
           {/* ============================================================ */}
           {/* TAB 4: HERO & VIDEOS                                          */}
           {/* ============================================================ */}
-          {activeTab === "hero" && (
+          {activeTab === "hero" && canEditSiteContent && (
             <div className="space-y-6">
               <div className="border-b border-neutral-200 pb-4">
                 <h2 className="text-xl font-semibold tracking-tight text-neutral-900">Hero & Video Loop Manager</h2>
@@ -3997,7 +3940,7 @@ function AdminPage() {
           {/* ============================================================ */}
           {/* TAB 5: SITE SETTINGS & BRANDING                               */}
           {/* ============================================================ */}
-          {activeTab === "branding" && (
+          {activeTab === "branding" && canEditSiteContent && (
             <div className="space-y-6">
               <div className="border-b border-neutral-200 pb-4">
                 <h2 className="text-xl font-semibold tracking-tight text-neutral-900">Global Site & Contact Info</h2>
@@ -4188,7 +4131,7 @@ function AdminPage() {
       </div>
 
       {/* Asset Picker Modal (Select from Media Library or URL) */}
-      {pickerTarget && (
+      {pickerTarget && canEditSiteContent && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm grid place-items-center p-4">
           <div className="max-w-2xl w-full max-h-[85vh] rounded-2xl border border-neutral-200 bg-white flex flex-col overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="p-4 border-b border-neutral-100 flex items-center justify-between bg-white">
