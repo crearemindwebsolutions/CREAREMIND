@@ -7,11 +7,11 @@ import {
 } from "lucide-react";
 import type { AnnouncementItem } from "@/lib/intern-data";
 import { renderTextWithLinks } from "@/lib/linkify";
-import { recordCloudAnnouncementViews } from "@/lib/intern-cloud";
 
 interface InternAnnouncementsViewProps {
   announcements: AnnouncementItem[];
   onMarkRead: (id: string) => void;
+  recordViews?: (ids: string[]) => Promise<void>;
   viewerEmail?: string;
   viewerName?: string;
   skipViewTracking?: boolean;
@@ -20,6 +20,7 @@ interface InternAnnouncementsViewProps {
 export function InternAnnouncementsView({
   announcements,
   onMarkRead,
+  recordViews,
   viewerEmail,
   viewerName,
   skipViewTracking = false,
@@ -32,7 +33,7 @@ export function InternAnnouncementsView({
     if (skipViewTracking || !viewerEmail || announcements.length === 0) return;
     const ids = announcements.map((a) => a.id).filter(Boolean);
     if (ids.length === 0) return;
-    recordCloudAnnouncementViews(viewerEmail, viewerName, ids).catch(() => {});
+    recordViews?.(ids).catch(() => {});
   }, [announcements, viewerEmail, viewerName, skipViewTracking]);
 
   // Display messages chronologically like a chat stream (oldest -> newest at bottom)

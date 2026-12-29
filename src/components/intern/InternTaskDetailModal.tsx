@@ -172,7 +172,7 @@ interface InternTaskDetailModalProps {
       fileCount?: number;
       files?: SubmittedDeliverableFile[];
     }
-  ) => void;
+  ) => Promise<boolean>;
 }
 
 export function InternTaskDetailModal({
@@ -238,26 +238,21 @@ export function InternTaskDetailModal({
   const completedDeliverableCount =
     Number(isGithubReady) +
     Number(isPrototypeReady) +
-    Number(isNotesReady) +
-    Number(isFileReady);
+    Number(isNotesReady);
   const allFourDeliverablesReady =
-    isGithubReady && isPrototypeReady && isNotesReady && isFileReady;
+    isGithubReady && isPrototypeReady && isNotesReady;
 
-  const handleConfirmSubmit = () => {
+  const handleConfirmSubmit = async () => {
     setIsSubmitting(true);
-    setTimeout(() => {
-      onSubmitWork(task.id, {
-        notes: notes.trim(),
-        link: link.trim(),
-        prototypeLink: prototypeLink.trim(),
-        fileCount: uploadedFiles.length,
-        files: uploadedFiles,
-      });
-      setIsSubmitting(false);
+    try {
+      const saved = await onSubmitWork(task.id, { notes: notes.trim(), link: link.trim(), prototypeLink: prototypeLink.trim(), fileCount: 0 });
+      if (!saved) return;
       setShowConfirmModal(false);
       setSubmitSuccess(true);
       toast.success("Submitted Successfully! Your task is now Under Review.");
-    }, 300);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -555,7 +550,7 @@ export function InternTaskDetailModal({
                         Submission Under Review
                       </h4>
                       <p className="text-[11px] sm:text-xs text-indigo-900/80 mt-1 leading-relaxed">
-                        Your 4 deliverables have been submitted. Resubmission is hidden until the Admin reviews your work or requests changes.
+                        Your deliverables have been submitted. Resubmission is hidden until the Admin reviews your work or requests changes.
                       </p>
                     </div>
                   </div>
@@ -585,7 +580,7 @@ export function InternTaskDetailModal({
                       Submit Your 4 Deliverables
                     </h4>
                     <p className="text-[11px] text-neutral-500 mt-0.5">
-                      Complete all 4 deliverables (GitHub, Live Prototype, Notes, and .PPT/.PPTX/.PDF).
+                      Complete the GitHub link, Live Prototype and Notes.
                     </p>
                   </div>
                   {(submitSuccess || task.submission) ? (
@@ -601,7 +596,7 @@ export function InternTaskDetailModal({
                           : "bg-amber-100 text-amber-800"
                       }`}
                     >
-                      {completedDeliverableCount}/4 Compulsory
+                      {completedDeliverableCount}/3 Required
                     </span>
                   )}
                 </div>
@@ -651,74 +646,7 @@ export function InternTaskDetailModal({
                   />
                 </div>
 
-                {/* Upload Deliverable File (PPT / PPTX / PDF) */}
-                <div>
-                  <label className="block text-[11px] font-semibold text-neutral-700 mb-1">
-                    4. Presentation / Report (.PPT, .PPTX, or .PDF) <span className="text-rose-500">*</span>
-                  </label>
-                  <div>
-                    <input
-                      ref={submissionFileInputRef}
-                      type="file"
-                      multiple
-                      accept=".ppt,.pptx,.pdf,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-                      disabled={uploadingFiles}
-                      className="hidden"
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      onChange={handleSubmissionFileUpload}
-                    />
-                    <button
-                      type="button"
-                      aria-label="Choose presentation or report file"
-                      onClick={() => submissionFileInputRef.current?.click()}
-                      disabled={uploadingFiles}
-                      className="relative flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 p-4 text-center transition-colors hover:bg-neutral-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 active:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
-                    >
-                      {uploadingFiles ? (
-                        <Loader2 className="h-5 w-5 text-neutral-700 mb-1 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Upload className="h-5 w-5 text-neutral-400 mb-1" aria-hidden="true" />
-                      )}
-                      <span className="text-[11px] text-neutral-600 font-medium">
-                        {uploadingFiles
-                          ? "Compressing & uploading to cloud storage..."
-                          : "Click anywhere to choose a PPT / PPTX / PDF file"}
-                      </span>
-                      <span className="text-[10px] text-neutral-400 mt-0.5">
-                        .PPT, .PPTX &amp; .PDF supported &middot; Max 4 MB
-                      </span>
-                    </button>
-                  </div>
-
-                  {uploadedFiles.length > 0 && (
-                    <div className="mt-2 space-y-1.5">
-                      {uploadedFiles.map((file, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1.5 text-[11px] font-mono text-neutral-800"
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <FileText className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
-                            <span className="truncate">{file.name}</span>
-                            <span className="text-neutral-400 shrink-0">({file.size})</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setUploadedFiles((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="text-neutral-400 hover:text-red-600 cursor-pointer shrink-0"
-                            title="Remove file"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
+                <p className="text-xs text-neutral-600">Presentation/report file uploads are temporarily unavailable. Submit your repository, live preview and notes for review.</p>
                 <div className="pt-2 flex items-center justify-end gap-2 border-t border-neutral-100">
                   <button
                     type="button"
@@ -732,7 +660,7 @@ export function InternTaskDetailModal({
                     onClick={() => {
                       if (!allFourDeliverablesReady) {
                         toast.error(
-                          "All 4 deliverables are compulsory: enter valid GitHub & Prototype URLs (https://...), implementation notes, and upload a .PPT/.PPTX/.PDF file."
+                          "Enter valid GitHub & Prototype URLs (https://...) and implementation notes."
                         );
                         return;
                       }
@@ -762,7 +690,7 @@ export function InternTaskDetailModal({
                 Confirm Work Submission?
               </h4>
               <p className="text-xs text-neutral-500 leading-relaxed">
-                This will submit all 4 deliverables for{" "}
+                This will submit the links and notes for{" "}
                 <strong className="text-neutral-800">{task.id}</strong> to your assigned mentor (
                 {task.feedback?.mentorName || "Gowthaman PR"}) and move the task to{" "}
                 <strong className="text-amber-800">&ldquo;Under Review&rdquo;</strong>.
