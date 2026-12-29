@@ -493,68 +493,8 @@ export async function uploadInternResume(
     throw new Error("Resume file must be under 5 MB.");
   }
 
-  try {
-    const form = new FormData();
-    form.append("file", file);
-    const res = await fetch("/api/upload-resume", { method: "POST", body: form });
-    const data = (await res.json().catch(() => null)) as {
-      ok?: boolean;
-      resumeUrl?: string;
-      resumeFilename?: string;
-    } | null;
-    if (res.ok && data?.ok && data.resumeUrl) {
-      return {
-        resumeUrl: data.resumeUrl,
-        resumeFilename: data.resumeFilename || file.name,
-      };
-    }
-  } catch {
-    // Fall back to lightweight metadata below if server upload endpoint is unavailable
-  }
-
-  const publicId = `CREARE_RESUME_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  let fallbackUrlPayload = JSON.stringify({
-    stored: "metadata_only",
-    filename: file.name,
-    sizeBytes: file.size,
-    type: file.type || ext,
-  });
-
-  // For compact resumes (<= 400 KB), store inline data URI if bucket upload is unavailable so Admin can still open it
-  if (file.size <= 400 * 1024 && typeof FileReader !== "undefined") {
-    try {
-      const dataUri = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error("read failed"));
-        reader.onload = () =>
-          resolve(typeof reader.result === "string" ? reader.result : "");
-        reader.readAsDataURL(file);
-      });
-      if (dataUri) {
-        fallbackUrlPayload = dataUri;
-        saveResumeLocalCache(publicId, dataUri);
-      }
-    } catch {
-      // Keep metadata_only fallback
-    }
-  }
-
-  const { error } = await supabasePublic.from("media").insert({
-    public_id: publicId,
-    resource_type: "intern_resume",
-    url: fallbackUrlPayload,
-    bytes: file.size,
-    original_filename: file.name,
-  });
-
-  if (error) {
-    console.warn("Supabase resume metadata warning:", error.message);
-  }
-
-  return {
-    resumeUrl: `resume:${publicId}`,
-    resumeFilename: file.name,
-  };
+  // No public-bucket or base64 media fallback during private storage containment.
+  throw new Error("Private resume storage is temporarily unavailable. Please try again later.");
 }
 
 /** Resolves a stored resume reference (`resume:<id>`, `data:...`, or `https://...`) and opens/downloads it cleanly. */

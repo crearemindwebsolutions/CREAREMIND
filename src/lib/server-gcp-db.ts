@@ -546,95 +546,81 @@ export async function uploadBufferToGcs(
     .join("/")}`;
 }
 
+/** Only trusted admins may manage public task images; sensitive uploads are paused. */
 export async function handleGcpStorageRequest(
   request: Request,
   env?: EnvMap
 ): Promise<Response> {
-  const bucketName = readEnv(env, "GCP_BUCKET_NAME") || "crearemind-media-prod";
-  const accessKey = readEnv(env, "GCP_STORAGE_ACCESS_KEY");
-  const secretKey = readEnv(env, "GCP_STORAGE_SECRET_KEY");
-  const gcs = !accessKey || !secretKey ? getGcsClient(env) : null;
-
-  if (!accessKey && !secretKey && !gcs) {
-    return jsonResponse(
-      { error: { message: "GCP Storage credentials are not configured on server" } },
-      500
-    );
-  }
-
+  const error = (message: string, status: number) => jsonResponse({ data: null, error: { message } }, status);
+  if (request.method !== "POST") return error("Method not allowed", 405);
+  const { verifyAdminRequest } = await import("./server-email");
+  const auth = await verifyAdminRequest(request, env);
+  if (!auth.authorized) return error(auth.reason, auth.status);
+  // Exact keys only: no normalization of attacker-controlled paths or arbitrary prefixes.
+  const folder = "intern-task-images";
+  const parsePath = (value: unknown): string | null => {
+    if (typeof value !== "string") return null;
+    const path = value.startsWith(folder + "/") ? value : folder + "/" + value;
+    return /^intern-task-images\/tasks\/[A-Za-z0-9_-]{1,180}\.(png|jpg|webp)$/.test(path) ? path : null;
+  };
   try {
-    const formData = await request.formData();
-    const action = String(formData.get("action") || "upload");
-    const folder = String(formData.get("folder") || "uploads").replace(/[^a-zA-Z0-9_-]/g, "_");
-    const objectPath = String(formData.get("path") || "").replace(/^\/+/, "");
-    const fullPath = objectPath.startsWith(`${folder}/`) ? objectPath : `${folder}/${objectPath}`;
-
+    const form = await request.formData();
+    if (form.get("folder") !== folder) return error("Private document storage is temporarily unavailable", 503);
+    const action = form.get("action") || "upload";
+    let paths: string[] = [];
+    let buffer: Buffer | undefined;
+    let type = "";
     if (action === "upload") {
-      const file = formData.get("file");
-      if (!(file instanceof Blob)) {
-        return jsonResponse({ error: { message: "Missing file blob" } }, 400);
+      const path = parsePath(form.get("path"));
+      const file = form.get("file");
+      if (!path || !(file instanceof Blob) || !file.size || file.size > 4 * 1024 * 1024) {
+        return error("Invalid task image", 400);
       }
-      const contentType =
-        String(formData.get("contentType") || file.type || "application/octet-stream");
-      const cacheControl =
-        String(formData.get("cacheControl") || "public, max-age=31536000");
-      const buffer = Buffer.from(await file.arrayBuffer());
-
+      buffer = Buffer.from(await file.arrayBuffer());
+      const ext = path.split(".").pop();
+      if (ext === "png" && buffer.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) type = "image/png";
+      if (ext === "jpg" && buffer.length >= 3 && buffer[0] === 255 && buffer[1] === 216 && buffer[2] === 255) type = "image/jpeg";
+      if (ext === "webp" && buffer.length >= 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") type = "image/webp";
+      if (!type) return error("Invalid task image format", 400);
+      paths = [path];
+    } else if (action === "remove") {
+      let values: unknown;
+      try { values = JSON.parse(String(form.get("paths") || "[]")); } catch { return error("Invalid paths", 400); }
+      if (!Array.isArray(values) || values.length < 1 || values.length > 20) return error("Invalid paths", 400);
+      const validated = values.map(parsePath);
+      if (validated.some(path => path === null)) return error("Invalid task image path", 400);
+      paths = validated as string[];
+    } else {
+      return error("Unsupported storage action", 400);
+    }
+    const bucketName = readEnv(env, "GCP_BUCKET_NAME") || "crearemind-media-prod";
+    const accessKey = readEnv(env, "GCP_STORAGE_ACCESS_KEY");
+    const secretKey = readEnv(env, "GCP_STORAGE_SECRET_KEY");
+    const gcs = accessKey && secretKey ? null : getGcsClient(env);
+    if (!(accessKey && secretKey) && !gcs) return error("Task image storage unavailable", 503);
+    if (action === "upload" && buffer) {
+      const path = paths[0];
+      const cacheControl = "public, max-age=31536000";
       if (accessKey && secretKey) {
-        const res = await gcsHmacRequest(
-          "PUT",
-          bucketName,
-          fullPath,
-          accessKey,
-          secretKey,
-          buffer,
-          contentType,
-          cacheControl
-        );
-        if (!res.ok) {
-          throw new Error(`GCS HMAC PUT failed (${res.status}): ${await res.text()}`);
-        }
+        const response = await gcsHmacRequest("PUT", bucketName, path, accessKey, secretKey, buffer, type, cacheControl);
+        if (!response.ok) return error("Task image upload failed", 502);
       } else if (gcs) {
-        await gcs.storage.bucket(gcs.bucketName).file(fullPath).save(buffer, {
-          resumable: false,
-          contentType,
-          metadata: { cacheControl },
-        });
+        await gcs.storage.bucket(gcs.bucketName).file(path).save(buffer, { resumable: false, contentType: type, metadata: { cacheControl } });
       }
-
-      const publicUrl = `https://storage.googleapis.com/${bucketName}/${fullPath
-        .split("/")
-        .map(encodeURIComponent)
-        .join("/")}`;
-
-      return jsonResponse({
-        data: { path: fullPath, publicUrl },
-        error: null,
-      });
+      const publicUrl = `https://storage.googleapis.com/${bucketName}/${path.split("/").map(encodeURIComponent).join("/")}`;
+      return jsonResponse({ data: { path, publicUrl }, error: null });
     }
-
-    if (action === "remove") {
-      const pathsRaw = String(formData.get("paths") || "[]");
-      const paths = JSON.parse(pathsRaw) as string[];
-      await Promise.all(
-        paths.map(async (p) => {
-          const clean = String(p).replace(/^\/+/, "");
-          const target = clean.startsWith(`${folder}/`) ? clean : `${folder}/${clean}`;
-          if (accessKey && secretKey) {
-            await gcsHmacRequest("DELETE", bucketName, target, accessKey, secretKey);
-          } else if (gcs) {
-            await gcs.storage.bucket(gcs.bucketName).file(target).delete({ ignoreNotFound: true });
-          }
-        })
-      );
-      return jsonResponse({ data: { removed: paths.length }, error: null });
+    for (const path of paths) {
+      if (accessKey && secretKey) {
+        const response = await gcsHmacRequest("DELETE", bucketName, path, accessKey, secretKey);
+        if (!response.ok && response.status !== 404) return error("Task image removal failed", 502);
+      } else if (gcs) {
+        await gcs.storage.bucket(gcs.bucketName).file(path).delete({ ignoreNotFound: true });
+      }
     }
-
-    return jsonResponse({ error: { message: "Unsupported storage action" } }, 400);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "GCS operation failed";
-    console.error("[/api/gcp-storage] error:", message);
-    return jsonResponse({ data: null, error: { message } }, 500);
+    return jsonResponse({ data: { removed: paths.length }, error: null });
+  } catch {
+    return error("Task image storage operation failed", 500);
   }
 }
 
