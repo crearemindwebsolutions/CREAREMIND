@@ -20,23 +20,8 @@ import {
 } from "lucide-react";
 import { SITE_URL, DEFAULT_OG_IMAGE } from "@/lib/seo";
 import { PageSkeleton } from "@/components/ui/SiteSkeletons";
-import {
-  fetchApplicationsFromCloud,
-  getStoredApplications,
-  type InternshipApplication,
-} from "@/lib/intern-applications";
-import {
-  APPLICATION_PORTAL_EVENT,
-  fetchApplicationPortalOpenFromCloud,
-  fetchManagedDomainsFromCloud,
-  getDomainAvailability,
-  getStoredApplicationPortalOpen,
-  getStoredManagedDomains,
-  inferDomainRoleMeta,
-  MANAGED_DOMAINS_EVENT,
-  type DomainCategory,
-  type ManagedInternDomain,
-} from "@/lib/intern-domains";
+import { fetchPublicInternshipAvailability, type PublicInternshipAvailability } from "@/lib/public-internship-availability";
+import { inferDomainRoleMeta, type DomainCategory } from "@/lib/intern-domains";
 
 export const Route = createFileRoute("/careers")({
   head: () => ({
@@ -117,89 +102,27 @@ const STUDIO_PERKS = [
 
 export function CareersPage() {
   const [selectedCategory, setSelectedCategory] = useState<RoleCategory>("All");
-  const [managedDomains, setManagedDomains] = useState<ManagedInternDomain[]>(() =>
-    getStoredManagedDomains()
-  );
-  const [allApplications, setAllApplications] = useState<InternshipApplication[]>(() =>
-    getStoredApplications()
-  );
-  const [portalOpen, setPortalOpen] = useState<boolean>(() => getStoredApplicationPortalOpen());
-
+  const [availability, setAvailability] = useState<PublicInternshipAvailability | null>(null);
+  const portalOpen = availability?.acceptingApplications === true;
   useEffect(() => {
     let active = true;
-    const syncData = () => {
-      Promise.all([
-        fetchManagedDomainsFromCloud(),
-        fetchApplicationsFromCloud(),
-        fetchApplicationPortalOpenFromCloud(),
-      ])
-        .then(([doms, apps, isPortalOpen]) => {
-          if (!active) return;
-          setManagedDomains(doms);
-          setAllApplications(apps);
-          setPortalOpen(isPortalOpen);
-        })
-        .catch(() => {});
-    };
-
+    const syncData = () => fetchPublicInternshipAvailability()
+      .then(result => { if (active) setAvailability(result); })
+      .catch(() => { if (active) setAvailability(null); });
     syncData();
-    const handleStorage = (e: StorageEvent) => {
-      if (
-        !e.key ||
-        e.key.includes("managed_intern_domains") ||
-        e.key.includes("application_portal_open") ||
-        e.key.includes("intern")
-      ) {
-        syncData();
-      }
-    };
-    const handleDomainEvent = (e: Event) => {
-      if (e instanceof CustomEvent && Array.isArray(e.detail)) {
-        setManagedDomains(e.detail as ManagedInternDomain[]);
-      }
-      syncData();
-    };
-    const handlePortalEvent = (e: Event) => {
-      if (e instanceof CustomEvent && typeof e.detail === "boolean") {
-        setPortalOpen(e.detail);
-      }
-      syncData();
-    };
     window.addEventListener("focus", syncData);
-    window.addEventListener("storage", handleStorage);
-    window.addEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
-    window.addEventListener(APPLICATION_PORTAL_EVENT, handlePortalEvent);
-    return () => {
-      active = false;
-      window.removeEventListener("focus", syncData);
-      window.removeEventListener("storage", handleStorage);
-      window.removeEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
-      window.removeEventListener(APPLICATION_PORTAL_EVENT, handlePortalEvent);
-    };
+    return () => { active = false; window.removeEventListener("focus", syncData); };
   }, []);
-
-  const liveRoles: InternshipRoleCard[] = useMemo(() => {
-    return managedDomains.map((d) => {
+  const liveRoles: InternshipRoleCard[] = useMemo(() =>
+    (availability?.domains ?? []).map(d => {
       const meta = inferDomainRoleMeta(d.name, d.description);
-      const avail = getDomainAvailability(d.name, managedDomains, allApplications);
       return {
-        id: d.id,
-        domainName: d.name,
-        title: `${d.name} Intern`,
-        category: meta.category,
-        type: "1-Month Internship",
-        location: "Virtual / Remote",
-        summary: meta.summary,
-        skills: meta.skills,
-        badge: d.badge,
-        featured: d.featured,
-        isOpen: avail.isOpen,
-        isFull: avail.isFull,
-        remaining: avail.remaining,
-        maxApplications: avail.maxApplications,
+        id: d.id, domainName: d.name, title: `${d.name} Intern`, category: meta.category,
+        type: "1-Month Internship", location: "Virtual / Remote", summary: meta.summary,
+        skills: meta.skills, badge: d.badge, featured: d.featured,
+        isOpen: d.isOpen, isFull: d.isFull, remaining: d.remaining, maxApplications: d.maxApplications,
       };
-    });
-  }, [managedDomains, allApplications]);
+    }), [availability]);
 
   const filteredRoles =
     selectedCategory === "All"
@@ -273,7 +196,7 @@ export function CareersPage() {
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-3 py-1 text-[11px] font-semibold text-rose-700">
                     <Lock className="h-3.5 w-3.5" />
-                    Application Closed
+                    Applications Paused
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-3 py-1 text-[11px] font-semibold text-neutral-700">
@@ -302,7 +225,7 @@ export function CareersPage() {
             ) : (
               <span className="inline-flex items-center justify-center gap-2 rounded-xl bg-neutral-200 px-6 py-3.5 text-xs sm:text-sm font-semibold text-neutral-600 cursor-not-allowed shrink-0">
                 <Lock className="h-4 w-4" />
-                <span>Application Closed</span>
+                <span>Applications Paused</span>
               </span>
             )}
           </div>
@@ -351,7 +274,7 @@ export function CareersPage() {
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 flex items-center gap-3 text-xs sm:text-sm text-rose-800">
               <Lock className="h-4 w-4 text-rose-600 shrink-0" />
               <span>
-                <strong>Application Closed:</strong> All internship applications are currently closed. Please check back later when the next intake opens.
+                <strong>Applications Paused:</strong> New applications are temporarily paused while secure submission is being restored. Please check back later.
               </span>
             </div>
           )}
@@ -383,7 +306,7 @@ export function CareersPage() {
                       )}
                       {!portalOpen ? (
                         <span className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 font-semibold text-rose-700">
-                          Application Closed
+                          Applications Paused
                         </span>
                       ) : !role.isOpen ? (
                         <span className="rounded-full bg-neutral-200 px-2.5 py-0.5 font-semibold text-neutral-700">
@@ -429,7 +352,7 @@ export function CareersPage() {
                         <Lock className="h-3.5 w-3.5" />
                         <span>
                           {!portalOpen
-                            ? "Application Closed"
+                            ? "Applications Paused"
                             : !role.isOpen
                               ? "Applications Paused"
                               : "Slots Filled"}
@@ -517,7 +440,7 @@ export function CareersPage() {
               ) : (
                 <span className="inline-flex items-center gap-2 rounded-xl bg-white/15 border border-white/20 px-5 py-3 text-xs sm:text-sm font-semibold text-white/80 cursor-not-allowed">
                   <Lock className="h-4 w-4" />
-                  <span>Application Closed</span>
+                  <span>Applications Paused</span>
                 </span>
               )}
               <a

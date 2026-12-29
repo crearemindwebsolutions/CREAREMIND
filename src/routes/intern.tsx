@@ -3,13 +3,10 @@ import { useState, useEffect, useMemo, type CSSProperties } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useSession } from "@/hooks/use-session";
 import {
-  isInternOrAdmin,
-  fetchUsersFromCloud,
-  getStoredUsers,
-  getUserRoleAsync,
   type ManagedUser,
 } from "@/lib/admin-users";
 import { useInternStore } from "@/lib/use-intern-store";
+import { fetchOwnInternEnrollment, type InternEnrollment } from "@/lib/intern-enrollment-client";
 import {
   buildInternAccountsForUser,
   type InternAccountOption,
@@ -18,12 +15,10 @@ import {
 } from "@/lib/intern-data";
 import {
   fetchApplicationsForEmailFromCloud,
-  getStoredApplications,
   type InternshipApplication,
 } from "@/lib/intern-applications";
 import {
   fetchOfferLettersForIntern,
-  getStoredOfferLetters,
   type OfferLetterRecord,
 } from "@/lib/offer-letters";
 import { InternSidebar, type InternNavTab } from "@/components/intern/InternSidebar";
@@ -86,57 +81,23 @@ export const Route = createFileRoute("/intern")({
 });
 
 function InternWorkspaceGate() {
-  const { user, ready } = useSession();
-  const [cachedUsers, setCachedUsers] = useState<ManagedUser[]>(() => getStoredUsers());
-  const [isVerifying, setIsVerifying] = useState(true);
-  const [cloudRole, setCloudRole] = useState<string | null>(null);
-
-  // Authoritatively sync cloud directory and check user role directly from Supabase
-  useEffect(() => {
-    const syncCached = () => setCachedUsers(getStoredUsers());
-    window.addEventListener("creare_users_updated", syncCached);
-    return () => window.removeEventListener("creare_users_updated", syncCached);
-  }, []);
-
-  useEffect(() => {
-    if (!user?.email) {
-      if (ready) setIsVerifying(false);
-      return;
-    }
-
-    // If user is already confirmed locally (Super Admin or cached Intern/Admin),
-    // render immediately and verify cloud role in the background.
-    const quickCheck = isInternOrAdmin(user, cachedUsers);
-    if (quickCheck.allowed) {
-      setIsVerifying(false);
-    }
-
-    let isMounted = true;
-    const verifyTimer = window.setTimeout(() => {
-      if (isMounted) setIsVerifying(false);
-    }, 12000);
-
-    getUserRoleAsync(user.email)
-      .then((role) => {
-        if (isMounted) {
-          window.clearTimeout(verifyTimer);
-          setCloudRole(role);
-          setIsVerifying(false);
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          window.clearTimeout(verifyTimer);
-          setIsVerifying(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-      window.clearTimeout(verifyTimer);
-    };
-  }, [user?.email, ready]);
-
+  const { user, realUser, ready, isAdminPreview } = useSession();
+  const authenticated = realUser || user;
+  const actorEmail = authenticated?.email?.trim().toLowerCase() || "";
+  const actorKey = authenticated ? authenticated.id + ":" + actorEmail : "";
+  const [verification,setVerification] = useState<{key:string,enrollment:InternEnrollment|null,status:"ready"|"error"} | null>(null);
+  useEffect(()=>{
+    if (!actorEmail || !actorKey) return;
+    let active=true;
+    fetchOwnInternEnrollment(actorEmail)
+      .then(enrollment=>{if(active) setVerification({key:actorKey,enrollment,status:"ready"});})
+      .catch(()=>{if(active) setVerification({key:actorKey,enrollment:null,status:"error"});});
+    return ()=>{active=false;};
+  },[actorKey,actorEmail]);
+  const checking=Boolean(actorKey && verification?.key!==actorKey);
+  const enrollment=verification?.key===actorKey ? verification.enrollment : null;
+  const cloudRole=enrollment?.role || "Customer";
+  const isVerifying=checking;
   // Visible loading state while auth session or cloud role resolves (never a blank screen)
   if (!ready || isVerifying) {
     return (
@@ -193,16 +154,11 @@ function InternWorkspaceGate() {
   }
 
   // 2. Authenticated: Check role permission
-  const authResult = isInternOrAdmin(user, cachedUsers);
-  const isAllowed =
-    authResult.allowed ||
-    cloudRole === "Intern" ||
-    cloudRole === "Admin" ||
-    cloudRole === "Super Admin";
+  const isAllowed = cloudRole === "Intern" || cloudRole === "Super Admin";
 
   // If user is not appointed as an Intern or Admin: Show access restricted screen
   if (!isAllowed) {
-    const userRole = cloudRole || authResult.role || "Customer / Client";
+    const userRole = verification?.status === "error" ? "Verification unavailable" : cloudRole;
 
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8F7F4] px-4 py-12">
@@ -257,27 +213,25 @@ function InternWorkspaceGate() {
     );
   }
 
-  const effectiveManagedUser: ManagedUser =
-    authResult.managedUser ||
-    cachedUsers.find((u) => u.email.toLowerCase() === user.email?.toLowerCase()) || {
-      id: user.id ? user.id.slice(0, 8) : "10000001",
-      name:
-        (user.user_metadata?.full_name as string) ||
-        (user.user_metadata?.name as string) ||
-        user.email?.split("@")[0] ||
-        "Intern",
-      email: user.email?.toLowerCase() || "",
-      phone: "—",
-      provider: (user.app_metadata?.provider === "google" ? "Google OAuth" : "Email / Password") as ManagedUser["provider"],
-      role: (cloudRole as ManagedUser["role"]) || "Intern",
-      joinedDate: "Recently",
-    };
+  const isTrustedPreview = cloudRole === "Super Admin" && isAdminPreview;
+  const effectiveManagedUser: ManagedUser = {
+    id: (!isTrustedPreview && enrollment?.offerLetters[0]?.internId) || user.id || "10000001",
+    name: (!isTrustedPreview && (enrollment?.offerLetters[0]?.candidateName || enrollment?.applications[0]?.fullName)) ||
+      (user.user_metadata?.full_name as string) || (user.user_metadata?.name as string) || user.email?.split("@")[0] || "Intern",
+    email: user.email?.toLowerCase() || "",
+    phone: (!isTrustedPreview && enrollment?.offerLetters[0]?.candidatePhone) || user.phone || "—",
+    provider: (user.app_metadata?.provider === "google" ? "Google OAuth" : "Email / Password") as ManagedUser["provider"],
+    role: isTrustedPreview ? "Intern" : cloudRole as ManagedUser["role"],
+    joinedDate: user.created_at || "Recently",
+  };
 
   // 3. Authorized Intern or Admin: Render full Intern Workspace
   return (
     <InternWorkspacePage
+      key={actorKey+":"+user.email}
       user={user}
       managedUser={effectiveManagedUser}
+      enrollment={isTrustedPreview ? undefined : enrollment || undefined}
     />
   );
 }
@@ -285,9 +239,10 @@ function InternWorkspaceGate() {
 interface InternWorkspacePageProps {
   user: any;
   managedUser: ManagedUser | null;
+  enrollment?: InternEnrollment;
 }
 
-export function InternWorkspacePage({ user, managedUser }: InternWorkspacePageProps) {
+export function InternWorkspacePage({ user, managedUser, enrollment }: InternWorkspacePageProps) {
   const emailLower = (user?.email || managedUser?.email || "").trim().toLowerCase();
   const isAdminTestMode =
     (managedUser?.role === "Super Admin" ||
@@ -296,16 +251,16 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     !isAdminReadOnlyPreview();
 
   const [applications, setApplications] = useState<InternshipApplication[]>(() =>
-    isAdminTestMode ? [] : getStoredApplications()
+    isAdminTestMode ? [] : enrollment?.applications || []
   );
   const [offerLetters, setOfferLetters] = useState<OfferLetterRecord[]>(() =>
-    isAdminTestMode ? [] : getStoredOfferLetters()
+    isAdminTestMode ? [] : enrollment?.offerLetters || []
   );
-  const [offersLoaded, setOffersLoaded] = useState<boolean>(isAdminTestMode);
+  const [offersLoaded, setOffersLoaded] = useState<boolean>(isAdminTestMode || Boolean(enrollment));
   const [dismissedOfferPopup, setDismissedOfferPopup] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<InternAccountOption | null>(null);
   const [multiDomainHold, setMultiDomainHold] = useState<boolean>(() =>
-    getStoredMultiDomainHold()
+    enrollment?.multiDomainHold ?? getStoredMultiDomainHold()
   );
 
   useEffect(() => {
@@ -315,7 +270,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     }
     let active = true;
     const syncHold = () => {
-      fetchMultiDomainHoldFromCloud()
+      (enrollment ? fetchOwnInternEnrollment(emailLower).then(x=>x.multiDomainHold) : fetchMultiDomainHoldFromCloud())
         .then((held) => {
           if (active) setMultiDomainHold(held);
         })
@@ -325,12 +280,12 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
       if (e instanceof CustomEvent && typeof e.detail === "boolean") {
         setMultiDomainHold(e.detail);
       } else {
-        setMultiDomainHold(getStoredMultiDomainHold());
+        if (!enrollment) setMultiDomainHold(getStoredMultiDomainHold());
       }
     };
     const onStorage = (e: StorageEvent) => {
       if (!e.key || e.key.includes("multi_domain_hold")) {
-        setMultiDomainHold(getStoredMultiDomainHold());
+        if (!enrollment) setMultiDomainHold(getStoredMultiDomainHold());
       }
     };
     syncHold();
@@ -343,7 +298,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
       window.removeEventListener("storage", onStorage);
       window.removeEventListener(MULTI_DOMAIN_HOLD_EVENT, onHoldEvent);
     };
-  }, [isAdminTestMode]);
+  }, [isAdminTestMode, emailLower, enrollment]);
 
   useEffect(() => {
     if (isAdminTestMode) {
@@ -355,10 +310,9 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     const email = (user?.email || managedUser?.email || "").trim().toLowerCase();
     if (!email) return;
     let active = true;
-    Promise.all([
-      fetchApplicationsForEmailFromCloud(email),
-      fetchOfferLettersForIntern(email, managedUser?.id),
-    ])
+    (enrollment
+      ? fetchOwnInternEnrollment(email).then(data => [data.applications, data.offerLetters] as const)
+      : Promise.all([fetchApplicationsForEmailFromCloud(email),fetchOfferLettersForIntern(email,managedUser?.id)]))
       .then(([apps, offers]) => {
         if (!active) return;
         setApplications(apps);
@@ -371,7 +325,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
     return () => {
       active = false;
     };
-  }, [user?.email, managedUser?.email, managedUser?.id, isAdminTestMode]);
+  }, [user?.email, managedUser?.email, managedUser?.id, isAdminTestMode, enrollment]);
 
   const internAccounts = useMemo(() => {
     if (isAdminTestMode) {
@@ -943,6 +897,7 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
             <InternAnnouncementsView
               announcements={store.announcements}
               onMarkRead={store.markAnnouncementRead}
+              recordViews={store.recordAnnouncementViews}
               viewerEmail={store.profile.email}
               viewerName={store.profile.name}
               skipViewTracking={Boolean(user?.email && isAdminEmail(user.email))}
@@ -1052,23 +1007,11 @@ export function InternWorkspacePage({ user, managedUser }: InternWorkspacePagePr
                 prev ? { ...prev, status } : null
               );
             }}
-            onSubmitWork={(id, data) => {
-              if (selectedHistoricalTask) return;
-              store.submitTaskWork(id, data);
-              setSelectedTaskModal((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      status: "Under Review",
-                      submission: {
-                        notes: data.notes,
-                        link: data.link,
-                        submittedAt: "Just now",
-                        fileCount: data.fileCount || 1,
-                      },
-                    }
-                  : null
-              );
+            onSubmitWork={async (id, data) => {
+              if (selectedHistoricalTask) return false;
+              const saved = await store.submitTaskWork(id, data);
+              if (saved) setSelectedTaskModal(null);
+              return saved;
             }}
           />
         )}
