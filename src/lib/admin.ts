@@ -24,8 +24,9 @@ export function isAdminEmail(email?: string | null): boolean {
 /**
  * Check if the given user has administrative rights via whitelist or server-controlled app_metadata.
  * NEVER trust user_metadata here because authenticated users can self-edit user_metadata.
- * Cloud-appointed roles (Admin / Super Admin in Supabase user_account) are resolved
- * via getUserRoleAsync() in routes that enforce admin access.
+ * Legacy media-backed user_account roles may be displayed in the browser, but
+ * are not authoritative for server-side privileged actions. Migrate approved
+ * administrator grants into server-controlled Auth app_metadata.
  */
 export function isAdmin(user: User | null | undefined): boolean {
   if (!user || !user.email) return false;

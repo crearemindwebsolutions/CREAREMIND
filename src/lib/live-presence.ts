@@ -1,5 +1,4 @@
-import { supabasePublic } from "./supabase-public";
-import type { RealtimeChannel } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
 
 export interface LivePresenceUser {
   id: string;
@@ -11,340 +10,132 @@ export interface LivePresenceUser {
 }
 
 type PresenceListener = (users: LivePresenceUser[]) => void;
-
-const PRESENCE_CHANNEL = "site:live-presence";
-const SESSION_KEY_STORAGE = "cm_live_presence_key";
-const USE_GCP_PRESENCE =
-  (typeof import.meta !== "undefined" &&
-    (import.meta as any).env?.VITE_USE_GCP_BACKEND === "true") ||
-  (typeof process !== "undefined" && process.env?.VITE_USE_GCP_BACKEND === "true");
-let gcpPollTimer: number | null = null;
-let gcpHeartbeatTimer: number | null = null;
-let lastUserActivityAt = Date.now();
-
-let sharedChannel: RealtimeChannel | null = null;
-let isSubscribed = false;
-let currentPayload: LivePresenceUser | null = null;
-let currentUsers: LivePresenceUser[] = [];
 const listeners = new Set<PresenceListener>();
-let hiddenDisconnectTimer: number | null = null;
-let idleDisconnectTimer: number | null = null;
-let visibilityBound = false;
-const IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes of no user activity
-
-function teardownChannel() {
-  if (!sharedChannel) return;
+let currentUsers: LivePresenceUser[] = [];
+let currentPath = "/";
+let key: string | null = null;
+let heartbeatTimer: number | null = null;
+let pollTimer: number | null = null;
+let lastActivity = Date.now();
+let lastHeartbeat = 0;
+let identityHint = "";
+let bound = false;
+let generation = 0;
+function getKey() {
+  if (!key) key = crypto.randomUUID();
+  return key;
+}
+async function authHeaders(): Promise<Record<string,string>> {
   try {
-    supabasePublic.removeChannel(sharedChannel);
-  } catch {
-    // ignore cleanup errors
-  }
-  sharedChannel = null;
-  isSubscribed = false;
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ? {Authorization:`Bearer ${data.session.access_token}`} : {};
+  } catch { return {}; }
 }
-
-function pauseForIdleOrHidden() {
-  if (USE_GCP_PRESENCE) {
-    const key = getPresenceKey();
-    if (typeof fetch === "function") {
-      fetch("/api/gcp-presence", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "leave", key }),
-        keepalive: true,
-      }).catch(() => {});
-    }
-    return;
-  }
-  if (listeners.size === 0) {
-    teardownChannel();
-  } else if (sharedChannel && isSubscribed) {
-    sharedChannel.untrack().catch(() => {});
-  }
+async function heartbeat(action: "heartbeat" | "leave" = "heartbeat") {
+  try {
+    await fetch("/api/gcp-presence", {
+      method:"POST", cache:"no-store",
+      headers:{"Content-Type":"application/json",...await authHeaders()},
+      body: JSON.stringify({ action, key:getKey(), path:currentPath }),
+      keepalive:action==="leave"
+    });
+  } catch { /* best-effort analytics */ }
 }
-
-function resumeFromIdleOrHidden() {
-  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-  if (!currentPayload) return;
-  if (USE_GCP_PRESENCE) {
-    sendGcpHeartbeat(currentPayload);
-    if (listeners.size > 0) pollGcpPresence();
-    return;
+function publish(users: LivePresenceUser[]) {
+  const unique = new Map<string, LivePresenceUser>();
+  for (const u of users) {
+    if (!u || typeof u.id !== "string" || typeof u.role !== "string") continue;
+    const key = u.email ? "email:"+u.email.toLowerCase() : "visitor:"+u.id;
+    const old = unique.get(key);
+    if (!old || u.onlineAt >= old.onlineAt) unique.set(key, u);
   }
-  const ch = ensureChannel();
-  if (ch && isSubscribed) {
-    ch.track(currentPayload).catch(() => {});
-  }
+  currentUsers = [...unique.values()];
+  for (const listener of listeners) listener(currentUsers);
 }
-
-function resetIdleTimer() {
-  if (typeof window === "undefined") return;
-  if (idleDisconnectTimer) window.clearTimeout(idleDisconnectTimer);
-  idleDisconnectTimer = window.setTimeout(() => {
-    pauseForIdleOrHidden();
-  }, IDLE_TIMEOUT_MS);
+async function poll() {
+  const version = generation;
+  try {
+    const headers = await authHeaders();
+    if (!headers.Authorization) { if (version===generation) publish([]); return; }
+    const res = await fetch("/api/gcp-presence", {method:"GET",cache:"no-store",headers});
+    if (!res.ok) { if (version===generation) publish([]); return; }
+    const json = await res.json();
+    if (version===generation) publish(Array.isArray(json.users) ? json.users : []);
+  } catch { if (version===generation) publish([]); }
 }
-
-function bindVisibilityLifecycle() {
-  if (visibilityBound || typeof document === "undefined" || typeof window === "undefined") return;
-  visibilityBound = true;
-
+function bind() {
+  if (bound || typeof window === "undefined") return;
+  bound = true;
   let lastActivityPing = 0;
-  const onUserActivity = () => {
-    const now = Date.now();
-    lastUserActivityAt = now;
-    if (now - lastActivityPing < 15000) return;
-    lastActivityPing = now;
-    resetIdleTimer();
-    resumeFromIdleOrHidden();
-  };
-
-  for (const evt of ["pointerdown", "keydown", "scroll", "touchstart"] as const) {
-    window.addEventListener(evt, onUserActivity, { passive: true });
+  for (const event of ["pointerdown","keydown","scroll","touchstart"] as const) {
+    window.addEventListener(event,()=>{
+      const now=Date.now();
+      lastActivity=now;
+      if (now-lastActivityPing >= 15000 && document.visibilityState!=="hidden") {
+        lastActivityPing=now;
+        void heartbeat();
+      }
+    },{passive:true});
   }
-  resetIdleTimer();
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") {
-      if (hiddenDisconnectTimer) window.clearTimeout(hiddenDisconnectTimer);
-      // Release Realtime connection & untrack presence after 15s in background tab
-      hiddenDisconnectTimer = window.setTimeout(() => {
-        if (document.visibilityState === "hidden") {
-          pauseForIdleOrHidden();
-        }
-      }, 15000);
+  document.addEventListener("visibilitychange",()=>{
+    if (document.visibilityState==="hidden") {
+      void heartbeat("leave");
+      generation++;
+      publish([]);
     } else {
-      if (hiddenDisconnectTimer) {
-        window.clearTimeout(hiddenDisconnectTimer);
-        hiddenDisconnectTimer = null;
-      }
-      resetIdleTimer();
-      resumeFromIdleOrHidden();
+      lastActivity=Date.now();
+      void heartbeat();
+      if(listeners.size) void poll();
     }
   });
-}
-
-function getPresenceKey(): string {
-  if (typeof window === "undefined") return "ssr-anon";
-  try {
-    const existing = window.sessionStorage.getItem(SESSION_KEY_STORAGE);
-    if (existing) return existing;
-    const generated =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `vis-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-    window.sessionStorage.setItem(SESSION_KEY_STORAGE, generated);
-    return generated;
-  } catch {
-    return `vis-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-  }
-}
-
-function parsePresenceState(state: Record<string, unknown[]>): LivePresenceUser[] {
-  const byKey = new Map<string, LivePresenceUser>();
-  for (const [key, metas] of Object.entries(state || {})) {
-    if (!Array.isArray(metas) || metas.length === 0) continue;
-    const latest = metas[metas.length - 1] as Partial<LivePresenceUser> | undefined;
-    if (!latest) continue;
-    const dedupeKey = latest.email ? `email:${String(latest.email).toLowerCase()}` : `tab:${key}`;
-    const existing = byKey.get(dedupeKey);
-    const onlineAt = typeof latest.onlineAt === "number" ? latest.onlineAt : Date.now();
-    if (!existing || onlineAt >= existing.onlineAt) {
-      byKey.set(dedupeKey, {
-        id: String(latest.id || key),
-        path: String(latest.path || "/"),
-        ...(latest.email ? { email: String(latest.email) } : {}),
-        ...(latest.name ? { name: String(latest.name) } : {}),
-        role: String(latest.role || "Guest"),
-        onlineAt,
-      });
-    }
-  }
-  return Array.from(byKey.values()).sort((a, b) => b.onlineAt - a.onlineAt);
-}
-
-function notifyListeners() {
-  if (!sharedChannel) return;
-  try {
-    const state = sharedChannel.presenceState() as Record<string, unknown[]>;
-    currentUsers = parsePresenceState(state);
-    for (const listener of listeners) {
-      listener(currentUsers);
-    }
-  } catch {
-    // ignore presence parse errors
-  }
-}
-
-function ensureChannel(): RealtimeChannel | null {
-  if (typeof window === "undefined") return null;
-  if (sharedChannel) return sharedChannel;
-  if (typeof supabasePublic?.channel !== "function") return null;
-
-  const key = getPresenceKey();
-  const ch = supabasePublic.channel(PRESENCE_CHANNEL, {
-    config: { presence: { key } },
+  supabase.auth.onAuthStateChange(()=>{
+    generation++;
+    publish([]);
+    // Supabase auth callbacks must not synchronously invoke getSession.
+    window.setTimeout(()=>{
+      void heartbeat();
+      if(listeners.size) void poll();
+    },0);
   });
-
-  ch.on("presence", { event: "sync" }, notifyListeners)
-    .on("presence", { event: "join" }, notifyListeners)
-    .on("presence", { event: "leave" }, notifyListeners)
-    .subscribe((status) => {
-      if (status === "SUBSCRIBED") {
-        isSubscribed = true;
-        if (currentPayload) {
-          ch.track(currentPayload).catch(() => {});
-        }
-        notifyListeners();
-      } else if (status === "CLOSED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-        isSubscribed = false;
-      }
-    });
-
-  sharedChannel = ch;
-  bindVisibilityLifecycle();
-  return ch;
 }
-
-const PRESENCE_TRACK_THROTTLE_MS = 60_000;
-let lastTrackedAt = 0;
-let lastTrackedIdentity = "";
-
-function dedupePresenceUsers(raw: LivePresenceUser[]): LivePresenceUser[] {
-  const byKey = new Map<string, LivePresenceUser>();
-  for (const item of raw) {
-    if (!item) continue;
-    const dedupeKey = item.email
-      ? `email:${String(item.email).toLowerCase()}`
-      : `tab:${item.id}`;
-    const existing = byKey.get(dedupeKey);
-    const onlineAt = typeof item.onlineAt === "number" ? item.onlineAt : Date.now();
-    if (!existing || onlineAt >= existing.onlineAt) {
-      byKey.set(dedupeKey, {
-        id: String(item.id),
-        path: String(item.path || "/"),
-        ...(item.email ? { email: String(item.email) } : {}),
-        ...(item.name ? { name: String(item.name) } : {}),
-        role: String(item.role || "Guest"),
-        onlineAt,
-      });
+/** UI identity hints affect timing only and are never serialized or trusted by the server. */
+export function trackLivePresence(input:{path:string;email?:string|null;name?:string|null;role?:string|null}) {
+  if (typeof window==="undefined") return;
+  bind();
+  currentPath=input.path||"/";
+  lastActivity=Date.now();
+  const now=Date.now();
+  const nextHint=input.email||"";
+  if (nextHint!==identityHint || now-lastHeartbeat>=60_000) {
+    if (nextHint!==identityHint) {
+      generation++;
+      publish([]);
     }
+    identityHint=nextHint;
+    lastHeartbeat=now;
+    void heartbeat();
   }
-  return Array.from(byKey.values()).sort((a, b) => b.onlineAt - a.onlineAt);
+  if (heartbeatTimer===null) heartbeatTimer=window.setInterval(()=>{
+    if(document.visibilityState!=="hidden" && Date.now()-lastActivity<5*60*1000) void heartbeat();
+  },90_000);
 }
-
-async function sendGcpHeartbeat(user: LivePresenceUser) {
-  try {
-    const res = await fetch("/api/gcp-presence", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "heartbeat", key: user.id, user }),
-    });
-    if (res.ok && listeners.size > 0) {
-      const json = (await res.json()) as { users?: LivePresenceUser[] };
-      if (Array.isArray(json.users)) {
-        currentUsers = dedupePresenceUsers(json.users);
-        for (const listener of listeners) listener(currentUsers);
-      }
-    }
-  } catch {
-    // Ignore transient network errors
-  }
-}
-
-async function pollGcpPresence() {
-  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-  try {
-    const res = await fetch("/api/gcp-presence", { method: "GET" });
-    if (!res.ok) return;
-    const json = (await res.json()) as { users?: LivePresenceUser[] };
-    if (Array.isArray(json.users)) {
-      currentUsers = dedupePresenceUsers(json.users);
-      for (const listener of listeners) listener(currentUsers);
-    }
-  } catch {
-    // Ignore transient errors
-  }
-}
-
-/**
- * Tracks the current visitor/user in Live Presence (Cloud SQL /api/gcp-presence in GCP mode, or Supabase Realtime).
- */
-export function trackLivePresence(input: {
-  path: string;
-  email?: string | null;
-  name?: string | null;
-  role?: string | null;
-}): void {
-  if (typeof window === "undefined") return;
-  const key = getPresenceKey();
-  const nextIdentity = `${input.email || ""}|${input.role || ""}`;
-  currentPayload = {
-    id: key,
-    path: input.path || "/",
-    ...(input.email ? { email: input.email } : {}),
-    ...(input.name ? { name: input.name } : {}),
-    role: input.role || (input.email ? "User" : "Guest"),
-    onlineAt: Date.now(),
-  };
-
-  if (USE_GCP_PRESENCE) {
-    bindVisibilityLifecycle();
-    lastUserActivityAt = Date.now();
-    const now = Date.now();
-    if (nextIdentity !== lastTrackedIdentity || now - lastTrackedAt >= PRESENCE_TRACK_THROTTLE_MS) {
-      lastTrackedAt = now;
-      lastTrackedIdentity = nextIdentity;
-      void sendGcpHeartbeat(currentPayload);
-    }
-    if (!gcpHeartbeatTimer && typeof window !== "undefined") {
-      gcpHeartbeatTimer = window.setInterval(() => {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-        if (!currentPayload) return;
-        if (Date.now() - lastUserActivityAt >= IDLE_TIMEOUT_MS) return;
-        void sendGcpHeartbeat({ ...currentPayload, onlineAt: Date.now() });
-      }, 90_000);
-    }
-    return;
-  }
-
-  const ch = ensureChannel();
-  if (ch && isSubscribed) {
-    const now = Date.now();
-    if (nextIdentity !== lastTrackedIdentity || now - lastTrackedAt >= PRESENCE_TRACK_THROTTLE_MS) {
-      lastTrackedAt = now;
-      lastTrackedIdentity = nextIdentity;
-      ch.track(currentPayload).catch(() => {});
-    }
-  }
-}
-
-/**
- * Subscribes to the live online users list.
- */
-export function subscribeLivePresence(listener: PresenceListener): () => void {
+export function subscribeLivePresence(listener:PresenceListener):()=>void {
+  if(typeof window==="undefined") return ()=>{};
+  bind();
   listeners.add(listener);
-  if (USE_GCP_PRESENCE) {
-    bindVisibilityLifecycle();
-    void pollGcpPresence();
-    if (!gcpPollTimer && typeof window !== "undefined") {
-      gcpPollTimer = window.setInterval(() => {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-        if (listeners.size > 0) void pollGcpPresence();
-      }, 45_000);
-    }
-    listener(currentUsers);
-    return () => {
-      listeners.delete(listener);
-      if (listeners.size === 0 && gcpPollTimer && typeof window !== "undefined") {
-        window.clearInterval(gcpPollTimer);
-        gcpPollTimer = null;
-      }
-    };
-  }
-  ensureChannel();
-  listener(currentUsers);
-  return () => {
+  // Don't emit a previous authenticated user's cached list to a new subscriber.
+  listener([]);
+  void poll();
+  if(pollTimer===null) pollTimer=window.setInterval(()=>{
+    if(document.visibilityState!=="hidden") void poll();
+  },45_000);
+  return ()=>{
     listeners.delete(listener);
+    if(!listeners.size) {
+      generation++;
+      currentUsers=[];
+      if(pollTimer!==null) window.clearInterval(pollTimer);
+      pollTimer=null;
+    }
   };
 }
