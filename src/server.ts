@@ -1,3 +1,7 @@
+import { handleInternWorkspace, handleInternEnrollment } from "./lib/server-intern-workspace";
+import { handleInternWrite } from "./lib/server-intern-write";
+import { handlePublicInternshipAvailability } from "./lib/server-public-internship-availability";
+import { handlePublicInquiry } from "./lib/server-public-inquiry";
 import { handleSiteContent } from "./lib/server-site-content";
 import "./lib/error-capture";
 import { handleInternTeamAcceptance } from "./lib/server-intern-team-acceptance";
@@ -119,11 +123,26 @@ export default {
       if (url.pathname === "/api/site-content") {
         return withSecurityHeaders(await handleSiteContent(request, env), url);
       }
+      if (url.pathname === "/api/public-internship-availability") {
+        return withSecurityHeaders(await handlePublicInternshipAvailability(request, env), url);
+      }
+      if (url.pathname === "/api/public-inquiry") {
+        return withSecurityHeaders(await handlePublicInquiry(request, env), url);
+      }
       if (url.pathname === "/api/gcp-db") {
         return withSecurityHeaders(await handleGcpDbRequest(request, env), url);
       }
+      if (url.pathname === "/api/intern-write") {
+        return withSecurityHeaders(await handleInternWrite(request, env), url);
+      }
       if (url.pathname === "/api/intern-team-acceptance") {
         return withSecurityHeaders(await handleInternTeamAcceptance(request, env), url);
+      }
+      if (url.pathname === "/api/intern-enrollment") {
+        return withSecurityHeaders(await handleInternEnrollment(request, env), url);
+      }
+      if (url.pathname === "/api/intern-workspace") {
+        return withSecurityHeaders(await handleInternWorkspace(request, env), url);
       }
       if (url.pathname === "/api/intern-team-projects") {
         return withSecurityHeaders(await handleInternTeamProjects(request, env), url);
