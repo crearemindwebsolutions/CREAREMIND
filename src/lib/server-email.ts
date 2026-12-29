@@ -1,6 +1,5 @@
 import type { User } from "@supabase/supabase-js";
 import { isAdmin } from "@/lib/admin";
-import { getUserRoleAsync } from "@/lib/admin-users";
 
 export interface OfferLetterEmailPayload {
   id: string;
@@ -147,10 +146,10 @@ export async function verifyAdminRequest(
     if (isAdmin(authUser)) {
       return { authorized: true, email: authUser.email };
     }
-    const cloudRole = await getUserRoleAsync(authUser.email);
-    if (cloudRole === "Admin" || cloudRole === "Super Admin") {
-      return { authorized: true, email: authUser.email };
-    }
+    // Never authorize from a legacy media/user_account role. Those records were
+    // historically writable through the generic DB gateway by untrusted callers.
+    // Only the verified Auth user, explicit administrator allowlist, and
+    // server-controlled app_metadata are authoritative at this boundary.
     return { authorized: false, status: 403, reason: "Administrator privileges required" };
   } catch {
     return { authorized: false, status: 401, reason: "Unable to verify authentication token" };

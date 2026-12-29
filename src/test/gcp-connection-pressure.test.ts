@@ -11,13 +11,19 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("pg", () => ({ default: { Pool: mocks.Pool } }));
 vi.mock("@vercel/functions", () => ({ attachDatabasePool: mocks.attach }));
+vi.mock("../lib/server-email", () => ({verifySessionUser: async (req: Request) => {
+ const token = req.headers.get('authorization');
+ if (token === 'Bearer synthetic-admin') return {user:{id:'synthetic-admin',email:'admin@example.invalid',app_metadata:{role:'admin'}}};
+ if (token === 'Bearer synthetic-owner') return {user:{id:'synthetic-owner',email:'owner@example.invalid',user_metadata:{role:'admin'},app_metadata:{}}};
+ return {status:401,reason:'invalid synthetic token'};
+}}));
 
 import { getCloudSqlPool, handleGcpDbRequest } from "../lib/server-gcp-db";
 
 const env = { GCP_DATABASE_URL: "postgres://synthetic-task-incident/fixture", VERCEL: "1" };
 const readTasks = () => new Request("http://example.test/api/gcp-db", {
   method: "POST",
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", Authorization: "Bearer synthetic-admin" },
   body: JSON.stringify({
     action: "select", table: "media", columns: "resource_type,url",
     filters: [{ op: "eq", column: "resource_type", value: "intern_task" }],
@@ -53,7 +59,7 @@ describe("workspace database pressure", () => {
 });
 
 describe("protect global site configuration through generic media API",()=>{
- const req=(body:unknown)=>new Request("http://example.test/api/gcp-db",{method:"POST",body:JSON.stringify(body)});
+ const req=(body:unknown)=>new Request("http://example.test/api/gcp-db",{method:"POST", headers:{Authorization:"Bearer synthetic-admin"},body:JSON.stringify(body)});
  it("blocks legacy config inserts and prevents broad mutation from deleting/updating protected versions",async()=>{
   mocks.query.mockClear().mockResolvedValue({rows:[]});
   expect((await handleGcpDbRequest(req({table:"media",action:"insert",payload:{public_id:"GLOBAL_SITE_CONTENT_CONFIG_V1",resource_type:"site_config",url:"{}"}}),env)).status).toBe(403);
@@ -64,5 +70,34 @@ describe("protect global site configuration through generic media API",()=>{
   expect(mocks.query.mock.calls[1]?.[0]).toContain('"resource_type" IS DISTINCT FROM');
   expect((await handleGcpDbRequest(req({table:"media",action:"insert",payload:{public_id:"ordinary-media",resource_type:"image",url:"https://example.test/img"}}),env)).status).toBe(200);
   expect(mocks.query.mock.calls[2]?.[0]).toMatch(/^INSERT/);
+ });
+});
+
+
+describe('gateway access containment (synthetic DB)', () => {
+ const req=(body:unknown,token?:string)=>new Request('https://example.invalid/api/gcp-db',{method:'POST',headers: token ? {Authorization:`Bearer ${token}`} : undefined,body:JSON.stringify(body)});
+ it('denies anonymous and non-admin private read/write without querying DB',async()=>{
+   mocks.query.mockClear();
+   for (const action of ['select','insert','upsert','update','delete']) {
+     const body={action,table:'media',filters:[{op:'eq',column:'resource_type',value:'intern_profile'}]};
+     expect((await handleGcpDbRequest(req(body),env)).status).toBe(401);
+     expect((await handleGcpDbRequest(req(body,'synthetic-owner'),env)).status).toBe(403);
+   }
+   expect(mocks.query).not.toHaveBeenCalled();
+ });
+ it('scopes exact public catalog to site-media prefix and hides original_filename in SQL',async()=>{
+   mocks.query.mockClear().mockResolvedValueOnce({rows:[]});
+   const result=await handleGcpDbRequest(req({action:'select',table:'media',filters:[{op:'in',column:'resource_type',value:['image','video','deleted']}]}),env);
+   expect(result.status).toBe(200);
+   expect(result.headers.get('cache-control')).toBe('no-store');
+   expect(mocks.query.mock.calls[0][0]).toContain("public_id LIKE 'site-media/uploads/%'");
+   expect(mocks.query.mock.calls[0][0]).toContain('NULL::text AS original_filename');
+   expect(mocks.query.mock.calls[0][1][0]).toEqual(['image','video']);
+ });
+ it('ignores forged owner identity and scopes self profiles to verified ID',async()=>{
+   mocks.query.mockClear().mockResolvedValueOnce({rows:[]});
+   const result=await handleGcpDbRequest(req({action:'select',table:'profiles',columns:'full_name',filters:[{op:'eq',column:'id',value:'other-id'}]},'synthetic-owner'),env);
+   expect(result.status).toBe(200);
+   expect(mocks.query.mock.calls[0][1]).toEqual(['synthetic-owner']);
  });
 });

@@ -1,4 +1,6 @@
 import { SITE_CONFIG_ID, SITE_CONFIG_TYPE } from "./site-content-policy";
+import { isAdmin } from "./admin";
+import { publicCatalogTypes, ownProfileColumns } from "./gcp-db-access-policy";
 import crypto from "node:crypto";
 import { Storage } from "@google-cloud/storage";
 import pg from "pg";
@@ -243,7 +245,7 @@ export function buildWhereClause(
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8" },
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "vary": "Authorization" },
   });
 }
 
@@ -267,6 +269,37 @@ export async function handleGcpDbRequest(request: Request, env?: EnvMap): Promis
       return jsonResponse({ data: null, error: { message: `Invalid table: ${table}` } }, 400);
     }
     const allowed = TABLE_COLUMNS[table];
+    // Anonymous access is limited to a dedicated, fixed public site-media catalog.
+    // Never let an untrusted query filter, project, or sort by a private filename.
+    const catalogTypes = publicCatalogTypes(body);
+    const authHeader = request.headers.get("authorization");
+    const session = authHeader ? await (await import("./server-email")).verifySessionUser(request, env) : null;
+    const actor = session && "user" in session ? session.user : null;
+    const administrator = isAdmin(actor);
+    if (!administrator) {
+      if (catalogTypes) {
+        const bucket = readEnv(env, "GCP_BUCKET_NAME") || "crearemind-media-prod";
+        const result = await pool.query(`SELECT id, public_id, resource_type, url, NULL::text AS original_filename, created_at
+          FROM public.media WHERE resource_type = ANY($1::text[])
+          AND public_id LIKE 'site-media/uploads/%'
+          AND url = $2 || public_id ORDER BY created_at DESC LIMIT 200`,
+          [catalogTypes, `https://storage.googleapis.com/${bucket}/`]);
+        return jsonResponse({ data: result.rows, error: null });
+      }
+      if (!actor) {
+        return jsonResponse({ data: null, error: { message: "Authentication required" } }, session && "status" in session ? session.status : 401);
+      }
+      // A user's authenticated UUID is authoritative, not client filters or media-backed roles.
+      const profileColumns = ownProfileColumns(body);
+      if (actor.id && profileColumns) {
+        const cols = profileColumns.map((c) => `"${c}"`).join(", ");
+        const result = await pool.query(`SELECT ${cols} FROM public.profiles WHERE id = $1 LIMIT 1`, [actor.id]);
+        return jsonResponse({ data: body.single ? result.rows[0] ?? null : result.rows, error: null });
+      }
+      // Legacy full-snapshot and delete+insert mutations require purpose-built scoped APIs.
+      // Reject rather than trust self-editable media payloads or client-side filtering.
+      return jsonResponse({ data: null, error: { message: "This operation requires verified administrator access" } }, 403);
+    }
     // Site config publishing has a dedicated authenticated CAS/append endpoint.
     // Protect reserved versions even from broad/legacy public media mutations.
     const protectedMedia = `"public_id" IS DISTINCT FROM 'GLOBAL_SITE_CONTENT_CONFIG_V1' AND "resource_type" IS DISTINCT FROM 'site_config'`;
@@ -372,7 +405,7 @@ export async function handleGcpDbRequest(request: Request, env?: EnvMap): Promis
     if (code === "53300") {
       return jsonResponse({ data: null, error: { message: "Database is temporarily busy. Please retry." } }, 503);
     }
-    return jsonResponse({ data: null, error: { message } }, 500);
+    return jsonResponse({ data: null, error: { message: "Database operation failed" } }, 500);
   }
 }
 
@@ -605,61 +638,5 @@ export async function handleGcpStorageRequest(
   }
 }
 
-let presenceTableEnsured = false;
-
-export async function handleGcpPresenceRequest(
-  request: Request,
-  env?: EnvMap
-): Promise<Response> {
-  const pool = getCloudSqlPool(env);
-  if (!pool) {
-    return jsonResponse({ users: [] });
-  }
-
-  try {
-    if (!presenceTableEnsured) {
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS public.live_presence (
-          session_key text PRIMARY KEY,
-          payload jsonb NOT NULL,
-          last_seen timestamptz NOT NULL DEFAULT now()
-        );
-        CREATE INDEX IF NOT EXISTS live_presence_last_seen_idx ON public.live_presence (last_seen DESC);
-      `);
-      presenceTableEnsured = true;
-    }
-
-    if (request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as {
-        action?: "heartbeat" | "leave";
-        key?: string;
-        user?: Record<string, unknown>;
-      };
-      const key = String(body.key || "").trim();
-      if (body.action === "leave" && key) {
-        await pool.query(`DELETE FROM public.live_presence WHERE session_key = $1`, [key]);
-        return jsonResponse({ ok: true });
-      }
-      if (key && body.user) {
-        await pool.query(
-          `INSERT INTO public.live_presence (session_key, payload, last_seen)
-           VALUES ($1, $2::jsonb, now())
-           ON CONFLICT (session_key) DO UPDATE SET
-             payload = EXCLUDED.payload,
-             last_seen = now()`,
-          [key, JSON.stringify(body.user)]
-        );
-      }
-    }
-
-    // Prune stale sessions (> 5 minutes) and return active users (within 3 minutes)
-    await pool.query(`DELETE FROM public.live_presence WHERE last_seen < now() - interval '5 minutes'`);
-    const res = await pool.query(
-      `SELECT payload FROM public.live_presence WHERE last_seen >= now() - interval '3 minutes' ORDER BY last_seen DESC LIMIT 500`
-    );
-    return jsonResponse({ users: res.rows.map((r) => r.payload) });
-  } catch (err) {
-    console.warn("[/api/gcp-presence] error:", err instanceof Error ? err.message : err);
-    return jsonResponse({ error: "Presence temporarily unavailable" }, 503);
-  }
-}
+// Presence uses a separately testable security boundary.
+export { handleGcpPresenceRequest } from "./server-presence";

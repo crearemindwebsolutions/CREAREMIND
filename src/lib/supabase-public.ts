@@ -58,9 +58,17 @@ function createGcpQueryBuilder(table: string) {
 
   const execute = async (): Promise<{ data: any; error: any }> => {
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (typeof window !== "undefined") {
+        try {
+          const { supabase } = await import("@/integrations/supabase/client");
+          const { data } = await supabase.auth.getSession();
+          if (data.session?.access_token) headers.Authorization = `Bearer ${data.session.access_token}`;
+        } catch { /* Server authorization remains fail-closed. */ }
+      }
       const res = await fetch(`${getApiBaseUrl()}/api/gcp-db`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(state),
       });
       const json = await res.json();
