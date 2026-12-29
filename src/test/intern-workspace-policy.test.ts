@@ -52,8 +52,14 @@ describe("authenticated intern workspace scope",()=>{
   });
   it("does not trust a forged query identity and returns private no-store",async()=>{
     vi.mocked(verifySessionUser).mockResolvedValue({user:{id:"a",email:A,email_confirmed_at:"2026-01-01T00:00:00Z"}} as any);
-    vi.mocked(getCloudSqlPool).mockReturnValue({query:vi.fn().mockResolvedValue({rows})} as any);
+    const query=vi.fn().mockResolvedValue({rows});
+    vi.mocked(getCloudSqlPool).mockReturnValue({query} as any);
     const res=await handleInternWorkspace(new Request("https://example.test/api/intern-workspace?email="+B));
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("POSITION($3 IN LOWER"),[
+      expect.arrayContaining(["intern_task","intern_offer_letter","intern_project"]),
+      ["intern_attendance","intern_profile","intern_announcement_view"],
+      A
+    ]);
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await res.text()).not.toContain(B);
