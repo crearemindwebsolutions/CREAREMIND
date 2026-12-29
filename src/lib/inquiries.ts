@@ -1,6 +1,4 @@
 import { supabasePublic } from "@/lib/supabase-public";
-import { saveUserToCloud, type ManagedUser } from "@/lib/admin-users";
-import { format8DigitUserId, generateUniqueId } from "@/lib/user-id";
 import { formatLocalDateTime, getLocalIsoDate } from "@/lib/date-time";
 
 export interface ClientInquiry {
@@ -143,105 +141,16 @@ export async function submitContactInquiry(data: {
   service: string;
   brief?: string;
 }): Promise<{ success: boolean; id: string; emailSent: boolean }> {
-  const ticketId = generateUniqueId("CM-REQ-", getStoredInquiries().map((i) => i.id), 6);
-  const now = new Date();
-  const formattedTime = now.toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }) + " at " + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-  const record: ClientInquiry = {
-    id: ticketId,
-    name: data.name.trim(),
-    phone: data.phone.trim(),
-    email: data.email?.trim() || "Not provided",
-    service: data.service.trim(),
-    brief: data.brief?.trim() || "Requested project kickoff & consultation",
-    status: "New",
-    createdAt: formattedTime,
-    timestamp: Date.now(),
-  };
-
-  // 1. Persist to Admin storage (local cache)
-  try {
-    const currentList = getStoredInquiries();
-    const updated = [record, ...currentList.filter((q) => q.id !== record.id)];
-    saveInquiriesList(updated);
-  } catch (err) {
-    console.error("Error persisting inquiry to admin storage:", err);
+  const response = await fetch("/api/public-inquiry", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || body?.success !== true || typeof body.id !== "string") {
+    throw new Error(response.status === 429 ? "Too many requests. Please try again later." : "Unable to submit your inquiry. Please try again or contact us on WhatsApp.");
   }
-
-  // 1b. Persist to Supabase cloud storage so all admin devices receive it in real-time
-  try {
-    const inqKey = `CREARE_INQUIRY_${record.id}`;
-    await supabasePublic.from("media").insert({
-      public_id: inqKey,
-      resource_type: "client_inquiry",
-      url: JSON.stringify(record),
-      original_filename: record.name,
-    });
-  } catch (cloudErr) {
-    console.warn("Failed to persist inquiry to Supabase cloud:", cloudErr);
-  }
-
-  // 1c. Automatically add prospective client into Customer Directory so they appear in User Management
-  if (record.email && record.email.includes("@") && !record.email.includes("Not provided")) {
-    try {
-      const emailLower = record.email.trim().toLowerCase();
-      const customerId = format8DigitUserId(emailLower);
-      const customerUser: ManagedUser = {
-        id: customerId,
-        name: record.name,
-        email: emailLower,
-        phone: record.phone || "—",
-        provider: "Email / Password",
-        role: "Customer",
-        joinedDate: formattedTime.split(" at ")[0] || "Recently",
-        company: `${record.service} Client`,
-      };
-      saveUserToCloud(customerUser).catch(() => {});
-    } catch {}
-  }
-
-  // 2. Dispatch email to admin: crearemindwebsolutions@gmail.com
-  let emailSent = false;
-  try {
-    const payload = {
-      _subject: `⚡ New Project Inquiry: ${record.name} (${record.service}) - Ref ${record.id}`,
-      "Ticket Reference": record.id,
-      "Client Name": record.name,
-      "Phone / WhatsApp": record.phone,
-      "Email Address": record.email,
-      "Selected Service": record.service,
-      "Project Requirements": record.brief,
-      "Submission Time": formattedTime,
-      _captcha: "false",
-      _template: "table",
-    };
-
-    const response = await fetch(`https://formsubmit.co/ajax/${ADMIN_NOTIFICATION_EMAIL}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(8000),
-    });
-
-    if (response.ok) {
-      emailSent = true;
-    }
-  } catch (emailErr) {
-    console.warn("Could not send automated email via API (fallback logged):", emailErr);
-  }
-
-  return {
-    success: true,
-    id: ticketId,
-    emailSent,
-  };
+  return { success: true, id: body.id, emailSent: false };
 }
 
 /**
@@ -251,17 +160,17 @@ export function exportInquiriesToCsv(inquiries: ClientInquiry[]): void {
   if (typeof window === "undefined" || inquiries.length === 0) return;
 
   const headers = ["Ticket ID", "Name", "Phone", "Email", "Service", "Status", "Date", "Brief", "Notes"];
-  const rows = inquiries.map((q) => [
-    `"${q.id}"`,
-    `"${q.name.replace(/"/g, '""')}"`,
-    `"${q.phone.replace(/"/g, '""')}"`,
-    `"${q.email.replace(/"/g, '""')}"`,
-    `"${q.service.replace(/"/g, '""')}"`,
-    `"${q.status}"`,
-    `"${q.timestamp ? formatLocalDateTime(q.timestamp, q.createdAt) : q.createdAt}"`,
-    `"${(q.brief || "").replace(/"/g, '""')}"`,
-    `"${(q.notes || "").replace(/"/g, '""')}"`,
-  ]);
+  const csvCell = (value: unknown) => {
+    const text = String(value ?? "");
+    // Public form input is untrusted: neutralize spreadsheet formulas as well as CSV delimiters.
+    const safe = /^\s*[=+@-]/.test(text) ? "'" + text : text;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
+  const rows = inquiries.map(q => [
+    q.id, q.name, q.phone, q.email, q.service, q.status,
+    q.timestamp ? formatLocalDateTime(q.timestamp, q.createdAt) : q.createdAt,
+    q.brief, q.notes,
+  ].map(csvCell));
 
   const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
   const encodedUri = encodeURI(csvContent);

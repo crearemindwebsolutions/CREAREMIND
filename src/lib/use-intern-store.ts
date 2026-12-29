@@ -1,3 +1,4 @@
+import { writeOwnInternRecord } from "./intern-write-client";
 import { attendanceWithSundayHolidays, isSundayHoliday, sundayHolidayDates } from "./intern-attendance";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { toast } from "sonner";
@@ -30,11 +31,7 @@ import {
   getStoredGlobalAnnouncements,
   INTERN_ANNOUNCEMENTS_EVENT,
   INTERN_ANNOUNCEMENTS_STORAGE_KEY,
-  saveCloudInternTask,
-  saveCloudAttendance,
-  saveCloudLeaveRequest,
   saveCloudInternActivity,
-  saveCloudInternProfile,
   fetchCloudInternProfile,
   getMissedAttendanceDates,
   getTodayIstIsoDate,
@@ -67,13 +64,11 @@ export function useInternStore(options?: UseInternStoreOptions) {
   const activeDomainLabel = activeAccount?.domain?.trim() || undefined;
   const activeDomain = (activeDomainLabel || "").toLowerCase();
 
-  const domainSlug = activeAccount?.domain
-    ? `_${activeAccount.domain.trim().toLowerCase().replace(/[^a-z0-9]/g, "_")}`
-    : "";
-
+  // Legacy underscore-sanitized keys collide for distinct addresses/domains.
+  // Isolate caches by an encoded account tuple; do not migrate ambiguous old data.
   const storagePrefix = currentEmail
-    ? `creare_intern_${currentEmail.replace(/[^a-z0-9]/g, "_")}${domainSlug}_`
-    : "creare_intern_default_";
+    ? "creare_intern_scoped_v2_" + encodeURIComponent(JSON.stringify([user?.id || "", currentEmail, activeDomain])) + "_"
+    : "creare_intern_default_v2_";
 
   function getFromStorage<T>(key: string, fallback: T): T {
     if (typeof window === "undefined") return fallback;
@@ -286,9 +281,12 @@ export function useInternStore(options?: UseInternStoreOptions) {
       );
     };
     try {
+      const adminWorkspace = isAdminTestMode || isAdminReadOnlyPreview();
       const [snap, directCloudProf] = await Promise.all([
-        fetchInternWorkspaceSnapshot({ includeProfiles: false, includeActivities: false, force }),
-        fetchCloudInternProfile(currentEmail, activeDomainLabel).catch(() => null),
+        fetchInternWorkspaceSnapshot(adminWorkspace
+          ? { includeProfiles: false, includeActivities: false, force }
+          : { includeProfiles: true, includeActivities: false, force, ownWorkspaceEmail: currentEmail }),
+        adminWorkspace ? fetchCloudInternProfile(currentEmail, activeDomainLabel).catch(() => null) : Promise.resolve(null),
       ]);
       if (activeScopeRef.current !== workspaceScope) return;
       if (snap.fetchFailed) {
@@ -716,33 +714,24 @@ export function useInternStore(options?: UseInternStoreOptions) {
     }
   };
 
-  const updateProfile = (updated: Partial<InternProfile>) => {
+  const updateProfile = async (updated: Partial<InternProfile>) => {
     if (isAdminReadOnlyPreview()) {
       toast.info("Read-only preview mode: changes cannot be saved.");
-      return;
+      return false;
     }
-    lastLocalWriteAtRef.current = Date.now();
-    setProfileState((prev) => {
-      const next = { ...prev, ...updated };
-      saveToStorage("profile", next);
-      if (currentEmail) {
-        saveCloudInternProfile({
-          ...next,
-          email: currentEmail,
-          domain: activeDomainLabel,
-        }).then((ok) => {
-          if (!ok) toast.error("Profile saved locally, but cloud sync failed.");
-        });
-      }
-      return next;
-    });
-    addActivity({
-      id: "ACT-" + Date.now(),
-      title: "Updated Intern Profile",
-      type: "system",
-      timestamp: "Just now",
-      detail: "Profile bio, portfolio links, or skills updated.",
-    });
+    try {
+      const saved = await writeOwnInternRecord<Partial<InternProfile>>({ action: "profile", domain: activeDomainLabel, patch: updated }, currentEmail);
+      lastLocalWriteAtRef.current = Date.now();
+      setProfileState((prev) => {
+        const next = { ...prev, ...saved };
+        saveToStorage("profile", next);
+        return next;
+      });
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Profile was not saved.");
+      return false;
+    }
   };
 
   const updateTaskStatus = (taskId: string, newStatus: InternTask["status"]) => {
@@ -754,64 +743,33 @@ export function useInternStore(options?: UseInternStoreOptions) {
     return;
   };
 
-  const submitTaskWork = (
+  const submitTaskWork = async (
     taskId: string,
-    submissionData: {
-      notes: string;
-      link: string;
-      prototypeLink?: string;
-      fileCount?: number;
-      files?: Array<{ name: string; url: string; size: string; type: "ppt" | "pptx" | "pdf" }>;
+    submissionData: { notes: string; link: string; prototypeLink?: string; fileCount?: number; files?: Array<{ name: string; url: string; size: string; type: "ppt" | "pptx" | "pdf" }> }
+  ): Promise<boolean> => {
+    if (isAdminReadOnlyPreview() || submissionData.files?.length) {
+      toast.error("This submission cannot be saved.");
+      return false;
     }
-  ) => {
-    if (isAdminReadOnlyPreview()) {
-      toast.info("Read-only preview mode: changes cannot be saved.");
-      return;
-    }
-    setTasksState((prev) => {
-      const next = prev.map((t) => {
-        if (t.id === taskId) {
-          const updatedTask: InternTask = {
-            ...t,
-            status: "Under Review" as const,
-            resubmissionUnlocked: undefined,
-            submission: {
-              notes: submissionData.notes,
-              link: submissionData.link,
-              prototypeLink: submissionData.prototypeLink?.trim() || undefined,
-              submittedAt: new Date().toLocaleString("en-GB", {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              }),
-              fileCount: submissionData.files?.length || submissionData.fileCount || 1,
-              files: submissionData.files,
-            },
-          };
-          saveCloudInternTask({
-            ...updatedTask,
-            assignedTo: (updatedTask as any).assignedTo || currentEmail,
-            domain: (updatedTask as any).domain || activeDomainLabel,
-          }).then((ok) => {
-            if (!ok) toast.error("Submission saved locally, but cloud sync failed.");
-          });
-          return updatedTask;
-        }
-        return t;
+    try {
+      const updatedTask = await writeOwnInternRecord<InternTask>({ action: "task-submit", domain: activeDomainLabel, taskId, notes: submissionData.notes, link: submissionData.link, prototypeLink: submissionData.prototypeLink || "" }, currentEmail);
+      lastLocalWriteAtRef.current = Date.now();
+      setTasksState((prev) => {
+        const next = prev.map(t => t.id === taskId ? updatedTask : t);
+        saveToStorage("tasks", next);
+        return next;
       });
-      saveToStorage("tasks", next);
-      return next;
-    });
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Submission was not saved.");
+      return false;
+    }
+  };
 
-    addActivity({
-      id: "ACT-" + Date.now(),
-      title: `Deliverable Submitted for Review`,
-      type: "task_completed",
-      timestamp: "Just now",
-      detail: `Task ${taskId} submitted with repository & live preview links.`,
-    });
+  const recordAnnouncementViews = async (ids: string[]) => {
+    if (isAdminReadOnlyPreview() || !ids.length) return;
+    try { await writeOwnInternRecord({ action: "announcement-view", domain: activeDomainLabel, ids }, currentEmail); }
+    catch { /* retry when the announcement list is re-opened */ }
   };
 
   const markAnnouncementRead = (id: string) => {
@@ -822,76 +780,30 @@ export function useInternStore(options?: UseInternStoreOptions) {
     });
   };
 
-  const toggleCheckIn = () => {
+  const toggleCheckIn = async () => {
     if (isAdminReadOnlyPreview()) {
       toast.info("Read-only preview mode: changes cannot be saved.");
       return;
     }
-    if (!panelConfig.allowSelfCheckIn) {
-      toast.error("Self check-in is currently disabled by the administrator.");
-      return;
-    }
-    const currentToday = getTodayIstIsoDate();
-    if (isSundayHoliday(currentToday)) {
-      toast.info("Sunday is a holiday. No check-in is required.");
-      return;
-    }
-    if (attendance.some((a) => a.date === currentToday && a.status === "present" && a.checkIn)) {
-      toast.info("You have already checked in for today.");
-      return;
-    }
-
-    const nowStr = new Date().toLocaleTimeString("en-US", {
-      timeZone: "Asia/Kolkata",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-
-    setIsCheckedIn(true);
-    setCheckInTime(nowStr);
-    setCheckOutTime("");
-    saveToStorage("isCheckedIn", true);
-    saveToStorage("checkInTime", nowStr);
-    saveToStorage("checkOutTime", "");
-
-    const updatedRow: AttendanceDay = {
-      date: currentToday,
-      status: "present",
-      checkIn: nowStr,
-      checkOut: "Single Check-In",
-      totalHours: "Present",
-    };
-
-    setAttendanceState((prev) => {
-      const existingIndex = prev.findIndex((a) => a.date === currentToday);
-      const next =
-        existingIndex >= 0
-          ? prev.map((row, idx) => (idx === existingIndex ? updatedRow : row))
-          : [updatedRow, ...prev];
-      saveToStorage("attendance", next);
-      return next;
-    });
-
-    if (currentEmail) {
-      saveCloudAttendance({ ...updatedRow, email: currentEmail, domain: activeDomainLabel }).then((ok) => {
-        if (!ok) {
-          toast.error("Failed to sync check-in to cloud.");
-        } else {
-          toast.success(`Attendance marked Present at ${nowStr}`);
-        }
+    try {
+      const updatedRow = await writeOwnInternRecord<AttendanceDay>({ action: "check-in", domain: activeDomainLabel }, currentEmail);
+      lastLocalWriteAtRef.current = Date.now();
+      const nowStr = updatedRow.checkIn || "";
+      setIsCheckedIn(true);
+      setCheckInTime(nowStr);
+      setCheckOutTime("");
+      saveToStorage("isCheckedIn", true);
+      saveToStorage("checkInTime", nowStr);
+      saveToStorage("checkOutTime", "");
+      setAttendanceState((prev) => {
+        const next = [updatedRow, ...prev.filter(row => row.date !== updatedRow.date)];
+        saveToStorage("attendance", next);
+        return next;
       });
-    } else {
       toast.success(`Attendance marked Present at ${nowStr}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Attendance was not saved.");
     }
-
-    addActivity({
-      id: "ACT-" + Date.now(),
-      title: "Marked Daily Attendance",
-      type: "project_updated",
-      timestamp: "Just now",
-      detail: `Attendance marked: Present at ${nowStr}.`,
-    });
   };
 
   const submitLeaveRequest = async (input: { date: string; reason: string }) => {
@@ -899,38 +811,19 @@ export function useInternStore(options?: UseInternStoreOptions) {
       toast.info("Read-only preview mode: changes cannot be saved.");
       return;
     }
-    const req: CloudInternLeaveRequest = {
-      id: `LV-${Date.now().toString().slice(-6)}`,
-      email: currentEmail,
-      domain: activeDomainLabel,
-      date: input.date,
-      reason: input.reason.trim(),
-      status: "Pending",
-      createdAt: new Date().toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
-    };
-    setLeaveRequests((prev) => {
-      const next = [req, ...prev];
-      saveToStorage("leave_requests", next);
-      return next;
-    });
-    const ok = await saveCloudLeaveRequest(req);
-    if (!ok) {
-      toast.error("Leave request saved locally, but cloud sync failed.");
-    } else {
+    try {
+      const req = await writeOwnInternRecord<CloudInternLeaveRequest>({ action: "leave", domain: activeDomainLabel, date: input.date, reason: input.reason }, currentEmail);
+      lastLocalWriteAtRef.current = Date.now();
+      setLeaveRequests((prev) => {
+        const next = [req, ...prev.filter(row => row.id !== req.id)];
+        saveToStorage("leave_requests", next);
+        return next;
+      });
       toast.success("Leave / Permission request sent to Admin!");
+      return req;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Leave request was not saved.");
     }
-    addActivity({
-      id: "ACT-" + Date.now(),
-      title: `Leave Requested (${req.date})`,
-      type: "system",
-      timestamp: "Just now",
-      detail: req.reason,
-    });
-    return req;
   };
 
   return {
@@ -944,6 +837,7 @@ export function useInternStore(options?: UseInternStoreOptions) {
     schedule,
     announcements,
     markAnnouncementRead,
+    recordAnnouncementViews,
     activities,
     attendance: effectiveAttendance,
     leaveRequests,

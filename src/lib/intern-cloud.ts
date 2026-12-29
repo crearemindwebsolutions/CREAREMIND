@@ -275,6 +275,8 @@ export interface SnapshotFetchOptions {
   force?: boolean;
   includeProfiles?: boolean;
   includeActivities?: boolean;
+  /** Expected authenticated actor, checked locally only; never sent to server. */
+  ownWorkspaceEmail?: string;
 }
 
 /**
@@ -290,8 +292,9 @@ export async function fetchInternWorkspaceSnapshot(
   const includeProfiles = opts.includeProfiles !== false;
   const includeActivities = opts.includeActivities !== false;
 
-  const isFull = includeProfiles && includeActivities;
-  const isLite = !includeProfiles && !includeActivities;
+  const scoped = typeof opts.ownWorkspaceEmail === 'string';
+  const isFull = !scoped && includeProfiles && includeActivities;
+  const isLite = !scoped && !includeProfiles && !includeActivities;
 
   const isTestEnv = typeof import.meta !== "undefined" && (import.meta as any).env?.MODE === "test";
   if (!isTestEnv && !force) {
@@ -327,11 +330,30 @@ export async function fetchInternWorkspaceSnapshot(
         ? [...INTERN_CORE_RESOURCE_TYPES]
         : INTERN_CORE_RESOURCE_TYPES.filter((t) => t !== "intern_profile");
 
-      const { data: coreData, error } = await supabasePublic
-        .from("media")
-        .select("resource_type, url, created_at")
-        .in("resource_type", coreTypes)
-        .order("created_at", { ascending: false });
+      const { data: coreData, error } = scoped
+        ? await (async () => {
+            const { supabase } = await import("@/integrations/supabase/client");
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session?.access_token || session.user.email?.trim().toLowerCase() !== opts.ownWorkspaceEmail?.trim().toLowerCase()) {
+              return { data: null, error: new Error("Workspace account changed") };
+            }
+            const response = await fetch("/api/intern-workspace", {
+              headers: { Authorization: "Bearer " + session.access_token },
+              cache: "no-store",
+            });
+            if (!response.ok) return { data: null, error: new Error("Workspace unavailable") };
+            const body = await response.json();
+            // A scope change while the request was in flight must not populate a cache.
+            const { data: { session: current } } = await supabase.auth.getSession();
+            return current?.user.id === session.user.id
+              && current?.user.email?.trim().toLowerCase() === opts.ownWorkspaceEmail?.trim().toLowerCase()
+              ? { data: body.rows, error: null }
+              : { data: null, error: new Error("Workspace account changed") };
+          })()
+        : await supabasePublic.from("media")
+            .select("resource_type, url, created_at")
+            .in("resource_type", coreTypes)
+            .order("created_at", { ascending: false });
 
       if (error || !Array.isArray(coreData)) {
         snapshot.fetchFailed = true;
@@ -341,7 +363,7 @@ export async function fetchInternWorkspaceSnapshot(
       // Fetch only the 100 most recent activity rows separately (and skip entirely for
       // per-intern store loads) so 7,500+ historical activity logs don't bloat egress.
       let activityRows: typeof coreData = [];
-      if (includeActivities) {
+      if (includeActivities && !scoped) {
         try {
           const actQuery = supabasePublic
             .from("media")
@@ -456,7 +478,7 @@ export async function fetchInternWorkspaceSnapshot(
     snapshot.projects = dedupeById(rawProjects);
     snapshot.schedule = dedupeById(rawSchedule);
     const cloudAnnouncements = dedupeById(rawAnnouncements);
-    if (cloudAnnouncements.length > 0 || rawAnnouncements.length > 0) {
+    if (scoped || cloudAnnouncements.length > 0 || rawAnnouncements.length > 0) {
       snapshot.announcements = cloudAnnouncements;
       saveStoredGlobalAnnouncements(cloudAnnouncements);
     } else {

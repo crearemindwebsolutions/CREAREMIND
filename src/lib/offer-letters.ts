@@ -230,6 +230,15 @@ export async function fetchOfferLettersFromCloud(force = false): Promise<OfferLe
 export async function fetchOfferLetterById(id: string): Promise<OfferLetterRecord | null> {
   const cleanId = id.trim();
   if (!cleanId) return null;
+  if (typeof window !== "undefined") {
+    const { data: { session } } = await supabase.auth.getSession();
+    const { isAdmin } = await import("./admin");
+    if (!session?.user?.email) return null;
+    if (!isAdmin(session.user)) {
+      const { fetchOwnInternEnrollment } = await import("./intern-enrollment-client");
+      return (await fetchOwnInternEnrollment(session.user.email)).offerLetters.find(o=>o.id===cleanId) || null;
+    }
+  }
   try {
     const { data } = await supabasePublic
       .from("media")
@@ -816,6 +825,17 @@ export async function fetchOfferLettersForIntern(
 ): Promise<OfferLetterRecord[]> {
   const cleanEmail = email.trim().toLowerCase();
   const cleanInternId = internId?.trim().replace(/^#/, "");
+  if (typeof window !== "undefined") {
+    // Normal intern calls cannot fall back to a cached global offer directory.
+    const { data: { session } } = await supabase.auth.getSession();
+    const { isAdmin } = await import("./admin");
+    if (!session?.user) return [];
+    if (!isAdmin(session.user)) {
+      if (session.user.email?.trim().toLowerCase() !== cleanEmail) return [];
+      const { fetchOwnInternEnrollment } = await import("./intern-enrollment-client");
+      return (await fetchOwnInternEnrollment(cleanEmail)).offerLetters;
+    }
+  }
 
   if (cleanEmail) {
     try {
@@ -858,8 +878,7 @@ export async function fetchOfferLettersForIntern(
     const lifecycle = rec.status || "issued";
     if (lifecycle !== "issued") return false;
     const emailMatch = cleanEmail && rec.candidateEmail.trim().toLowerCase() === cleanEmail;
-    const idMatch = cleanInternId && rec.internId?.trim() === cleanInternId;
-    return Boolean(emailMatch || idMatch);
+    return Boolean(emailMatch);
   });
 }
 

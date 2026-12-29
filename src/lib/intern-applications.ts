@@ -372,6 +372,17 @@ export async function fetchApplicationsForEmailFromCloud(
 ): Promise<InternshipApplication[]> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return [];
+  if (typeof window !== "undefined") {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data: { session } } = await supabase.auth.getSession();
+    const { isAdmin } = await import("./admin");
+    if (!session?.user) return [];
+    if (!isAdmin(session.user)) {
+      if (session.user.email?.trim().toLowerCase() !== cleanEmail) return [];
+      const { fetchOwnInternEnrollment } = await import("./intern-enrollment-client");
+      return (await fetchOwnInternEnrollment(cleanEmail)).applications;
+    }
+  }
   try {
     const { data, error } = await supabasePublic
       .from("media")
