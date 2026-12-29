@@ -1010,73 +1010,11 @@ async function optimizeSubmissionFileForStorage(
 }
 
 export async function uploadSubmissionDocumentToStorage(
-  file: File,
-  taskId: string
+  _file: File,
+  _taskId: string
 ): Promise<UploadedSubmissionFile> {
-  const lower = file.name.toLowerCase();
-  const isPdf = lower.endsWith(".pdf") || file.type === "application/pdf";
-  const isPptx =
-    lower.endsWith(".pptx") ||
-    file.type ===
-      "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-  const isPpt =
-    !isPptx &&
-    (lower.endsWith(".ppt") || file.type === "application/vnd.ms-powerpoint");
-
-  if (!isPdf && !isPptx && !isPpt) {
-    throw new Error(`"${file.name}" is not supported. Upload .PPT, .PPTX, or .PDF files only.`);
-  }
-
-  const fileKind: "ppt" | "pptx" | "pdf" = isPdf ? "pdf" : isPptx ? "pptx" : "ppt";
-  const optimizedBlob = await optimizeSubmissionFileForStorage(file, fileKind);
-
-  if (optimizedBlob.size > MAX_SUBMISSION_FILE_BYTES) {
-    const mb = (optimizedBlob.size / (1024 * 1024)).toFixed(1);
-    throw new Error(
-      `"${file.name}" is ${mb} MB. Maximum allowed size is 4 MB (please compress slides or export as PDF).`
-    );
-  }
-
-  const safeTask = (taskId || "TASK").replace(/[^a-zA-Z0-9_-]/g, "_");
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const storagePath = `submissions/${safeTask}/${Date.now().toString(36)}_${safeName}`;
-  const contentType = isPdf
-    ? "application/pdf"
-    : isPptx
-      ? "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-      : "application/vnd.ms-powerpoint";
-
-  const { error } = await supabasePublic.storage
-    .from(INTERN_SUBMISSIONS_BUCKET)
-    .upload(storagePath, optimizedBlob, {
-      upsert: true,
-      contentType,
-      cacheControl: "31536000",
-    });
-
-  if (error) {
-    throw new Error(error.message || "Failed to upload file to cloud storage.");
-  }
-
-  const { data } = supabasePublic.storage
-    .from(INTERN_SUBMISSIONS_BUCKET)
-    .getPublicUrl(storagePath);
-
-  if (!data?.publicUrl) {
-    throw new Error("Could not generate file download URL.");
-  }
-
-  const sizeLabel =
-    optimizedBlob.size >= 1024 * 1024
-      ? `${(optimizedBlob.size / (1024 * 1024)).toFixed(2)} MB`
-      : `${Math.max(1, Math.round(optimizedBlob.size / 1024))} KB`;
-
-  return {
-    name: file.name,
-    url: data.publicUrl,
-    size: sizeLabel,
-    type: fileKind,
-  };
+  // Do not upload private submissions to any public storage adapter.
+  throw new Error("Private submission storage is temporarily unavailable. Please try again later.");
 }
 
 export async function sendTaskRejectionEmailToIntern(params: {

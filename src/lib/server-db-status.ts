@@ -611,102 +611,13 @@ async function getServiceRoleKey(env: unknown, projectId: string): Promise<strin
   return found;
 }
 
-/** Uploads intern resume (PDF/DOC/DOCX <= 5 MB) to Supabase Storage `resumes` bucket (1 GB free, zero Postgres DB bloat). */
+/** Emergency containment: no new resumes may enter a public bucket. */
 export async function handleUploadResumeRequest(
   request: Request,
-  env: unknown
+  _env: unknown
 ): Promise<Response> {
-  if (request.method !== "POST") {
-    return Response.json({ ok: false, reason: "Method not allowed" }, { status: 405 });
-  }
-
-  const projectId =
-    readEnvValue(env, "SUPABASE_PROJECT_ID") ||
-    readEnvValue(env, "VITE_SUPABASE_PROJECT_ID") ||
-    "nlmzvgnaghqbfacjviyf";
-  const supabaseUrl =
-    readEnvValue(env, "SUPABASE_URL") ||
-    readEnvValue(env, "VITE_SUPABASE_URL") ||
-    `https://${projectId}.supabase.co`;
-
-  try {
-    const form = await request.formData();
-    const file = form.get("file");
-    if (!(file instanceof File)) {
-      return Response.json({ ok: false, reason: "Missing resume file" }, { status: 400 });
-    }
-
-    const ext = file.name.split(".").pop()?.toLowerCase() || "";
-    const mimeByExt: Record<string, string> = {
-      pdf: "application/pdf",
-      doc: "application/msword",
-      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    };
-    const safeContentType = mimeByExt[ext];
-    if (!safeContentType) {
-      return Response.json({ ok: false, reason: "Please upload a PDF, DOC, or DOCX resume." }, { status: 400 });
-    }
-    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
-      return Response.json({ ok: false, reason: "Resume file must be under 5 MB." }, { status: 400 });
-    }
-
-    const safeBase = file.name.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80);
-    const objectKey = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeBase}`;
-    const bytes = await file.arrayBuffer();
-
-    // Prefer Google Cloud Storage when HMAC credentials are configured
-    const { uploadBufferToGcs } = await import("./server-gcp-db");
-    const gcsUrl = await uploadBufferToGcs(
-      env as Record<string, unknown>,
-      "resumes",
-      objectKey,
-      Buffer.from(bytes),
-      safeContentType
-    );
-    if (gcsUrl) {
-      return Response.json(
-        { ok: true, resumeUrl: gcsUrl, resumeFilename: file.name },
-        { status: 200 }
-      );
-    }
-
-    const serviceKey = await getServiceRoleKey(env, projectId);
-    if (!serviceKey) {
-      return Response.json({ ok: false, reason: "Storage credentials not configured" }, { status: 501 });
-    }
-
-    const upRes = await fetch(
-      `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/resumes/${encodeURIComponent(objectKey)}`,
-      {
-        method: "POST",
-        headers: {
-          apikey: serviceKey,
-          Authorization: `Bearer ${serviceKey}`,
-          "Content-Type": safeContentType,
-          "x-upsert": "true",
-        },
-        body: bytes,
-        signal: AbortSignal.timeout(15000),
-      }
-    );
-
-    if (!upRes.ok) {
-      const errText = await upRes.text().catch(() => "");
-      return Response.json(
-        { ok: false, reason: errText || `Storage upload failed (${upRes.status})` },
-        { status: 502 }
-      );
-    }
-
-    const publicUrl = `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/public/resumes/${encodeURIComponent(objectKey)}`;
-    return Response.json(
-      { ok: true, resumeUrl: publicUrl, resumeFilename: file.name },
-      { status: 200 }
-    );
-  } catch (err) {
-    return Response.json(
-      { ok: false, reason: err instanceof Error ? err.message : "Resume upload failed" },
-      { status: 500 }
-    );
-  }
+  return Response.json(
+    { ok: false, reason: request.method === "POST" ? "Private resume storage is temporarily unavailable" : "Method not allowed" },
+    { status: request.method === "POST" ? 503 : 405, headers: { "Cache-Control": "no-store" } },
+  );
 }

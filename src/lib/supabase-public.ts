@@ -182,6 +182,17 @@ function createGcpQueryBuilder(table: string) {
   return builder;
 }
 
+async function storageAuthHeaders(): Promise<Record<string, string>> {
+  if (typeof window !== "undefined") {
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.access_token) return { Authorization: `Bearer ${data.session.access_token}` };
+    } catch { /* server denies unauthorized requests */ }
+  }
+  return {};
+}
+
 export function createGcpClient() {
   const noopChannel: any = {
     on() {
@@ -231,6 +242,7 @@ export function createGcpClient() {
             try {
               const res = await fetch(`${getApiBaseUrl()}/api/gcp-storage`, {
                 method: "POST",
+                headers: await storageAuthHeaders(),
                 body: form,
                 signal: controller.signal,
               });
@@ -280,6 +292,7 @@ export function createGcpClient() {
             form.append("paths", JSON.stringify(paths));
             const res = await fetch(`${getApiBaseUrl()}/api/gcp-storage`, {
               method: "POST",
+              headers: await storageAuthHeaders(),
               body: form,
             });
             const json = await res.json();
