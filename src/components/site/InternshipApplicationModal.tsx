@@ -14,17 +14,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  submitInternshipApplication,
-  fetchApplicationsFromCloud,
-  getStoredApplications,
-  getUserAppliedDomains,
   normalizeDomain,
   type InternshipApplication,
 } from "@/lib/intern-applications";
 import {
-  fetchManagedDomainsFromCloud,
   getDomainAvailability,
-  getStoredManagedDomains,
   type ManagedInternDomain,
 } from "@/lib/intern-domains";
 import { useSession } from "@/hooks/use-session";
@@ -37,8 +31,8 @@ interface InternshipApplicationModalProps {
 export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplicationModalProps) {
   const { user, ready } = useSession();
   const [step, setStep] = useState<"form" | "submitted">("form");
-  const [submitting, setSubmitting] = useState(false);
-  const [submittedId, setSubmittedId] = useState("");
+  const [submitting] = useState(false);
+  const [submittedId] = useState("");
 
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
@@ -52,33 +46,13 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
   const [referralSource, setReferralSource] = useState("");
   const [followedLinkedIn, setFollowedLinkedIn] = useState("");
   const [joinedWhatsApp, setJoinedWhatsApp] = useState("");
-  const [appliedDomains, setAppliedDomains] = useState<string[]>([]);
-  const [managedDomains, setManagedDomains] = useState<ManagedInternDomain[]>(() =>
-    getStoredManagedDomains()
+  const [appliedDomains] = useState<string[]>([]);
+  const [managedDomains] = useState<ManagedInternDomain[]>(() =>
+    []
   );
-  const [allApplications, setAllApplications] = useState<InternshipApplication[]>(() =>
-    getStoredApplications()
+  const [allApplications] = useState<InternshipApplication[]>(() =>
+    []
   );
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    Promise.all([fetchManagedDomainsFromCloud(), fetchApplicationsFromCloud()])
-      .then(([doms, apps]) => {
-        if (!active) return;
-        setManagedDomains(doms);
-        setAllApplications(apps);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [user?.email, isOpen]);
-
-  useEffect(() => {
-    const activeEmail = (email || user?.email || "").trim().toLowerCase();
-    setAppliedDomains(activeEmail ? getUserAppliedDomains(activeEmail, allApplications) : []);
-  }, [email, user?.email, allApplications]);
 
   useEffect(() => {
     if (user?.email && !email) {
@@ -105,60 +79,8 @@ export function InternshipApplicationModal({ isOpen, onClose }: InternshipApplic
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) {
-      toast.error("Please log in before submitting your internship application.");
-      return;
-    }
-    if (
-      !email.trim() ||
-      !fullName.trim() ||
-      !gender ||
-      !contactNumber.trim() ||
-      !country.trim() ||
-      !collegeName.trim() ||
-      !qualification ||
-      !currentYear.trim() ||
-      !domain ||
-      !referralSource ||
-      !followedLinkedIn ||
-      !joinedWhatsApp
-    ) {
-      toast.error("Please fill all required (*) fields before submitting.");
-      return;
-    }
+    toast.error("New applications are temporarily paused while secure submission is being restored.");
 
-    setSubmitting(true);
-    try {
-      const res = await submitInternshipApplication({
-        email,
-        fullName,
-        gender,
-        contactNumber,
-        country,
-        collegeName,
-        qualification,
-        currentYear,
-        domain,
-        referralSource,
-        followedLinkedIn,
-        joinedWhatsApp,
-      });
-      setSubmittedId(res.application.id);
-      setAllApplications((prev) => [res.application, ...prev]);
-      setAppliedDomains((prev) =>
-        prev.some((d) => normalizeDomain(d) === normalizeDomain(domain))
-          ? prev
-          : [...prev, domain]
-      );
-      setStep("submitted");
-      toast.success("Internship application submitted! Reference: " + res.application.id);
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Failed to submit application. Please try again."
-      );
-    } finally {
-      setSubmitting(false);
-    }
   };
 
   return (

@@ -42,7 +42,7 @@ import { FernlyRiseTitle } from "./fernly-theme";
 
 interface InternProfileViewProps {
   profile: InternProfile;
-  onUpdateProfile: (updated: Partial<InternProfile>) => void;
+  onUpdateProfile: (updated: Partial<InternProfile>) => Promise<boolean>;
   onOfferAccepted?: (offer: OfferLetterRecord) => void;
 }
 
@@ -235,39 +235,7 @@ export function InternProfileView({
   }, [activeOffer, profile, formData.name, formData.phone, formData.institutionName, formData.workModePreference]);
 
   const handleAcceptOffer = async () => {
-    if (acceptingOffer || displayOffer.acceptedByIntern) return;
-    if (completionPct < 100 || !hasAvatar) {
-      toast.error(
-        `Complete 100% Profile Strength and set your Profile Image before accepting (${missingLabels.slice(0, 3).join(", ")}${missingLabels.length > 3 ? "..." : ""}).`
-      );
-      return;
-    }
-    setAcceptingOffer(true);
-    try {
-      if (isDirty) {
-        onUpdateProfile({
-          ...formData,
-          college: formData.institutionName.trim() || profile.college,
-          skills,
-        });
-        setIsDirty(false);
-      }
-      const snapshot = buildAcceptedInternSnapshot(formData, skills);
-      const updated = await acceptOfferLetterByIntern(
-        displayOffer.id,
-        snapshot,
-        displayOffer
-      );
-      if (updated) {
-        setActiveOffer(updated);
-        onOfferAccepted?.(updated);
-        toast.success("Offer letter accepted! All your profile details are now saved in Approved Interns.");
-      }
-    } catch {
-      toast.error("Could not accept offer letter right now. Please try again.");
-    } finally {
-      setAcceptingOffer(false);
-    }
+    toast.error("Online offer acceptance is temporarily unavailable. Please contact Admin.");
   };
 
   useEffect(() => {
@@ -354,68 +322,15 @@ export function InternProfileView({
   };
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
-    setAvatarError("");
-    if (file.size > 5_000_000) {
-      const msg = "Please choose an image smaller than 5 MB.";
-      setAvatarError(msg);
-      toast.error(msg);
-      return;
-    }
-    setVerifyingAvatar(true);
-    try {
-      const { compressedUrl } = await loadAndVerifyAvatarFile(file);
-      setFormData((prev) => ({ ...prev, avatarUrl: compressedUrl }));
-      onUpdateProfile({ avatarUrl: compressedUrl });
-      toast.success("Human face verified! Profile image updated.");
-      setIsSaved(true);
-      setTimeout(() => setIsSaved(false), 2500);
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "No human face detected. Please upload a clear portrait photo.";
-      setAvatarError(msg);
-      toast.error(msg);
-    } finally {
-      setVerifyingAvatar(false);
-    }
+    toast.error("Profile image updates are temporarily unavailable while private storage is being secured.");
   };
-
-  const handleRemoveAvatar = () => {
-    setFormData((prev) => ({ ...prev, avatarUrl: "" }));
-    onUpdateProfile({ avatarUrl: "" });
-  };
-
+  const handleRemoveAvatar = () => toast.error("Profile image changes are temporarily unavailable.");
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
-    setResumeError("");
-    if (file.size > 2 * 1024 * 1024) {
-      setResumeError("Keep resume compact (under 2 MB PDF/DOC/DOCX) for fast loading & low storage.");
-      return;
-    }
-    setUploadingResume(true);
-    try {
-      const { resumeUrl, resumeFilename } = await uploadInternResume(file);
-      setFormData((prev) => ({ ...prev, resumeUrl, resumeFilename }));
-      onUpdateProfile({ resumeUrl, resumeFilename });
-      setIsSaved(true);
-      setTimeout(() => setIsSaved(false), 2500);
-    } catch (err) {
-      setResumeError(err instanceof Error ? err.message : "Resume upload failed.");
-    } finally {
-      setUploadingResume(false);
-    }
+    toast.error("Resume uploads are temporarily unavailable while private storage is being secured.");
   };
-
-  const handleRemoveResume = () => {
-    setFormData((prev) => ({ ...prev, resumeUrl: "", resumeFilename: "" }));
-    onUpdateProfile({ resumeUrl: "", resumeFilename: "" });
-  };
+  const handleRemoveResume = () => toast.error("Resume changes are temporarily unavailable.");
 
   const handleAddSkill = (skillToAdd: string) => {
     const trimmed = skillToAdd.trim();
@@ -445,7 +360,7 @@ export function InternProfileView({
 
   useEffect(() => {
     if (!isDirty) return;
-    const timer = window.setTimeout(() => {
+    const timer = window.setTimeout(async () => {
       const patch: Partial<InternProfile> = {};
       for (const key of dirtyFieldsRef.current) {
         (patch as any)[key] = formData[key];
@@ -457,7 +372,9 @@ export function InternProfileView({
         patch.skills = skills;
       }
       if (Object.keys(patch).length > 0) {
-        onUpdateProfileRef.current(patch);
+        const saved = await onUpdateProfileRef.current(patch);
+        if (!saved) return;
+        if (latestStateRef.current.formData !== formData || latestStateRef.current.skills !== skills) return;
       }
       dirtyFieldsRef.current.clear();
       skillsDirtyRef.current = false;

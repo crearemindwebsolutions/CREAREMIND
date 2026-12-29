@@ -33,6 +33,16 @@ const mockSession = vi.hoisted(() => ({
   ready: true,
 }));
 
+const mockEnrollment = vi.hoisted(() => ({ current: { role: "Customer", applications: [] as any[], offerLetters: [] as any[], multiDomainHold: false } }));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { auth: {
+    getSession: async () => ({ data: { session: mockSession.user ? { user: mockSession.user, access_token: "synthetic-test-token" } : null } }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    signOut: async () => ({ error: null }),
+  } },
+}));
+vi.mock("@/lib/intern-enrollment-client", () => ({ fetchOwnInternEnrollment: async () => mockEnrollment.current }));
+
 vi.mock("@/hooks/use-session", () => ({
   useSession: () => ({
     session: mockSession.user ? { user: mockSession.user } : null,
@@ -111,6 +121,7 @@ describe("Admin access & role resolution", () => {
     mockRows.current = [];
     mockSession.user = null;
     mockSession.ready = true;
+    mockEnrollment.current = { role: "Customer", applications: [], offerLetters: [], multiDomainHold: false };
   });
 
   it("recognizes all whitelisted ADMIN_EMAILS and normalized admin metadata roles", () => {
@@ -127,7 +138,7 @@ describe("Admin access & role resolution", () => {
     expect(isAdmin(makeUser({ email: "customer@example.com" }))).toBe(false);
   });
 
-  it("resolves newest cloud role for promoted and demoted users", async () => {
+  it("does not grant ordinary clients roles from the mutable legacy directory", async () => {
     mockRows.current = [
       {
         url: JSON.stringify({
@@ -149,7 +160,8 @@ describe("Admin access & role resolution", () => {
       },
     ];
 
-    await expect(getUserRoleAsync("ajithkohli028@gmail.com")).resolves.toBe("Super Admin");
+    mockSession.user = makeUser({ email: "ajithkohli028@gmail.com" });
+    await expect(getUserRoleAsync("ajithkohli028@gmail.com")).resolves.toBe("Customer");
 
     // Demoted back to Customer on newer row -> Customer must win over older Admin row
     mockRows.current = [
@@ -201,7 +213,7 @@ describe("Admin access & role resolution", () => {
     expect(deduped.find((u) => u.email === "ajithkohli028@gmail.com")?.role).toBe("Super Admin");
   });
 
-  it("allows cloud-promoted Super Admin into AdminPage without flashing Access Denied", async () => {
+  it("allows a verified app-metadata administrator into AdminPage", async () => {
     mockRows.current = [
       {
         url: JSON.stringify({
@@ -218,6 +230,7 @@ describe("Admin access & role resolution", () => {
       id: "53702161",
       email: "ajithkohli028@gmail.com",
       user_metadata: { full_name: "Ajith Kumar" },
+      app_metadata: { role: "Super Admin" },
     });
 
     const AdminComponent = (AdminRoute as any).options.component;
@@ -568,6 +581,9 @@ describe("Admin access & role resolution", () => {
       { ...issuedRec, id: "CM-OFR-OTHER1", candidateEmail: "other@example.com" },
     ];
     mockRows.current = records.map((r) => ({ url: JSON.stringify(r), created_at: new Date().toISOString() }));
+    mockSession.user = makeUser({ email: "ananya@example.com" });
+    mockEnrollment.current = { role: "Intern", applications: [], offerLetters: [issuedRec], multiDomainHold: false };
+    expect(await fetchOfferLettersForIntern("other@example.com")).toEqual([]);
     const ananyaOffers = await fetchOfferLettersForIntern("ananya@example.com");
     expect(ananyaOffers.map((o) => o.id)).toEqual(["CM-OFR-A7B291"]);
     mockRows.current = [];

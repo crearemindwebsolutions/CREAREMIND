@@ -504,6 +504,17 @@ export async function syncSessionUserToCloud(user: User, fallbackName?: string):
 export async function getUserRoleAsync(email: string): Promise<"Super Admin" | "Admin" | "Intern" | "Customer"> {
   if (!email) return "Customer";
   const safeEmail = email.trim().toLowerCase();
+  if (typeof window !== "undefined") {
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user?.email?.trim().toLowerCase() === safeEmail) {
+        const { fetchOwnInternEnrollment } = await import("./intern-enrollment-client");
+        return (await fetchOwnInternEnrollment(safeEmail)).role;
+      }
+      if (!session?.user || !isAdmin(session.user)) return "Customer";
+    } catch { return "Customer"; }
+  }
   if (ADMIN_EMAILS.some((a) => a.toLowerCase() === safeEmail)) {
     return "Super Admin";
   }

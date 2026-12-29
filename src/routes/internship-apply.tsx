@@ -24,20 +24,11 @@ import {
   submitInternshipApplication,
   uploadInternResume,
   openOrDownloadResume,
-  fetchApplicationsFromCloud,
-  getStoredApplications,
-  getUserAppliedDomains,
   normalizeDomain,
   type InternshipApplication,
 } from "@/lib/intern-applications";
 import {
-  APPLICATION_PORTAL_EVENT,
-  fetchApplicationPortalOpenFromCloud,
-  fetchManagedDomainsFromCloud,
   getDomainAvailability,
-  getStoredApplicationPortalOpen,
-  getStoredManagedDomains,
-  MANAGED_DOMAINS_EVENT,
   type ManagedInternDomain,
 } from "@/lib/intern-domains";
 import { useSession } from "@/hooks/use-session";
@@ -85,95 +76,16 @@ export function InternshipApplyPage() {
   const [resumeFilename, setResumeFilename] = useState("");
   const [uploadingResume, setUploadingResume] = useState(false);
   const [appliedDomains, setAppliedDomains] = useState<string[]>([]);
-  const [managedDomains, setManagedDomains] = useState<ManagedInternDomain[]>(() =>
-    getStoredManagedDomains()
+  const [managedDomains] = useState<ManagedInternDomain[]>(() =>
+    []
   );
   const [allApplications, setAllApplications] = useState<InternshipApplication[]>(() =>
-    getStoredApplications()
+    []
   );
-  const [portalOpen, setPortalOpen] = useState<boolean>(() => getStoredApplicationPortalOpen());
+  const [portalOpen, setPortalOpen] = useState<boolean>(false);
 
-  useEffect(() => {
-    let active = true;
-    const searchDomain =
-      typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("domain") || ""
-        : "";
-    const syncDomainsAndApps = () => {
-      Promise.all([
-        fetchManagedDomainsFromCloud(),
-        fetchApplicationsFromCloud(),
-        fetchApplicationPortalOpenFromCloud(),
-      ])
-        .then(([doms, apps, isPortalOpen]) => {
-          if (!active) return;
-          setManagedDomains(doms);
-          setAllApplications(apps);
-          setPortalOpen(isPortalOpen);
-
-          // Pre-select domain from ?domain=... if valid & open, or clear stale unavailable selection
-          setDomain((prev) => {
-            const candidate = prev || searchDomain || "";
-            if (!candidate) return "";
-            const match = doms.find((d) => normalizeDomain(d.name) === normalizeDomain(candidate));
-            if (!match) return "";
-            const avail = getDomainAvailability(match.name, doms, apps);
-            if (!avail.isOpen || avail.isFull) return "";
-            return match.name;
-          });
-        })
-        .catch(() => {});
-    };
-
-    syncDomainsAndApps();
-
-    const handleDomainEvent = (e: Event) => {
-      const detail = (e as CustomEvent<ManagedInternDomain[] | undefined>).detail;
-      setManagedDomains(Array.isArray(detail) && detail.length ? detail : getStoredManagedDomains());
-    };
-    const handleStorage = (e: StorageEvent) => {
-      if (!e.key || e.key.includes("managed_intern_domains")) {
-        setManagedDomains(getStoredManagedDomains());
-      }
-      if (!e.key || e.key.includes("application_portal_open")) {
-        setPortalOpen(getStoredApplicationPortalOpen());
-      }
-      if (!e.key || e.key.includes("creare_internship_applications")) {
-        setAllApplications(getStoredApplications());
-      }
-    };
-    const handlePortalEvent = (e: Event) => {
-      if (e instanceof CustomEvent && typeof e.detail === "boolean") {
-        setPortalOpen(e.detail);
-      } else {
-        setPortalOpen(getStoredApplicationPortalOpen());
-      }
-    };
-
-    window.addEventListener("focus", syncDomainsAndApps);
-    window.addEventListener("storage", handleStorage);
-    window.addEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
-    window.addEventListener(APPLICATION_PORTAL_EVENT, handlePortalEvent);
-    return () => {
-      active = false;
-      window.removeEventListener("focus", syncDomainsAndApps);
-      window.removeEventListener("storage", handleStorage);
-      window.removeEventListener(MANAGED_DOMAINS_EVENT, handleDomainEvent);
-      window.removeEventListener(APPLICATION_PORTAL_EVENT, handlePortalEvent);
-    };
-  }, [user?.email]);
-
-  useEffect(() => {
-    const activeEmail = (email || user?.email || "").trim().toLowerCase();
-    const userApplied = activeEmail ? getUserAppliedDomains(activeEmail, allApplications) : [];
-    setAppliedDomains(userApplied);
-    setDomain((prev) => {
-      if (!prev) return "";
-      const already = userApplied.some((a) => normalizeDomain(a) === normalizeDomain(prev));
-      return already ? "" : prev;
-    });
-  }, [email, user?.email, allApplications]);
-
+  // No applicant records may be fetched by the public form during containment.
+  useEffect(() => { setPortalOpen(false); }, []);
   useEffect(() => {
     if (user?.email && !email) {
       setEmail(user.email);
@@ -217,7 +129,7 @@ export function InternshipApplyPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!portalOpen) {
-      toast.error("Application Closed — internship applications are currently disabled.");
+      toast.error("Applications Paused — internship applications are currently disabled.");
       return;
     }
     if (!user) {
@@ -358,13 +270,13 @@ export function InternshipApplyPage() {
             </div>
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider text-rose-700">
-                Application Closed
+                Applications Paused
               </span>
               <h2 className="text-2xl font-medium tracking-tight text-slate-900" style={displayFont}>
-                Application Closed
+                Applications Paused
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Internship applications are currently closed across all domains. Please check back later when the next intake opens.
+                New applications are temporarily paused while secure submission is being restored. Please check back later.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">

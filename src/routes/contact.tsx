@@ -134,6 +134,7 @@ function ContactPage() {
 
   // Interaction state
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState("");
   const [submittedTicket, setSubmittedTicket] = useState<{
     id: string;
     name: string;
@@ -152,6 +153,7 @@ function ContactPage() {
     if (!fullName.trim() || !phone.trim()) return;
 
     setIsSubmitting(true);
+    setSubmissionError("");
 
     try {
       const serviceName = currentServiceObj.label;
@@ -182,7 +184,7 @@ function ContactPage() {
 
       setSubmittedTicket(record);
     } catch (err) {
-      console.error("Failed to submit inquiry:", err);
+      setSubmissionError(err instanceof Error ? err.message : "Unable to submit inquiry. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -535,6 +537,7 @@ Looking forward to discussing our project!`
 
                   {/* Submit Button */}
                   <div className="pt-2 flex flex-col sm:flex-row items-center gap-4">
+                    {submissionError && <p role="alert" className="text-sm text-red-700">{submissionError}</p>}
                     <button
                       type="submit"
                       disabled={isSubmitting}
