@@ -157,13 +157,24 @@ export async function handleInternWorkspace(request: Request, env?: unknown): Pr
     if (!email || !auth.user.id || !auth.user.email_confirmed_at) return reply({},401);
     const pool = getCloudSqlPool(env as Record<string,unknown>|undefined);
     if (!pool) return reply({},503);
+    // Filter only types whose ownership is independently checked on every row.
+    // Keep all versions of keyed records so that reassigned tasks, revoked offers,
+    // and deletion markers cannot be hidden by the database-side prefilter.
+    // Legacy filenames are not authoritative; match both text payload and filename.
+    // The exact email check in scopeWorkspaceRows remains mandatory.
     const result = await pool.query<Row>(
-      "SELECT resource_type, url, original_filename FROM public.media WHERE resource_type = ANY($1::text[]) ORDER BY created_at DESC, id DESC",
-      [types]
+      "SELECT resource_type, url, original_filename FROM public.media WHERE resource_type = ANY($1::text[]) " +
+      "AND (resource_type <> ALL($2::text[]) OR POSITION($3 IN LOWER(COALESCE(url, ''))) > 0 " +
+      "OR POSITION($3 IN LOWER(COALESCE(original_filename, ''))) > 0) ORDER BY created_at DESC, id DESC",
+      [types, /["\\]/.test(email) ? [] : ["intern_attendance", "intern_profile", "intern_announcement_view"], email]
     );
     const rows = scopeWorkspaceRows(result.rows,email);
-    return rows ? reply({rows}) : reply({},403);
-  } catch { return reply({},503); }
+    return rows ? reply({rows}) : reply({code:"WORKSPACE_ENROLLMENT_REQUIRED"},403);
+  } catch {
+    // No SQL text, personal data, credentials, or exception message in logs or responses.
+    console.warn("[intern-workspace] workspace unavailable");
+    return reply({code:"WORKSPACE_UNAVAILABLE"},503);
+  }
 }
 
 
